@@ -36,6 +36,21 @@ export function date(iso) {
   return `${d}.${m}.${y}`
 }
 
+/** Soat:daqiqa (ISO vaqt belgisidan, mahalliy vaqt) */
+export function hhmm(iso) {
+  if (!iso || String(iso).length <= 10) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** Sana va soat (MoySklad): hujjat sanasi + yaratilgan vaqti — "21.11.2026 10:34" */
+export function dateTime(iso, at) {
+  if (!iso) return '—'
+  const tm = hhmm(at || iso)
+  return tm ? `${date(iso)} ${tm}` : date(iso)
+}
+
 export function shortDate(iso) {
   if (!iso) return '—'
   const [, m, d] = String(iso).slice(0, 10).split('-')

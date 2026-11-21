@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canEdit, useAuth } from '../../auth'
 import { Badge, Loading, Progress, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, qty } from '../../format'
+import { date, dateTime, money, qty } from '../../format'
 import PaymentForm from '../finance/TransactionForm'
 import Estimate from './Estimate'
 import { Positions } from '../../components/DocEditor'
@@ -14,6 +14,7 @@ import { t as tr } from '../../i18n'
 import Icon from '../../components/Icon'
 import { TechCardForm } from '../production/TechCardForm'
 import { OrderFiles, ProcessJobModal } from './OrderJobs'
+import PartyBalance from '../../components/PartyBalance'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -110,9 +111,10 @@ export default function OrderDetail() {
       </div>
 
       <div className="stats">
-        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${date(o.date)} · Menejer: ${o.manager_name || '—'}`} />
+        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.created_at)} · Menejer: ${o.manager_name || '—'}`} />
         <Stat label={tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />
-        <Stat label={tr("Qarz")} value={money(o.debt, o.currency)} valueClass={Number(o.debt) > 0 ? 'red' : 'green'} />
+        <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.debt, o.currency)} valueClass={Number(o.debt) > 0 ? 'red' : 'green'}
+          sub={<><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></>} />
         <Stat
           label={tr("Muddatlar")}
           value={date(o.plan_date)}

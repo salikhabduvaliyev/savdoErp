@@ -59,3 +59,49 @@ export async function printReceipt(s) {
   `body{font-family:monospace;width:72mm;margin:4mm;font-size:12px} .c{text-align:center} .r{display:flex;justify-content:space-between;gap:8px}
    .it{margin:4px 0} .big{font-size:15px;margin-top:4px} hr{border:0;border-top:1px dashed #000} @media print{.noprint{display:none}}`)
 }
+
+/** Ombor hujjatlari (MoySklad "Печать"): inventarizatsiya dalolatnomasi, sanash varag'i, farqlar; boshqa hujjatlar — narx bilan / narxsiz */
+export async function printStockDoc(doc, cfg, variant = 'full') {
+  const c = await company()
+  const num = String(doc.number ?? '').padStart(5, '0')
+  const title = `${t(cfg.one)} №${num}`
+  const when = `${date(doc.date)}${doc.created_at ? ' ' + new Date(doc.created_at).toTimeString().slice(0, 5) : ''}`
+  const head = `<h1>${esc(title)} ${esc(t('dan'))} ${esc(when)}</h1>
+    <div class="row"><div><b>${esc(c.legal_name || c.name || '')}</b>${c.inn ? `<br>${esc(t('STIR'))}: ${esc(c.inn)}` : ''}</div>
+    <div>${doc.warehouse_name ? `<b>${esc(t('Ombor'))}:</b> ${esc(doc.warehouse_name)}` : ''}${doc.to_warehouse_name ? ` → ${esc(doc.to_warehouse_name)}` : ''}
+    ${doc.counterparty_name ? `<br><b>${esc(t('Kontragent'))}:</b> ${esc(doc.counterparty_name)}` : ''}</div></div>`
+  const items = doc.items || []
+  let table = ''
+  if (cfg.inventory) {
+    const rows = items.map((i, n) => {
+      const book = Number(i.book ?? i.stock ?? 0)
+      const fact = Number(i.qty || 0)
+      return { n: n + 1, name: i.name, unit: i.unit, book, fact, diff: fact - book, reserved: Number(i.reserved || 0) }
+    }).filter((r) => variant !== 'diff' || r.diff !== 0)
+    if (variant === 'count') {
+      table = `<table><thead><tr><th>№</th><th>${esc(t('Nomi'))}</th><th>${esc(t('Birlik'))}</th><th>${esc(t('Hisobda'))}</th><th style="width:22%">${esc(t('Haqiqiy (sanalgan)'))}</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td>${esc(t(r.unit || ''))}</td><td class="num">${qty(r.book)}</td><td></td></tr>`).join('')}</tbody></table>`
+    } else {
+      table = `<table><thead><tr><th>№</th><th>${esc(t('Nomi'))}</th><th>${esc(t('Birlik'))}</th><th>${esc(t('Hisobda'))}</th><th>${esc(t('Rezervda'))}</th><th>${esc(t('Haqiqiy'))}</th><th>${esc(t('Farq'))}</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td>${esc(t(r.unit || ''))}</td><td class="num">${qty(r.book)}</td><td class="num">${r.reserved ? qty(r.reserved) : '—'}</td><td class="num">${qty(r.fact)}</td>
+          <td class="num"><b>${r.diff > 0 ? '+' : ''}${qty(r.diff)}</b></td></tr>`).join('')}</tbody>
+        <tfoot><tr class="tot"><td colspan="6">${esc(t('Kamomad / ortiqcha pozitsiyalar'))}</td>
+          <td class="num">${rows.filter((r) => r.diff < 0).length} / ${rows.filter((r) => r.diff > 0).length}</td></tr></tfoot></table>`
+    }
+  } else {
+    const withPrice = variant === 'full' && cfg.price
+    let sum = 0
+    table = `<table><thead><tr><th>№</th><th>${esc(t('Nomi'))}</th><th>${esc(t('Miqdor'))}</th><th>${esc(t('Birlik'))}</th>${withPrice ? `<th>${esc(t('Narx'))}</th><th>${esc(t('Summa'))}</th>` : ''}</tr></thead>
+      <tbody>${items.map((i, n) => {
+        const amount = Number(i.qty || 0) * Number(i.price || 0) * (1 - Number(i.discount_pct || 0) / 100)
+        sum += amount
+        return `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td>${esc(t(i.unit || ''))}</td>${withPrice ? `<td class="num">${money(i.price, doc.currency)}</td><td class="num">${money(amount, doc.currency)}</td>` : ''}</tr>`
+      }).join('')}</tbody>
+      ${withPrice ? `<tfoot><tr class="tot"><td colspan="5">${esc(t('Jami'))}</td><td class="num">${money(sum, doc.currency)}</td></tr></tfoot>` : ''}</table>`
+  }
+  const comment = doc.note ? `<p><b>${esc(t('Izoh'))}:</b> ${esc(doc.note)}</p>` : ''
+  const sign = cfg.inventory
+    ? `<div class="sign"><div>${esc(t('Komissiya raisi'))}</div><div>${esc(t("Moddiy javobgar shaxs"))}</div></div>`
+    : `<div class="sign"><div>${esc(t('Topshirdi'))}</div><div>${esc(t('Qabul qildi'))}</div></div>`
+  openPrint(title, `${head}${table}<p>${esc(t('Jami pozitsiyalar'))}: ${items.length}</p>${comment}${sign}`)
+}

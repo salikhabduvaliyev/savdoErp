@@ -288,7 +288,7 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductionOrder
-        fields = ["id", "number", "date", "branch", "client_order", "client_order_number", "plan_date", "status",
+        fields = ["id", "number", "date", "created_at", "branch", "client_order", "client_order_number", "plan_date", "status",
                   "status_display", "note", "items", "jobs_count", "process", "process_name", "stages"]
         read_only_fields = ["status"]
 

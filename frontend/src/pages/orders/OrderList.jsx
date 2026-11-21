@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { CustomFieldFilter, formatExtra } from '../../components/CustomFields'
 import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
-import { date, money } from '../../format'
+import { date, money, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { curLabel, CurrencyOptions } from '../../currency'
 import { BulkMenu, SearchSelect, usePager } from '../../components/Controls'
@@ -178,7 +178,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                       <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggleRow(o.id)} />
                     </td>
                     {show('number') && <td><a href={`/orders/${o.id}`} onClick={(e) => e.preventDefault()}>{o.number}</a></td>}
-                    {show('date') && <td>{date(o.date)}</td>}
+                    {show('date') && <td>{dateTime(o.date, o.created_at)}</td>}
                     {show('client') && <td className="nowrap">{o.client_name}</td>}
                     {show('amount') && <td className="num">{money(o.amount, o.currency)}</td>}
                     {show('currency') && <td>{curLabel(o.currency)}</td>}

@@ -69,14 +69,14 @@ def post_doc(doc: StockDoc):
         elif doc.type == T.MOVE:
             post_move(StockMove(type=StockMove.Type.TRANSFER, material=m, qty=it.qty, to_warehouse=doc.to_warehouse, **base))
         elif doc.type == T.INVENTORY:
+            # MoySklad: inventarizatsiya qoldiqni o'zgartirmaydi — hisobdagi qoldiq va narx qayd etiladi;
+            # farqlar "Hisobdan chiqarish" / "Kirim" hujjatlari orqali yoziladi (Yaratish menyusi)
+            if doc.derived.exists():
+                continue  # asosida hujjat yaratilgan — qayd etilgan qoldiq o'zgarmaydi
             stock = Stock.objects.filter(material=m, warehouse=doc.warehouse).first()
-            book = stock.qty if stock else ZERO
-            it.book_qty = book
+            it.book_qty = stock.qty if stock else ZERO
             it.price = stock.avg_cost if stock and stock.avg_cost else m.purchase_price
             it.save()
-            diff = Decimal(it.qty) - book
-            if diff:
-                post_move(StockMove(type=StockMove.Type.ADJUST, material=m, qty=diff, **base))
         elif doc.type == T.SALES_RETURN:
             # tovar omborga tannarx bo'yicha qaytadi
             stock = Stock.objects.filter(material=m, warehouse=doc.warehouse).first()
@@ -151,6 +151,33 @@ def write_items(doc: StockDoc, items):
     for pos, it in enumerate(items):
         StockDocItem.objects.create(doc=doc, position=pos, **it)
     return was_posted
+
+
+@transaction.atomic
+def inventory_derive(inv: StockDoc, target, user=None):
+    """Inventarizatsiyadan: kamomad → Hisobdan chiqarish, ortiqcha → Kirim (o'tkazilgan holda)."""
+    from .models import StockDocItem
+
+    if inv.type != T.INVENTORY:
+        raise ValidationError("Faqat inventarizatsiyadan")
+    existing = inv.derived.filter(type=target).first()
+    if existing:
+        return existing, False
+    rows = []
+    for it in inv.items.select_related("material"):
+        diff = Decimal(it.qty) - Decimal(it.book_qty or 0)
+        if target == T.LOSS and diff < 0:
+            rows.append((it.material, -diff, it.price))
+        elif target == T.ENTER and diff > 0:
+            rows.append((it.material, diff, it.price))
+    if not rows:
+        raise ValidationError("Kamomad yo'q" if target == T.LOSS else "Ortiqcha yo'q")
+    doc = StockDoc.objects.create(type=target, warehouse=inv.warehouse, currency=inv.currency, source=inv, posted=False,
+                                  branch=inv.branch, created_by=user, date=inv.date,
+                                  note=f"Inventarizatsiya №{inv.number:05d} asosida")
+    for pos, (m, q, price) in enumerate(rows):
+        StockDocItem.objects.create(doc=doc, material=m, qty=q, price=price or 0, position=pos)
+    return post_doc(doc), True
 
 
 def doc_cost(doc: StockDoc) -> Decimal:

@@ -75,9 +75,33 @@ class StockDocListSerializer(serializers.ModelSerializer):
 
 class StockDocSerializer(StockDocListSerializer):
     items = StockDocItemSerializer(many=True, required=False)
+    related = serializers.SerializerMethodField()
+    reserved = serializers.SerializerMethodField()
 
     class Meta(StockDocListSerializer.Meta):
-        fields = StockDocListSerializer.Meta.fields + ["items"]
+        fields = StockDocListSerializer.Meta.fields + ["items", "related", "reserved"]
+
+    def get_related(self, obj):
+        """Bog'liq hujjatlar (MoySklad "Связанные документы"): asos va shu hujjatdan yaratilganlar."""
+        def row(d, role):
+            return {"id": d.id, "type": d.type, "type_display": d.get_type_display(), "number": d.number, "date": d.date,
+                    "created_at": d.created_at, "posted": d.posted, "role": role, "currency": d.currency,
+                    "total": str(q2(sum((i.amount for i in d.items.all()), Decimal("0"))))}
+        out = []
+        if obj.source_id:
+            out.append(row(obj.source, "source"))
+        out += [row(d, "derived") for d in obj.derived.prefetch_related("items").order_by("id")]
+        return out
+
+    def get_reserved(self, obj):
+        """Ombordagi rezerv (buyurtmalar uchun band) — material bo'yicha."""
+        if not obj.warehouse_id:
+            return {}
+        from .models import Stock
+
+        ids = [i.material_id for i in obj.items.all()]
+        return {str(s.material_id): str(s.reserved) for s in Stock.objects.filter(warehouse=obj.warehouse, material_id__in=ids)
+                if s.reserved}
 
     def validate(self, attrs):
         if self.instance and "type" in attrs and attrs["type"] != self.instance.type:
@@ -107,6 +131,8 @@ class StockDocSerializer(StockDocListSerializer):
         validated["posted"] = False
         doc = StockDoc.objects.create(**validated)
         D.write_items(doc, self._items(items, doc))
+        if doc.type == T.INVENTORY:
+            want_post = True
         if want_post or doc.type not in D.STOCK_TYPES:
             if doc.type in D.STOCK_TYPES:
                 D.post_doc(doc)
@@ -129,6 +155,8 @@ class StockDocSerializer(StockDocListSerializer):
         if items is not None:
             D.write_items(doc, self._items(items, doc))
         post = was_posted if want_post is None else want_post
+        if doc.type == T.INVENTORY:
+            post = True
         if doc.type in D.STOCK_TYPES:
             if post:
                 D.post_doc(doc)
@@ -294,6 +322,14 @@ class StockDocViewSet(viewsets.ModelViewSet):
         """Asos hujjatdan yangi hujjat (qoralama): buyurtma → qabul qilish; qabul qilish → qaytarish."""
         src = self.get_object()
         target = request.data.get("type")
+        if src.type == T.INVENTORY and target in (T.LOSS, T.ENTER):
+            if not request.user.can(_module_for(target), "create"):
+                raise PermissionDenied("Huquq yo'q")
+            try:
+                doc, _ = D.inventory_derive(src, target, user=request.user)
+            except DjangoValidationError as e:
+                raise _err(e)
+            return Response(StockDocSerializer(doc).data, status=201)
         allowed = {T.PURCHASE_ORDER: [T.SUPPLY], T.SUPPLY: [T.PURCHASE_RETURN]}
         if target not in allowed.get(src.type, []):
             raise ValidationError({"detail": "Bu hujjatdan bunday hujjat yaratib bo'lmaydi"})

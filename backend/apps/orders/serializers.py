@@ -45,7 +45,7 @@ class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            "id", "number", "date", "client", "client_name", "currency", "amount", "volume",
+            "id", "number", "date", "created_at", "client", "client_name", "currency", "amount", "volume",
             "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",

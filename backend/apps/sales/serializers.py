@@ -38,7 +38,7 @@ class SaleListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Sale
-        fields = ["id", "number", "date", "client", "client_name", "branch", "branch_name", "warehouse", "warehouse_name",
+        fields = ["id", "number", "date", "created_at", "client", "client_name", "branch", "branch_name", "warehouse", "warehouse_name",
                   "currency", "status", "status_display", "order", "order_number", "discount", "total", "paid", "debt",
                   "seller", "seller_name", "note", "completed_at", "extra"]
 

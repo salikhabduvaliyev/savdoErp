@@ -10,7 +10,7 @@ import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../co
 import { curLabel } from '../../currency'
 import PartyBalance from '../../components/PartyBalance'
 import PartyPicker from '../../components/PartyPicker'
-import { date, money, todayISO } from '../../format'
+import { money, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
@@ -145,7 +145,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
       <span className="grow" />
       {item && canDelete(user, 'finance') && <button className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
-      <DocTitle label={title} number={item?.number} date={v.date} onDate={editable ? (d) => set('date', d) : null}>
+      <DocTitle label={title} number={item?.number} date={v.date} at={item?.created_at} onDate={editable ? (d) => set('date', d) : null}>
         <Badge kind={dir === 'in' ? 'ok' : 'cancelled'}>{dir === 'in' ? t('Kirim') : t('Chiqim')}</Badge>
       </DocTitle>
       {error && <div className="error">{error}</div>}
@@ -210,7 +210,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
                     <tr key={d.type + d.id} className={'clickable' + (on ? ' picked' : '')} onClick={() => editable && pick(d)}>
                       <td><input type={multiOk(d) ? 'checkbox' : 'radio'} readOnly checked={!!on} /></td>
                       <td className="bold">{t(d.label.split(' №')[0])} №{d.label.split('№')[1]}</td>
-                      <td>{date(d.date)}</td>
+                      <td>{dateTime(d.date, d.created_at)}</td>
                       <td className="num">{money(d.amount, d.currency)}</td>
                       <td className="num muted">{Number(d.paid) ? money(d.paid, d.currency) : '—'}</td>
                       <td className="num red bold">{money(d.debt, d.currency)}</td>
@@ -379,7 +379,7 @@ export default function Payments({ onChanged }) {
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(x.id)} onChange={() => setSelected((s) => (s.includes(x.id) ? s.filter((y) => y !== x.id) : [...s, x.id]))} /></td>
                   <td>{t(x.doc_type)}</td>
                   <td><span className="link-like">{String(x.number || '').padStart(5, '0')}</span></td>
-                  <td>{date(x.date)}</td>
+                  <td>{dateTime(x.date, x.created_at)}</td>
                   <td>{x.counterparty || (x.pair_account ? `→ ${x.pair_account}` : '—')}</td>
                   <td className="small">{x.account_name}</td>
                   <td className="num green">{x.direction === 'in' ? money(x.amount, x.currency) : ''}</td>

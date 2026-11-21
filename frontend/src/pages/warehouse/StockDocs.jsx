@@ -8,7 +8,8 @@ import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
 import { convertPrice, CurrencyOptions, curLabel, baseCurrency } from '../../currency'
-import { date, money, qty, todayISO } from '../../format'
+import { date, dateTime, money, qty, todayISO } from '../../format'
+import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
 import { DropMenu, SearchSelect, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
@@ -30,7 +31,8 @@ export const DOC_TYPES = {
     hint: "Hisobdan chiqarish (Списание) — brak, yo'qotish, ichki ehtiyoj. Tannarx bo'yicha chiqim." },
   move: { title: "Ko'chirishlar", one: "Ko'chirish", wh: 'Qaysi ombordan', toWh: true, price: false, module: 'stock_move', short: true, search: {} },
   inventory: { title: 'Inventarizatsiyalar', one: 'Inventarizatsiya', wh: 'Ombor', price: false, inventory: true, module: 'stock_inventory', search: {},
-    hint: "Haqiqiy (sanalgan) miqdorni kiriting — o'tkazilganda farq qoldiqqa yoziladi." },
+    derive: [['loss', 'Hisobdan chiqarish (kamomad)'], ['enter', 'Kirim (ortiqcha)']], noPost: true,
+    hint: "Haqiqiy (sanalgan) miqdorni kiriting va saqlang. Inventarizatsiya qoldiqni o'zgartirmaydi — farqlar \"Yaratish\" menyusidan Hisobdan chiqarish va Kirim hujjatlari bilan yoziladi (MoySklad)." },
   sales_return: { title: 'Mijoz qaytarishlari', one: 'Mijoz qaytarishi', party: 'Mijoz', wh: 'Qaysi omborga', price: true, module: 'sales_returns', search: { for_sale: 1 } },
 }
 
@@ -56,6 +58,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   const fileRef = useRef(null)
   const [imp, setImp] = useState(null)
   const editable = docId ? canEdit(user, cfg.module) : canCreate(user, cfg.module)
+  const [tab, setTab] = useState('items')
 
   const fill = (d) => {
     setDoc(d)
@@ -83,6 +86,11 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   const stockBy = useMemo(() => {
     const m = {}
     for (const s of stockMap.data?.results || []) m[s.material] = s.qty
+    return m
+  }, [stockMap.data])
+  const reservedBy = useMemo(() => {
+    const m = {}
+    for (const s of stockMap.data?.results || []) m[s.material] = Number(s.reserved || 0)
     return m
   }, [stockMap.data])
   const linesView = useMemo(() => lines.map((l) => ({ ...l, stock: l.product ? (stockBy[l.product] ?? 0) : null })), [lines, stockBy])
@@ -202,21 +210,27 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
           ]} />
         )}
         <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.csv" hidden onChange={(e) => importFile(e.target.files[0])} />
-        {docId && cfg.derive?.map(([k, l]) => (
-          <button key={k} type="button" className="btn" onClick={() => derive(k)} disabled={!canCreate(user, DOC_TYPES[k].module)}>
-            <Icon name="plus" size={15} /> {t(l)}
-          </button>
-        ))}
+        {docId && cfg.derive?.length > 0 && (
+          <DropMenu label={t('Yaratish')} icon="plus" items={cfg.derive.map(([k, l]) => [t(l), () => derive(k), !canCreate(user, DOC_TYPES[k].module)])} />
+        )}
+        {docId && (
+          <DropMenu label={t('Pechat')} icon="print" items={(cfg.inventory
+            ? [[t('Inventarizatsiya dalolatnomasi'), 'act'], [t("Sanash varag'i (bo'sh ustun)"), 'count'], [t('Kamomad va ortiqcha'), 'diff']]
+            : [[t('{d} (narx bilan)', { d: t(cfg.one) }), 'full'], [t('{d} (narxsiz)', { d: t(cfg.one) }), 'qty']]
+          ).map(([l, variant]) => [l, () => printStockDoc({ ...doc, items: lines.map((x) => ({ ...x, reserved: reservedBy[x.product] || 0 })) }, cfg, variant)])} />
+        )}
         <span className="grow" />
         {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}
-        <label className="check posted-check" title={t('Belgilansa — qoldiqqa ta\'sir qiladi')}>
-          <input type="checkbox" checked={!!v.posted} onChange={togglePosted} disabled={!editable || busy || !canPost(user, cfg.module)} /> {t(postedLabel)}
-        </label>
+        {!cfg.noPost && (
+          <label className="check posted-check" title={t('Belgilansa — qoldiqqa ta\'sir qiladi')}>
+            <input type="checkbox" checked={!!v.posted} onChange={togglePosted} disabled={!editable || busy || !canPost(user, cfg.module)} /> {t(postedLabel)}
+          </label>
+        )}
         {docId && canDelete(user, cfg.module) && <button type="button" className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
       </>}
     >
-      <DocTitle label={cfg.one} number={doc ? pad(doc.number) : null} date={v.date} onDate={editable ? (d) => set('date', d) : null}>
-        {doc && (doc.posted ? <Badge kind="ok">{t(postedLabel)}</Badge> : <Badge kind="draft">{t('Qoralama')}</Badge>)}
+      <DocTitle label={cfg.one} number={doc ? pad(doc.number) : null} date={v.date} at={doc?.created_at} onDate={editable ? (d) => set('date', d) : null}>
+        {doc && !cfg.noPost && (doc.posted ? <Badge kind="ok">{t(postedLabel)}</Badge> : <Badge kind="draft">{t('Qoralama')}</Badge>)}
         {doc?.source_number && <span className="muted small">{t('Asos')}: {t(DOC_TYPES[doc.source_type]?.one || '')} №{pad(doc.source_number)}</span>}
         {doc?.sale_number && <span className="muted small">{t('Sotuv')} №{doc.sale_number}</span>}
       </DocTitle>
@@ -261,11 +275,30 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
       </div>
 
       <div className="doc-tabs">
-        <span className="active">{t('Pozitsiyalar')}</span>
-        {cfg.inventory && editable && v.warehouse && <button type="button" className="btn small" style={{ marginLeft: 'auto', alignSelf: 'center' }} onClick={fillFromStock}>
+        <button type="button" className={'doc-tab' + (tab === 'items' ? ' active' : '')} onClick={() => setTab('items')}>{t('Pozitsiyalar')}</button>
+        {docId && <button type="button" className={'doc-tab' + (tab === 'related' ? ' active' : '')} onClick={() => setTab('related')}>
+          {t("Bog'liq hujjatlar")}{doc?.related?.length ? ` (${doc.related.length})` : ''}</button>}
+        {tab === 'items' && cfg.inventory && editable && v.warehouse && <button type="button" className="btn small" style={{ marginLeft: 'auto', alignSelf: 'center' }} onClick={fillFromStock}>
           <Icon name="download" size={15} /> {t("Ombordagi barcha tovarlarni qo'shish")}</button>}
       </div>
-      <Positions
+      {tab === 'related' && (
+        <div className="rel-docs">
+          <div className="rel-card current">
+            <div className="rel-title">{t(cfg.one)}</div><div>№{pad(doc?.number)}</div>
+            <div className="muted small">{dateTime(doc?.date, doc?.created_at)}</div>
+          </div>
+          {(doc?.related || []).map((r) => (
+            <button key={r.id} type="button" className="rel-card" onClick={() => (onOpen ? onOpen(r.id, r.type) : null)}>
+              <div className="rel-title">{r.posted ? '✓ ' : ''}{t(DOC_TYPES[r.type]?.one || r.type_display)}{r.role === 'source' ? ` · ${t('asos')}` : ''}</div>
+              <div>№{pad(r.number)}</div>
+              <div className="muted small">{dateTime(r.date, r.created_at)}</div>
+              {DOC_TYPES[r.type]?.price && <b>{money(r.total, r.currency)}</b>}
+            </button>
+          ))}
+          {!doc?.related?.length && <div className="muted">{t("Bog'liq hujjatlar yo'q")}{cfg.derive ? ` — ${t('"Yaratish" menyusidan yarating')}` : ''}</div>}
+        </div>
+      )}
+      {tab === 'items' && <Positions
         lines={linesView} setLines={setL} currency={v.currency} readOnly={!editable} allowFree={false} searchParams={cfg.search}
         priceOf={cfg.price ? priceOf : null}
         stockOf={(p) => stockBy[p.id] ?? 0}
@@ -273,14 +306,18 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
         qtyLabel={cfg.inventory ? 'Haqiqiy' : 'Miqdor'} stockLabel={cfg.inventory ? 'Hisobda' : 'Qoldiq'}
         warnShort={!!cfg.short}
         extraCols={cfg.inventory ? {
-          head: <th className="num" style={{ width: 100 }}>{t('Farq')}</th>,
+          head: <><th className="num" style={{ width: 100 }} title={t('Buyurtmalar uchun band qilingan (rezerv)')}>{t('Rezervda')}</th><th className="num" style={{ width: 100 }}>{t('Farq')}</th></>,
           cell: (l) => {
             const book = doc?.posted && l.book !== null && l.book !== undefined ? Number(l.book) : Number(l.stock || 0)
             const d = Number(l.qty || 0) - book
-            return <td className={'num bold ' + (d > 0 ? 'green' : d < 0 ? 'red' : 'muted')}>{d > 0 ? '+' : ''}{qty(d)}</td>
+            const r = l.product ? reservedBy[l.product] || 0 : 0
+            return <>
+              <td className={'num ' + (r ? 'bold' : 'muted')}>{r ? qty(r) : '—'}</td>
+              <td className={'num bold ' + (d > 0 ? 'green' : d < 0 ? 'red' : 'muted')}>{d > 0 ? '+' : ''}{qty(d)}</td>
+            </>
           },
         } : null}
-      />
+      />}
 
       <DocFooter
         comment={v.note}
@@ -403,7 +440,7 @@ export function DocList({ type }) {
               {pageRows.map((d) => (
                 <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
                   <td><span className="link-like">{pad(d.number)}</span></td>
-                  <td>{date(d.date)}</td>
+                  <td>{dateTime(d.date, d.created_at)}</td>
                   <td>{d.warehouse_name || '—'}</td>
                   {cfg.toWh && <td>{d.to_warehouse_name || '—'}</td>}
                   {cfg.party && <td>{d.counterparty_name || '—'}</td>}

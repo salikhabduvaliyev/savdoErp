@@ -112,7 +112,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
         {dirty && <span className="small muted">{tr("Saqlanmagan o'zgarishlar")}</span>}
       </>}
     >
-      <DocTitle label="Sotuv" number={sale?.number} date={v.date} onDate={(d) => setF('date', d)}>
+      <DocTitle label="Sotuv" number={sale?.number} date={v.date} at={sale?.created_at} onDate={(d) => setF('date', d)}>
         {!order && <Badge kind="draft">{tr('Qoralama')}</Badge>}
       </DocTitle>
       {error && <div className="error">{error}</div>}

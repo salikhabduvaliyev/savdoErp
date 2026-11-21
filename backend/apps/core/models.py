@@ -49,6 +49,13 @@ def currency_field(**kwargs):
     return models.CharField(**kwargs)
 
 
+def now_time():
+    """Hujjat vaqti (MoySklad: sana + soat) — mahalliy soat:daqiqa."""
+    from django.utils import timezone
+
+    return timezone.localtime().time().replace(second=0, microsecond=0)
+
+
 class TimeStamped(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

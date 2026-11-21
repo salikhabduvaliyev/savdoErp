@@ -510,14 +510,23 @@ class StockDocTests(TestCase):
         self.assertEqual(D(inv["items"][0]["book_qty"]), D("5"))
         r = self.api.post(f"/api/warehouse/docs/{inv['id']}/derive/?type=inventory", {"type": "enter"}, format="json")
         self.assertEqual(r.status_code, 400)  # ortiqcha yo'q
+        # "Yaratish": hujjat saqlanmaydi — farqlar tortilgan forma ma'lumoti qaytadi, qoldiq o'zgarmaydi
         r = self.api.post(f"/api/warehouse/docs/{inv['id']}/derive/?type=inventory", {"type": "loss"}, format="json")
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual((r.json()["posted"], D(r.json()["items"][0]["qty"])), (True, D("1")))
+        self.assertEqual(r.status_code, 200, r.content)
+        pre = r.json()
+        self.assertEqual((pre["source"], D(pre["items"][0]["qty"])), (inv["id"], D("1")))
+        self.assertEqual(self.stock()[0], D("5"))
+        # saqlanganda — qoldiqqa ta'sir qiladi
+        self.doc("loss", [{"material": x["material"], "qty": x["qty"]} for x in pre["items"]], source=inv["id"])
         self.assertEqual(self.stock()[0], D("4"))
         rel = self.api.get(f"/api/warehouse/docs/{inv['id']}/?type=inventory").json()["related"]
         self.assertEqual([(x["type"], x["role"]) for x in rel], [("loss", "derived")])
-        # takroriy bosish — o'sha hujjat qaytadi, qoldiq ikki marta kamaymaydi
-        self.api.post(f"/api/warehouse/docs/{inv['id']}/derive/?type=inventory", {"type": "loss"}, format="json")
+        # takroriy — rad etiladi, qoldiq ikki marta kamaymaydi
+        r = self.api.post(f"/api/warehouse/docs/{inv['id']}/derive/?type=inventory", {"type": "loss"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.api.post("/api/warehouse/docs/?type=loss", {"type": "loss", "warehouse": self.w1.id, "source": inv["id"],
+                                                             "items": [{"material": self.m.id, "qty": "1"}]}, format="json")
+        self.assertEqual(r.status_code, 400)
         self.assertEqual(self.stock()[0], D("4"))
         # ortiqcha hisobdan chiqarish — xato
         r = self.api.post("/api/warehouse/docs/?type=loss", {"type": "loss", "warehouse": self.w1.id, "items": [{"material": self.m.id, "qty": "100"}]}, format="json")

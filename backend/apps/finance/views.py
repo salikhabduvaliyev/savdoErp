@@ -51,7 +51,7 @@ class TransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transaction
         fields = [
-            "id", "number", "created_at", "doc_type", "account_kind", "stock_doc", "stock_doc_number", "pair", "pair_account",
+            "id", "number", "time", "created_at", "doc_type", "account_kind", "stock_doc", "stock_doc_number", "pair", "pair_account",
             "date", "account", "account_name", "kind", "kind_display", "direction", "amount", "currency",
             "order", "order_number", "sale", "sale_number", "order_amount", "client", "client_name", "supplier", "supplier_name",
             "category", "category_name", "description", "counterparty", "employee", "employee_name", "accrual_date",

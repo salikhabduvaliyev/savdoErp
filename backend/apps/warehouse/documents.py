@@ -153,16 +153,13 @@ def write_items(doc: StockDoc, items):
     return was_posted
 
 
-@transaction.atomic
-def inventory_derive(inv: StockDoc, target, user=None):
-    """Inventarizatsiyadan: kamomad → Hisobdan chiqarish, ortiqcha → Kirim (o'tkazilgan holda)."""
-    from .models import StockDocItem
-
+def inventory_diff_rows(inv: StockDoc, target):
+    """Inventarizatsiya farqlari: kamomad (Hisobdan chiqarish) yoki ortiqcha (Kirim) — [(material, miqdor, narx)]."""
     if inv.type != T.INVENTORY:
         raise ValidationError("Faqat inventarizatsiyadan")
-    existing = inv.derived.filter(type=target).first()
-    if existing:
-        return existing, False
+    if inv.derived.filter(type=target).exists():
+        d = inv.derived.filter(type=target).first()
+        raise ValidationError(f"Bu inventarizatsiyadan {d.get_type_display().lower()} №{d.number:05d} allaqachon yaratilgan")
     rows = []
     for it in inv.items.select_related("material"):
         diff = Decimal(it.qty) - Decimal(it.book_qty or 0)
@@ -172,12 +169,7 @@ def inventory_derive(inv: StockDoc, target, user=None):
             rows.append((it.material, diff, it.price))
     if not rows:
         raise ValidationError("Kamomad yo'q" if target == T.LOSS else "Ortiqcha yo'q")
-    doc = StockDoc.objects.create(type=target, warehouse=inv.warehouse, currency=inv.currency, source=inv, posted=False,
-                                  branch=inv.branch, created_by=user, date=inv.date,
-                                  note=f"Inventarizatsiya №{inv.number:05d} asosida")
-    for pos, (m, q, price) in enumerate(rows):
-        StockDocItem.objects.create(doc=doc, material=m, qty=q, price=price or 0, position=pos)
-    return post_doc(doc), True
+    return rows
 
 
 def doc_cost(doc: StockDoc) -> Decimal:

@@ -39,7 +39,7 @@ export const DOC_TYPES = {
 const pad = (n) => String(n ?? '').padStart(5, '0')
 
 /* ------------------------------------------------------------ hujjat sahifasi */
-export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen }) {
+export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, onOpen }) {
   const { user } = useAuth()
   const [docId, setDocId] = useState(id0 || null)
   const loaded = useFetch(docId ? `/warehouse/docs/${docId}/` : null, { type: type0 })
@@ -63,7 +63,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   const fill = (d) => {
     setDoc(d)
     setV({
-      date: d.date, warehouse: d.warehouse || '', to_warehouse: d.to_warehouse || '', counterparty: d.counterparty || '',
+      date: d.date, time: d.time, warehouse: d.warehouse || '', to_warehouse: d.to_warehouse || '', counterparty: d.counterparty || '',
       currency: d.currency, posted: d.posted, plan_date: d.plan_date || '', note: d.note || '',
     })
     setLines((d.items || []).map((i) => ({
@@ -74,10 +74,22 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   }
   useEffect(() => { if (loaded.data) fill(loaded.data) }, [loaded.data]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!docId && !v) {
+    if (!docId && !v && !fromId) {
       setV({ date: todayISO(), warehouse: '', to_warehouse: '', counterparty: '', currency: baseCurrency(), posted: true, plan_date: '', note: '' })
     }
-  }, [docId, v])
+  }, [docId, v, fromId])
+  // asos hujjatdan (inventarizatsiya → hisobdan chiqarish / kirim): ma'lumot tortiladi, saqlanganda qoldiqqa yoziladi
+  useEffect(() => {
+    if (docId || !fromId) return
+    api.post(`/warehouse/docs/${fromId}/derive/?type=inventory`, { type: type0 }).then(({ data }) => {
+      setDoc({ source_number: data.source_number, source_type: data.source_type })
+      setV({ date: todayISO(), warehouse: data.warehouse || '', to_warehouse: '', counterparty: '', currency: data.currency || baseCurrency(),
+        posted: true, plan_date: '', note: data.note || '', source: data.source })
+      setLines(data.items.map((i) => ({ key: newKey(), product: i.material, name: i.material_name, code: i.material_code || '', unit: i.unit,
+        qty: cleanNum(i.qty), price: cleanNum(i.price), discount_pct: '0', stock: null })))
+      setDirty(true)
+    }).catch((e) => { toast(errorText(e), true); onClose() })
+  }, [fromId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!docId && v && !v.warehouse && warehouses.data?.length) setV((s) => ({ ...s, warehouse: warehouses.data[0].id }))
   }, [warehouses.data, v, docId])
@@ -96,7 +108,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   const linesView = useMemo(() => lines.map((l) => ({ ...l, stock: l.product ? (stockBy[l.product] ?? 0) : null })), [lines, stockBy])
   const total = useLinesTotal(lines)
 
-  if (!v || (docId && !doc)) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{t('Yopish')}</button>}><Loading error={loaded.error} /></DocPage>
+  if (!v || ((docId || fromId) && !doc)) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{t('Yopish')}</button>}><Loading error={loaded.error} /></DocPage>
 
   const set = (k, val) => { setV((s) => ({ ...s, [k]: val })); setDirty(true) }
   const setL = (fn) => { setLines(fn); setDirty(true) }
@@ -121,7 +133,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
     }))
     const payload = {
       type, ...v, ...extra, items, warehouse: v.warehouse || null, to_warehouse: v.to_warehouse || null,
-      counterparty: v.counterparty || null, plan_date: v.plan_date || null,
+      counterparty: v.counterparty || null, plan_date: v.plan_date || null, source: v.source || doc?.source || undefined,
     }
     try {
       const { data } = docId ? await api.patch(`/warehouse/docs/${docId}/?type=${type}`, payload) : await api.post(`/warehouse/docs/?type=${type}`, payload)
@@ -144,6 +156,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
   }
   const derive = async (target) => {
     if (dirty) { toast(t('Avval saqlang'), true); return }
+    if (cfg.inventory) { onOpen ? onOpen('new', target, docId) : onSaved(); return }
     try {
       const { data } = await api.post(`/warehouse/docs/${docId}/derive/?type=${type}`, { type: target })
       toast(t('{d} yaratildi — tekshirib saqlang', { d: t(DOC_TYPES[target].one) }))
@@ -229,7 +242,7 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
         {docId && canDelete(user, cfg.module) && <button type="button" className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
       </>}
     >
-      <DocTitle label={cfg.one} number={doc ? pad(doc.number) : null} date={v.date} at={doc?.created_at} onDate={editable ? (d) => set('date', d) : null}>
+      <DocTitle label={cfg.one} number={doc ? pad(doc.number) : null} date={v.date} time={v.time} onDate={editable ? (d, tm) => { setV((s) => ({ ...s, date: d, time: tm })); setDirty(true) } : null}>
         {doc && !cfg.noPost && (doc.posted ? <Badge kind="ok">{t(postedLabel)}</Badge> : <Badge kind="draft">{t('Qoralama')}</Badge>)}
         {doc?.source_number && <span className="muted small">{t('Asos')}: {t(DOC_TYPES[doc.source_type]?.one || '')} №{pad(doc.source_number)}</span>}
         {doc?.sale_number && <span className="muted small">{t('Sotuv')} №{doc.sale_number}</span>}
@@ -285,13 +298,13 @@ export function StockDocForm({ type: type0, id: id0, onClose, onSaved, onOpen })
         <div className="rel-docs">
           <div className="rel-card current">
             <div className="rel-title">{t(cfg.one)}</div><div>№{pad(doc?.number)}</div>
-            <div className="muted small">{dateTime(doc?.date, doc?.created_at)}</div>
+            <div className="muted small">{dateTime(doc?.date, doc?.time || doc?.created_at)}</div>
           </div>
           {(doc?.related || []).map((r) => (
             <button key={r.id} type="button" className="rel-card" onClick={() => (onOpen ? onOpen(r.id, r.type) : null)}>
               <div className="rel-title">{r.posted ? '✓ ' : ''}{t(DOC_TYPES[r.type]?.one || r.type_display)}{r.role === 'source' ? ` · ${t('asos')}` : ''}</div>
               <div>№{pad(r.number)}</div>
-              <div className="muted small">{dateTime(r.date, r.created_at)}</div>
+              <div className="muted small">{dateTime(r.date, r.time || r.created_at)}</div>
               {DOC_TYPES[r.type]?.price && <b>{money(r.total, r.currency)}</b>}
             </button>
           ))}
@@ -350,6 +363,8 @@ export function DocList({ type }) {
   const empty = { date_from: '', date_to: '', warehouse: '', counterparty: '', posted: '', search: '' }
   const [f, setF] = useState(empty)
   const [applied, setApplied] = useState(empty)
+  // filtr boshqa ro'yxatlardagidek darhol qo'llanadi (qidiruv — kichik kechikish bilan)
+  useEffect(() => { const h = setTimeout(() => setApplied(f), 250); return () => clearTimeout(h) }, [f])
   const q = useMemo(() => Object.fromEntries(Object.entries({ ...applied, type, stamp }).filter(([, x]) => x !== '')), [applied, type, stamp])
   const { data, error } = useFetch('/warehouse/docs/', q)
   const { rows: pageRows, pager } = usePager(data?.results, 50, JSON.stringify(q))
@@ -357,9 +372,11 @@ export function DocList({ type }) {
   const parties = useFetch(cfg.party ? '/crm/counterparties/' : null, { is_active: true })
   const open = params.get('open')
   const openType = params.get('otype') || type
-  const setOpen = (id, otype) => {
+  const openFrom = params.get('from')
+  const setOpen = (id, otype, from) => {
     const p = new URLSearchParams(params)
     if (id) { p.set('open', id); if (otype && otype !== type) p.set('otype', otype); else p.delete('otype') } else { p.delete('open'); p.delete('otype') }
+    if (from) p.set('from', from); else p.delete('from')
     setParams(p)
   }
   const reload = () => setStamp((s) => s + 1)
@@ -413,8 +430,8 @@ export function DocList({ type }) {
             </label>
           </div>
           <div className="filter-actions">
-            <button className="btn primary" onClick={() => setApplied({ ...f })}>{t('Topish')}</button>
-            <button className="btn" onClick={() => { setF(empty); setApplied(empty) }}>{t('Tozalash')}</button>
+            <span className="grow" />
+            <button className="btn small" onClick={() => { setF(empty); setApplied(empty) }}>{t('Tozalash')}</button>
           </div>
         </div>
       )}
@@ -440,7 +457,7 @@ export function DocList({ type }) {
               {pageRows.map((d) => (
                 <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
                   <td><span className="link-like">{pad(d.number)}</span></td>
-                  <td>{dateTime(d.date, d.created_at)}</td>
+                  <td className="dt-cell">{dateTime(d.date, d.time || d.created_at)}</td>
                   <td>{d.warehouse_name || '—'}</td>
                   {cfg.toWh && <td>{d.to_warehouse_name || '—'}</td>}
                   {cfg.party && <td>{d.counterparty_name || '—'}</td>}
@@ -464,12 +481,13 @@ export function DocList({ type }) {
 
       {open && (
         <StockDocForm
-          key={open + openType}
+          key={open + openType + (openFrom || '')}
           type={openType}
           id={open === 'new' ? null : open}
+          fromId={open === 'new' ? openFrom : null}
           onClose={() => setOpen(null)}
           onSaved={() => { setOpen(null); reload() }}
-          onOpen={(id, otype) => { reload(); setOpen(id, otype) }}
+          onOpen={(id, otype, from) => { reload(); setOpen(id, otype, from) }}
         />
       )}
     </>

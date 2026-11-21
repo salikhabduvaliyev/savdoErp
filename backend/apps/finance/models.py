@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
-from apps.core.models import TimeStamped, currency_field, money_field
+from apps.core.models import TimeStamped, currency_field, money_field, now_time
 from apps.core.tenancy import TenantModel
 
 
@@ -80,6 +80,7 @@ class Transaction(TenantModel, TimeStamped):
 
     number = models.PositiveIntegerField(null=True, blank=True, editable=False, help_text="Kirim/chiqim bo'yicha alohida raqam")
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="transactions")
     kind = models.CharField(max_length=20, choices=Kind.choices)
     direction = models.CharField(max_length=3, choices=Direction.choices, editable=False)

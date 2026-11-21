@@ -178,7 +178,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                       <input type="checkbox" checked={selected.includes(o.id)} onChange={() => toggleRow(o.id)} />
                     </td>
                     {show('number') && <td><a href={`/orders/${o.id}`} onClick={(e) => e.preventDefault()}>{o.number}</a></td>}
-                    {show('date') && <td>{dateTime(o.date, o.created_at)}</td>}
+                    {show('date') && <td className="dt-cell">{dateTime(o.date, o.time || o.created_at)}</td>}
                     {show('client') && <td className="nowrap">{o.client_name}</td>}
                     {show('amount') && <td className="num">{money(o.amount, o.currency)}</td>}
                     {show('currency') && <td>{curLabel(o.currency)}</td>}

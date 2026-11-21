@@ -11,7 +11,7 @@ from django.db import models
 from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
-from apps.core.models import TimeStamped, currency_field, money_field, qty_field
+from apps.core.models import TimeStamped, currency_field, money_field, now_time, qty_field
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -25,6 +25,7 @@ class Sale(TenantModel, TimeStamped):
 
     number = models.PositiveIntegerField(editable=False)
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     branch = models.ForeignKey("core.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="sales")
     client = models.ForeignKey("crm.Counterparty", on_delete=models.PROTECT, related_name="sales")
     warehouse = models.ForeignKey("warehouse.Warehouse", null=True, blank=True, on_delete=models.PROTECT, related_name="sales")

@@ -4,7 +4,7 @@ import api, { errorText } from '../../api'
 import { canCreate, canEdit, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '../../components/ui'
-import { date, monthStartISO, money, num, qty, todayISO } from '../../format'
+import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import Icon, { IconBtn } from '../../components/Icon'
 import { SearchSelect } from '../../components/Controls'
@@ -190,7 +190,7 @@ export function JobCard({ id, onClose, onChanged }) {
 export function JobsTab() {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
-  const [f, setF] = useState({ search: '', status: 'new,in_progress', kind: '' })
+  const [f, setF] = useState({ search: '', status: '', kind: '' })
   const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
   const { data, error } = useFetch('/production/jobs/', params)
   const [form, setForm] = useState(false)
@@ -208,9 +208,9 @@ export function JobsTab() {
           {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm(true)}>{tr("+ Topshiriq")}</button>}
           <input placeholder={tr("Raqam, mahsulot, mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
+            <option value="">{tr("Holat: hammasi")}</option>
             <option value="new,in_progress">{tr("Faollar")}</option>
             {JOB_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            <option value="">{tr("Hammasi")}</option>
           </select>
           <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
             <option value="">{tr("Turi: hammasi")}</option>
@@ -225,7 +225,7 @@ export function JobsTab() {
               {rows.map((j) => (
                 <tr key={j.id} className="clickable" onClick={() => setOpen(j.id)}>
                   <td className="bold">{j.number}</td>
-                  <td>{date(j.date)}</td>
+                  <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
                   <td>{j.title}{j.production_order_number && <div className="small muted">Ishlab chiqarish buyurtmasi №{j.production_order_number}</div>}</td>
                   <td className="num">{qty(j.qty)} {j.product_unit}</td>
                   <td className="num">{j.techcard ? qty(j.produced_qty) : '—'}</td>

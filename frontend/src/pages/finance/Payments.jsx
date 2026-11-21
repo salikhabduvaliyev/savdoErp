@@ -36,7 +36,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
   const dir = item?.direction || direction
   const emps = useFetch(dir === 'out' ? '/hr/employees/' : null, { is_active: true })
   const [v, setV] = useState(() => item ? {
-    date: item.date, account: item.account, amount: cleanNum(item.amount), description: item.description || '',
+    date: item.date, time: item.time, account: item.account, amount: cleanNum(item.amount), description: item.description || '',
     counterparty: item.employee ? `e:${item.employee}` : (item.client || item.supplier || ''), category: item.kind === 'supplier_payment' ? '__supplier' : item.kind === 'salary' ? '__salary' : (item.category || ''),
     order: item.order || '', sale: item.sale || '', stock_doc: item.stock_doc || '', order_amount: cleanNum(item.order_amount), other: item.kind === 'other_income', accrual_date: item.accrual_date || '',
   } : { date: todayISO(), account: '', amount: presetSale ? String(Number(presetSale.debt) || '') : '', description: '', counterparty: presetSale?.client || presetOrder?.client || '', category: '', order: presetOrder?.id || '', sale: presetSale?.id || '', stock_doc: '', order_amount: '', other: false, accrual_date: '' })
@@ -67,7 +67,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
     setBusy(true)
     setError(null)
     const payload = {
-      date: v.date, account: v.account, amount: v.amount, description: v.description, kind,
+      date: v.date, ...(v.time ? { time: v.time } : {}), account: v.account, amount: v.amount, description: v.description, kind,
       client: dir === 'in' ? cpId : null,
       supplier: dir === 'out' ? cpId : null,
       employee: isEmp ? Number(v.counterparty.slice(2)) : null,
@@ -145,7 +145,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
       <span className="grow" />
       {item && canDelete(user, 'finance') && <button className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
-      <DocTitle label={title} number={item?.number} date={v.date} at={item?.created_at} onDate={editable ? (d) => set('date', d) : null}>
+      <DocTitle label={title} number={item?.number} date={v.date} time={v.time} onDate={editable ? (d, tm) => { set('date', d); set('time', tm) } : null}>
         <Badge kind={dir === 'in' ? 'ok' : 'cancelled'}>{dir === 'in' ? t('Kirim') : t('Chiqim')}</Badge>
       </DocTitle>
       {error && <div className="error">{error}</div>}
@@ -210,7 +210,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
                     <tr key={d.type + d.id} className={'clickable' + (on ? ' picked' : '')} onClick={() => editable && pick(d)}>
                       <td><input type={multiOk(d) ? 'checkbox' : 'radio'} readOnly checked={!!on} /></td>
                       <td className="bold">{t(d.label.split(' №')[0])} №{d.label.split('№')[1]}</td>
-                      <td>{dateTime(d.date, d.created_at)}</td>
+                      <td className="dt-cell">{dateTime(d.date, d.time || d.created_at)}</td>
                       <td className="num">{money(d.amount, d.currency)}</td>
                       <td className="num muted">{Number(d.paid) ? money(d.paid, d.currency) : '—'}</td>
                       <td className="num red bold">{money(d.debt, d.currency)}</td>
@@ -379,7 +379,7 @@ export default function Payments({ onChanged }) {
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(x.id)} onChange={() => setSelected((s) => (s.includes(x.id) ? s.filter((y) => y !== x.id) : [...s, x.id]))} /></td>
                   <td>{t(x.doc_type)}</td>
                   <td><span className="link-like">{String(x.number || '').padStart(5, '0')}</span></td>
-                  <td>{dateTime(x.date, x.created_at)}</td>
+                  <td className="dt-cell">{dateTime(x.date, x.time || x.created_at)}</td>
                   <td>{x.counterparty || (x.pair_account ? `→ ${x.pair_account}` : '—')}</td>
                   <td className="small">{x.account_name}</td>
                   <td className="num green">{x.direction === 'in' ? money(x.amount, x.currency) : ''}</td>

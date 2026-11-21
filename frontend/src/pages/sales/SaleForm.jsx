@@ -28,7 +28,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     note: tr('Buyurtma №{n} asosida', { n: order.number }),
   } : {
     client: sale?.client || '', warehouse: sale?.warehouse || '', price_type: sale?.price_type || '',
-    currency: sale?.currency || baseCurrency(), date: sale?.date || todayISO(), discount: sale?.discount || '0', note: sale?.note || '',
+    currency: sale?.currency || baseCurrency(), date: sale?.date || todayISO(), time: sale?.time || undefined, discount: sale?.discount || '0', note: sale?.note || '',
   }))
   const orderLines = (sale?.items || []).filter((i) => i.order)
   const [lines, setLines] = useState(() => (order ? order.items : (sale?.items || []).filter((i) => !i.order)).map((i) => ({
@@ -112,7 +112,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
         {dirty && <span className="small muted">{tr("Saqlanmagan o'zgarishlar")}</span>}
       </>}
     >
-      <DocTitle label="Sotuv" number={sale?.number} date={v.date} at={sale?.created_at} onDate={(d) => setF('date', d)}>
+      <DocTitle label="Sotuv" number={sale?.number} date={v.date} time={v.time} onDate={(d, tm) => { setV((s) => ({ ...s, date: d, time: tm })); setDirty(true) }}>
         {!order && <Badge kind="draft">{tr('Qoralama')}</Badge>}
       </DocTitle>
       {error && <div className="error">{error}</div>}

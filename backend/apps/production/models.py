@@ -17,7 +17,7 @@ from django.db import models
 from django.db.models import Max
 from django.utils import timezone
 
-from apps.core.models import Currency, TimeStamped, currency_field, money_field, qty_field
+from apps.core.models import Currency, TimeStamped, currency_field, money_field, now_time, qty_field
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -136,6 +136,7 @@ class ProductionOrder(TenantModel, TimeStamped):
 
     number = models.PositiveIntegerField(editable=False)
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     branch = models.ForeignKey("core.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     client_order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="production_orders")
     process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",

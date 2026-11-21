@@ -29,16 +29,16 @@ export function DocPage({ onClose, toolbar, children }) {
 }
 
 /** "Buyurtma № [  ] dan [sana]" sarlavhasi */
-export function DocTitle({ label, number, date, onDate, at, children }) {
-  // soat — hujjat yaratilgan vaqt (yangi hujjatda — hozirgi vaqt)
-  const tm = hhmm(at) || hhmm(new Date().toISOString())
+export function DocTitle({ label, number, date, time, onDate, children }) {
+  // MoySklad: hujjat sanasi va soati (yangi hujjatda — hozirgi vaqt); onDate(sana, soat)
+  const tm = hhmm(time) || hhmm(new Date().toISOString())
   return (
     <div className="doc-titlebar">
       <h1>{t(label)} №</h1>
       <input className="doc-num" value={number ?? ''} readOnly placeholder={t('avto')} title={t('Raqam saqlanganda beriladi')} />
       <span className="doc-from">{t('dan')}</span>
-      <DateInput className="doc-date" value={date || ''} onChange={(e) => onDate?.(e.target.value)} disabled={!onDate} />
-      <span className="doc-time" title={at ? t('Yaratilgan vaqti') : t('Hozirgi vaqt')}>{tm}</span>
+      <DateInput className="doc-date" time value={date ? `${String(date).slice(0, 10)}T${tm}` : ''} disabled={!onDate}
+        onChange={(e) => { const [d, h] = String(e.target.value || '').split('T'); if (d) onDate?.(d, (h || tm).slice(0, 5)) }} />
       {children}
     </div>
   )

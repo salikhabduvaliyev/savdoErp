@@ -38,7 +38,9 @@ export function date(iso) {
 
 /** Soat:daqiqa (ISO vaqt belgisidan, mahalliy vaqt) */
 export function hhmm(iso) {
-  if (!iso || String(iso).length <= 10) return ''
+  if (!iso) return ''
+  if (/^\d{2}:\d{2}/.test(String(iso))) return String(iso).slice(0, 5) // hujjat vaqti "14:05:00"
+  if (String(iso).length <= 10) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`

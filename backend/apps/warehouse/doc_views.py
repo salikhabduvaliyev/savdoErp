@@ -60,7 +60,7 @@ class StockDocListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockDoc
-        fields = ["id", "type", "type_display", "number", "date", "warehouse", "warehouse_name", "to_warehouse",
+        fields = ["id", "type", "type_display", "number", "date", "time", "warehouse", "warehouse_name", "to_warehouse",
                   "to_warehouse_name", "counterparty", "counterparty_name", "currency", "posted", "plan_date", "source",
                   "source_number", "source_type", "sale", "sale_number", "note", "extra", "total", "items_count",
                   "created_by_name", "created_at"]
@@ -84,7 +84,7 @@ class StockDocSerializer(StockDocListSerializer):
     def get_related(self, obj):
         """Bog'liq hujjatlar (MoySklad "Связанные документы"): asos va shu hujjatdan yaratilganlar."""
         def row(d, role):
-            return {"id": d.id, "type": d.type, "type_display": d.get_type_display(), "number": d.number, "date": d.date,
+            return {"id": d.id, "type": d.type, "type_display": d.get_type_display(), "number": d.number, "date": d.date, "time": d.time,
                     "created_at": d.created_at, "posted": d.posted, "role": role, "currency": d.currency,
                     "total": str(q2(sum((i.amount for i in d.items.all()), Decimal("0"))))}
         out = []
@@ -106,6 +106,11 @@ class StockDocSerializer(StockDocListSerializer):
     def validate(self, attrs):
         if self.instance and "type" in attrs and attrs["type"] != self.instance.type:
             raise serializers.ValidationError({"type": "Hujjat turini o'zgartirib bo'lmaydi"})
+        src = attrs.get("source")
+        if not self.instance and src is not None and src.type == T.INVENTORY:
+            dup = src.derived.filter(type=attrs.get("type")).first()
+            if dup:
+                raise serializers.ValidationError({"detail": f"Bu inventarizatsiyadan №{dup.number:05d} allaqachon yaratilgan"})
         return attrs
 
     def _items(self, raw, doc):
@@ -323,13 +328,20 @@ class StockDocViewSet(viewsets.ModelViewSet):
         src = self.get_object()
         target = request.data.get("type")
         if src.type == T.INVENTORY and target in (T.LOSS, T.ENTER):
+            # MoySklad: hujjat saqlanmaydi — farqlar tortilgan yangi forma ochiladi; qoldiq saqlanganda o'zgaradi
             if not request.user.can(_module_for(target), "create"):
                 raise PermissionDenied("Huquq yo'q")
             try:
-                doc, _ = D.inventory_derive(src, target, user=request.user)
+                rows = D.inventory_diff_rows(src, target)
             except DjangoValidationError as e:
                 raise _err(e)
-            return Response(StockDocSerializer(doc).data, status=201)
+            return Response({
+                "type": target, "warehouse": src.warehouse_id, "currency": src.currency, "source": src.id,
+                "source_number": src.number, "source_type": src.type,
+                "note": f"Inventarizatsiya №{src.number:05d} asosida",
+                "items": [{"material": m.id, "material_name": m.name, "material_code": m.sku, "unit": m.get_unit_display(),
+                           "qty": str(q), "price": str(p or 0)} for m, q, p in rows],
+            })
         allowed = {T.PURCHASE_ORDER: [T.SUPPLY], T.SUPPLY: [T.PURCHASE_RETURN]}
         if target not in allowed.get(src.type, []):
             raise ValidationError({"detail": "Bu hujjatdan bunday hujjat yaratib bo'lmaydi"})

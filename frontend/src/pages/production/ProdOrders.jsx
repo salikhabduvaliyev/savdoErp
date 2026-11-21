@@ -53,7 +53,7 @@ function TechcardSearch({ techcards, onPick }) {
 /* ------------------------------------------------------------ forma */
 function ProdOrderForm({ item, onClose, onSaved }) {
   const tcs = useFetch('/production/techcards/', { is_active: true })
-  const [v, setV] = useState({ date: item?.date || todayISO(), plan_date: item?.plan_date || '', note: item?.note || '' })
+  const [v, setV] = useState({ date: item?.date || todayISO(), time: item?.time || undefined, plan_date: item?.plan_date || '', note: item?.note || '' })
   const [lines, setLines] = useState(() => (item?.items || []).map((i) => ({ key: newKey(), techcard: i.techcard, name: i.product_name, tc: i.techcard_name, unit: i.unit, qty: cleanNum(i.qty) })))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -76,7 +76,7 @@ function ProdOrderForm({ item, onClose, onSaved }) {
       <button className="btn primary" disabled={busy || !lines.length} onClick={save}><Icon name="save" size={16} /> {tr('Saqlash')}</button>
       <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
     </>}>
-      <DocTitle label="Ishlab chiqarish buyurtmasi" number={item?.number} date={v.date} at={item?.created_at} onDate={(d) => setV({ ...v, date: d })} />
+      <DocTitle label="Ishlab chiqarish buyurtmasi" number={item?.number} date={v.date} time={v.time} onDate={(d, tm) => setV({ ...v, date: d, time: tm })} />
       {error && <div className="error">{error}</div>}
       <div className="doc-grid">
         <div><DocField label="Tayyor bo'lish sanasi"><DateInput value={v.plan_date} onChange={(e) => setV({ ...v, plan_date: e.target.value })} /></DocField></div>
@@ -262,7 +262,7 @@ function ProdOrderCard({ id, onClose, onChanged }) {
       {editable && !['done', 'cancelled'].includes(po.status) && <button className="btn" onClick={cancel}>{tr('Bekor qilish')}</button>}
       {canDelete(user, 'production') && <button className="icon-act danger" title={tr("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
-      <DocTitle label="Ishlab chiqarish buyurtmasi" number={po.number} date={po.date} at={po.created_at}>
+      <DocTitle label="Ishlab chiqarish buyurtmasi" number={po.number} date={po.date} time={po.time}>
         <Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge>
         {po.client_order && <Link to={`/orders/${po.client_order}`} className="small">{tr('Mijoz buyurtmasi')} №{po.client_order_number}</Link>}
         {po.plan_date && <span className="muted small">{tr('Tayyor bo\'lishi')}: {date(po.plan_date)}</span>}
@@ -363,7 +363,7 @@ export function ProdOrdersTab() {
             <tbody>
               {pageRows.map((po) => (
                 <tr key={po.id} className="clickable" onClick={() => setOpen(String(po.id))}>
-                  <td><span className="link-like">{po.number}</span></td><td>{dateTime(po.date, po.created_at)}</td>
+                  <td><span className="link-like">{po.number}</span></td><td className="dt-cell">{dateTime(po.date, po.time || po.created_at)}</td>
                   <td>{po.items.length ? po.items.map((i) => `${i.product_name} × ${qty(i.qty)}`).join(', ') : <>{po.process_name || tr('Texjarayon')} <span className="small muted">({(po.stages || []).length} {tr('bosqich')})</span></>}</td>
                   <td>{po.client_order_number ? `№${po.client_order_number}` : '—'}</td>
                   <td>{date(po.plan_date)}</td><td className="num">{po.jobs_count}</td>

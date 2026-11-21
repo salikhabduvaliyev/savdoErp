@@ -130,7 +130,8 @@ function Stocks({ stamp }) {
             </label>
           </div>
           <div className="filter-actions">
-            <button className="btn" onClick={() => setF(EMPTY_F)}>{t('Tozalash')}</button>
+            <span className="grow" />
+            <button className="btn small" onClick={() => setF(EMPTY_F)}>{t('Tozalash')}</button>
           </div>
         </div>
       )}

@@ -119,7 +119,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         </label>
       </>}
     >
-      <DocTitle label="Buyurtma" number={order?.number} date={v.date} at={order?.created_at} onDate={(d) => { setV((s) => ({ ...s, date: d })); setDirty(true) }}>
+      <DocTitle label="Buyurtma" number={order?.number} date={v.date} time={v.time} onDate={(d, tm) => { setV((s) => ({ ...s, date: d, time: tm })); setDirty(true) }}>
         {order && <Badge kind={order.status}>{order.status_display}</Badge>}
       </DocTitle>
       {error && <div className="error">{error}</div>}

@@ -288,7 +288,7 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductionOrder
-        fields = ["id", "number", "date", "created_at", "branch", "client_order", "client_order_number", "plan_date", "status",
+        fields = ["id", "number", "date", "time", "created_at", "branch", "client_order", "client_order_number", "plan_date", "status",
                   "status_display", "note", "items", "jobs_count", "process", "process_name", "stages"]
         read_only_fields = ["status"]
 
@@ -504,7 +504,7 @@ class JobSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductionJob
-        fields = ["id", "number", "date", "title", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
+        fields = ["id", "number", "date", "created_at", "title", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
                   "order_files", "order",
                   "order_number", "production_order", "production_order_number", "qty", "produced_qty", "product_unit",
                   "materials_warehouse", "materials_warehouse_name", "products_warehouse", "products_warehouse_name",

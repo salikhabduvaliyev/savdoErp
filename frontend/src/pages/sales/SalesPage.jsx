@@ -71,7 +71,7 @@ function RelatedDocs({ s, pays, rets }) {
     <div className="rel-flow">
       {s.order && <>{card('order', tr('Buyurtma'), s.order_number, null, null, s.currency, `/orders/${s.order}`, 'ok')}<span className="rel-arrow">→</span></>}
       <div className="rel-card current"><div className="rel-title">{s.status === 'completed' ? '✓ ' : ''}{tr('Sotuv')}</div><div>№{s.number}</div>
-        <div className="muted small">{dateTime(s.date, s.created_at)}</div><b>{money(s.total, s.currency)}</b><div className="rel-status">{tr(s.status_display)}</div></div>
+        <div className="muted small">{dateTime(s.date, s.time || s.created_at)}</div><b>{money(s.total, s.currency)}</b><div className="rel-status">{tr(s.status_display)}</div></div>
       {(pays.length > 0 || rets.length > 0) && <span className="rel-arrow">→</span>}
       <div className="rel-col">
         {pays.map((x) => card('pay', tr(x.doc_type || (x.account_kind === 'bank' ? "Kiruvchi to'lov" : 'Kirim orderi')), String(x.number || '').padStart(5, '0'), x.date, x.amount, x.currency, '/finance', 'ok'))}
@@ -144,7 +144,7 @@ function SaleCard({ id, onClose, onChanged }) {
       </div>
 
       <div className="doc-titlebar">
-        <h1>{tr('Sotuv')} №{s.number}</h1><span className="doc-from">{tr('dan')} {dateTime(s.date, s.created_at)}</span>
+        <h1>{tr('Sotuv')} №{s.number}</h1><span className="doc-from">{tr('dan')} {dateTime(s.date, s.time || s.created_at)}</span>
         <Badge kind={s.status}>{tr(s.status_display)}</Badge>
         {Number(s.debt) > 0 ? <Badge kind="low">{tr("To'lanmagan")}: {money(s.debt, s.currency)}</Badge> : posted && <Badge kind="ok">{tr("To'langan")}</Badge>}
       </div>
@@ -192,7 +192,7 @@ function SaleCard({ id, onClose, onChanged }) {
                 <table className="t compact">
                   <tbody>
                     {(pays.data || []).map((x) => (
-                      <tr key={x.id}><td>{dateTime(x.date, x.created_at)}</td><td>{x.account_name}</td><td className="small muted">{x.description}</td><td className="num green">{money(x.amount, x.currency, { sign: true })}</td></tr>
+                      <tr key={x.id}><td className="dt-cell">{dateTime(x.date, x.time || x.created_at)}</td><td>{x.account_name}</td><td className="small muted">{x.description}</td><td className="num green">{money(x.amount, x.currency, { sign: true })}</td></tr>
                     ))}
                     {pays.data && !pays.data.length && <tr><td className="empty">{tr("To'lovlar yo'q")}</td></tr>}
                   </tbody>
@@ -321,7 +321,7 @@ function SalesList() {
                 <tr key={s.id} className="clickable" onClick={() => setParams({ open: s.id })}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggleRow(s.id)} /></td>
                   <td className="bold"><span className="link-like">{s.number}</span></td>
-                  <td>{dateTime(s.date, s.created_at)}</td>
+                  <td className="dt-cell">{dateTime(s.date, s.time || s.created_at)}</td>
                   <td>{s.client_name}</td>
                   <td className="small">{s.order ? `Buyurtma №${s.order_number}` : <span className="muted">{s.warehouse_name || '—'}</span>}</td>
                   <td className="num">{money(s.total, s.currency)}</td>

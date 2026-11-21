@@ -111,7 +111,7 @@ export default function OrderDetail() {
       </div>
 
       <div className="stats">
-        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.created_at)} · Menejer: ${o.manager_name || '—'}`} />
+        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.time || o.created_at)} · Menejer: ${o.manager_name || '—'}`} />
         <Stat label={tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />
         <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.debt, o.currency)} valueClass={Number(o.debt) > 0 ? 'red' : 'green'}
           sub={<><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></>} />

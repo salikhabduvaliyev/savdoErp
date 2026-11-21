@@ -92,6 +92,15 @@ class OrderViewSet(viewsets.ModelViewSet):
     module = "orders"
     action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit"}
 
+    def perform_destroy(self, instance):
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        try:
+            check_order_deletable(instance)
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        _delete_order(instance)
+
     def get_queryset(self):
         qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product", "production_orders")
         bid = current_branch_id()
@@ -165,9 +174,8 @@ class OrderViewSet(viewsets.ModelViewSet):
             try:
                 with transaction.atomic():
                     if act == "delete":
-                        if order.transactions.exists() or order.sales.exists():
-                            raise DjValidationError("to'lov yoki sotuv bor — o'chirib bo'lmaydi, bekor qiling")
-                        order.delete()
+                        check_order_deletable(order)
+                        _delete_order(order)
                     elif act == "status":
                         target = _target(request.data)
                         if target is None:
@@ -359,6 +367,35 @@ def _target(data):
         return (st.kind, st) if st else None
     new = data.get("status")
     return (new, None) if new in Order.Status.values else None
+
+
+def check_order_deletable(order):
+    """O'chirish mumkinmi: to'lov, sotuv yoki boshlangan ishlab chiqarish bo'lsa — yo'q (bekor qilish kerak)."""
+    from django.core.exceptions import ValidationError as DjValidationError
+
+    from apps.production.models import ProductionJob, ProductionOrder
+
+    if order.transactions.exists():
+        raise DjValidationError("Buyurtmaga to'lov biriktirilgan — o'chirib bo'lmaydi, bekor qiling")
+    if order.sales.exists():
+        raise DjValidationError("Buyurtmadan sotuv qilingan — o'chirib bo'lmaydi, bekor qiling")
+    if ProductionJob.objects.filter(order=order).exclude(status=ProductionJob.Status.CANCELLED).exists():
+        raise DjValidationError("Ishlab chiqarish boshlangan — avval topshiriqlarni bekor qiling")
+    if order.production_orders.exclude(status=ProductionOrder.Status.CANCELLED).filter(jobs__isnull=False).exists():
+        raise DjValidationError("Ishlab chiqarish boshlangan — o'chirib bo'lmaydi")
+
+
+def _delete_order(order):
+    """Boshlanmagan zayavkalar, rezerv va fayllar bilan birga o'chiriladi."""
+    from apps.warehouse.services import release_order
+
+    release_order(order)
+    for po in order.production_orders.all():
+        po.items.all().delete()
+        po.delete()
+    for f in order.files.all():
+        f.file.delete(save=False)
+    order.delete()
 
 
 def _apply_status(order, new, state=None):

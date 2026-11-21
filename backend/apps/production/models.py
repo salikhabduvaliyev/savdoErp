@@ -197,6 +197,8 @@ class ProductionOrderItem(TenantModel):
     product = models.ForeignKey("warehouse.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     name = models.CharField(max_length=255, blank=True)
     order_item = models.ForeignKey("orders.OrderItem", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                help_text="Hajm qatoridan (Termo, PVX ...) — ish boshlanganda shu texjarayon taklif qilinadi")
     qty = qty_field()
 
     class Meta:

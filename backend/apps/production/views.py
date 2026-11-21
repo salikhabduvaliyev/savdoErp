@@ -334,6 +334,7 @@ class TechCardViewSet(viewsets.ModelViewSet):
 
 class ProductionOrderItemSerializer(serializers.ModelSerializer):
     techcard_name = serializers.CharField(source="techcard.name", read_only=True, default=None)
+    process_name = serializers.CharField(source="process.name", read_only=True, default=None)
     product_name = serializers.SerializerMethodField()
     unit = serializers.SerializerMethodField()
     produced = serializers.SerializerMethodField()
@@ -343,7 +344,7 @@ class ProductionOrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductionOrderItem
         fields = ["id", "techcard", "techcard_name", "product", "product_name", "name", "unit", "qty", "produced",
-                  "started", "remaining"]
+                  "started", "remaining", "process", "process_name"]
         extra_kwargs = {"techcard": {"required": False, "allow_null": True}}
 
     def get_product_name(self, obj):
@@ -355,6 +356,8 @@ class ProductionOrderItemSerializer(serializers.ModelSerializer):
         p = obj.techcard.product if obj.techcard_id else obj.product
         if p is not None:
             return p.get_unit_display()
+        if obj.process_id:
+            return "m²"
         return obj.order_item.unit if obj.order_item_id else ""
 
     def get_produced(self, obj):

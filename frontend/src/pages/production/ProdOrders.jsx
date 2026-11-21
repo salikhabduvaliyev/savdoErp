@@ -1,5 +1,5 @@
 // Ishlab chiqarish buyurtmalari (MoySklad "Заказы на производство"): forma, karta, ishni boshlash, tarix
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
@@ -122,8 +122,23 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const pw = w.products_warehouse || def
   const left = (i) => Number(i.remaining ?? i.qty)
   const [rows, setRows] = useState(() => Object.fromEntries(po.items.map((i) => [i.id, {
-    on: left(i) > 0, qty: left(i) > 0 ? String(left(i)) : '', process: '', stages: [],
+    on: left(i) > 0, qty: left(i) > 0 ? String(left(i)) : '', process: i.process ? String(i.process) : '', stages: [],
   }])))
+  // hajm qatoridan (Termo, PVX ...) kelgan pozitsiya — texjarayon bosqichlari va kv o'zi to'ldiriladi
+  useEffect(() => {
+    if (!procList.length) return
+    setRows((rs) => {
+      const out = { ...rs }
+      for (const i of po.items) {
+        const r = out[i.id]
+        if (r?.process && !r.stages.length && !i.techcard) {
+          const p = procList.find((x) => String(x.id) === String(r.process))
+          out[i.id] = { ...r, stages: (p?.stages || []).map((st) => ({ operation: st.operation, qty: r.qty || '' })) }
+        }
+      }
+      return out
+    })
+  }, [procs.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const setRow = (id, patch) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }))

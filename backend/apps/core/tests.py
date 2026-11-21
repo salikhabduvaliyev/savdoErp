@@ -1063,6 +1063,42 @@ class ProductionRulesNoTechcard(Base):
                 sales.sale_from_order(Order.objects.get(pk=self.order.pk), self.owner)
 
 
+class OrderVolumesFlowTests(Base):
+    def test_volumes_to_production_and_delete_rules(self):
+        """Akfa: buyurtmada mahsulotsiz hajm (Termo 45 kv, PVX 20 kv) → zayavka → ish boshlanadi; o'chirish qoidalari."""
+        from apps.production.models import TechProcess, TechProcessStage
+
+        termo = TechProcess.objects.create(name="Termo")
+        TechProcessStage.objects.create(process=termo, operation=self.op_cut, position=0)
+        pvx = TechProcess.objects.create(name="PVX")
+        TechProcessStage.objects.create(process=pvx, operation=self.op_cut, position=0)
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        r = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "9000000",
+                                      "volumes": [{"process": termo.id, "qty": "45"}, {"process": pvx.id, "qty": "20", "note": "oq"}]},
+                     format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        o = r.json()
+        self.assertEqual((D(o["volume"]), len(o["volumes"])), (D("65"), 2))  # kalendar hajmi — yig'indi
+        # boshlanmagan zayavka bilan o'chirish mumkin; avval boshqa buyurtmada tekshiramiz
+        r = api.post(f"/api/orders/{o['id']}/send_to_production/")
+        self.assertEqual(r.status_code, 200, r.content)
+        po = api.get(f"/api/production/orders/{r.json()['production_order']}/").json()
+        names = sorted((i["name"], D(i["qty"]), i["process"]) for i in po["items"])
+        self.assertEqual(names, [("PVX (oq)", D("20"), pvx.id), ("Termo", D("45"), termo.id)])
+        it = [i for i in po["items"] if i["process"] == termo.id][0]
+        r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": it["id"], "qty": "45", "process": termo.id,
+                     "stages": [{"operation": self.op_cut.id, "qty": "45"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        # ishlab chiqarish boshlangan — o'chirib bo'lmaydi
+        self.assertEqual(api.delete(f"/api/orders/{o['id']}/").status_code, 400)
+        # yangi, hech narsasiz buyurtma — o'chiriladi
+        o2 = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "1"},
+                      format="json").json()
+        self.assertEqual(api.delete(f"/api/orders/{o2['id']}/").status_code, 204)
+
+
 class EstimateServicePieceworkTests(Base):
     def test_service_employee_gets_piecework(self):
         from apps.hr.models import Employee, PieceworkEntry

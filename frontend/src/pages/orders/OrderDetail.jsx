@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { confirmDialog } from '../../components/Confirm'
 import { Badge, Loading, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, money, qty } from '../../format'
 import PaymentForm from '../finance/TransactionForm'
@@ -35,6 +36,10 @@ export default function OrderDetail() {
   if (!o) return <Loading error={error} />
   const refresh = () => { reload(); setStamp((s) => s + 1) }
 
+  const removeOrder = async () => {
+    if (!await confirmDialog(tr('Buyurtma №{n} o\'chirilsinmi? Boshlanmagan zayavka, rezerv va fayllari ham o\'chadi.', { n: o.number }))) return
+    try { await api.delete(`/orders/${id}/`); toast(tr("O'chirildi")); nav('/orders') } catch (e) { toast(errorText(e), true) }
+  }
   const toggleReserve = async (on) => {
     try {
       await api.patch(`/orders/${id}/`, { reserve: on })
@@ -89,12 +94,13 @@ export default function OrderDetail() {
           {states.map((s) => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}
         </select>
         <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>
+        {canDelete(user, 'orders') && <button className="icon-act danger" title={tr("Buyurtmani o'chirish")} onClick={removeOrder}><Icon name="delete" size={18} /></button>}
         {(() => {
           // buyurtmaning barcha pozitsiyalari zayavka bo'lib ishlab chiqarishga tushadi; texjarayon — ish boshlanganda
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
           return <>
             {active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
-            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && (o.items?.length > 0) && (
+            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && (o.items?.length > 0 || o.volumes?.length > 0) && (
               <button className="btn primary" onClick={sendToProduction} title={tr("Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi")}>
                 <Icon name="production" size={16} /> {tr('Ishlab chiqarishga yuborish')}
               </button>
@@ -110,7 +116,7 @@ export default function OrderDetail() {
       </div>
 
       <div className="stats">
-        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.time || o.created_at)} · Menejer: ${o.manager_name || '—'}`} />
+        <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.time || o.created_at)} · Sotuvchi: ${o.manager_name || '—'}`} />
         <Stat label={tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />
         <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.debt, o.currency)} valueClass={Number(o.debt) > 0 ? 'red' : 'green'}
           sub={<><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></>} />
@@ -128,6 +134,15 @@ export default function OrderDetail() {
         ))}
       </div>
 
+      {tab === 'items' && o.volumes?.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <h3 style={{ marginBottom: 8 }}>{tr('Ishlab chiqarish hajmi')}</h3>
+          <div className="stage-flow">
+            {o.volumes.map((x) => <span key={x.id} className="stage-chip"><b>{x.process_name}</b> {qty(x.qty)} {tr('kv')}{x.note ? ` · ${x.note}` : ''}</span>)}
+            <span className="small muted">{tr('Jami')}: {qty(o.volumes.reduce((a, x) => a + Number(x.qty), 0))} {tr('kv')}</span>
+          </div>
+        </div>
+      )}
       {tab === 'items' && (o.items?.length ? (
         <Positions readOnly showStock={false} currency={o.currency} setLines={() => {}}
           lines={o.items.map((i) => ({ key: i.id, product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: i.qty, price: i.price, discount_pct: i.discount_pct }))} />

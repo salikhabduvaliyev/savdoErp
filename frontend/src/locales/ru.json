@@ -1522,5 +1522,17 @@
   "berilgan": "передано",
   "qolgan": "осталось",
   "to'liq berilgan": "передано полностью",
-  "Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi": "Все позиции заказа поступят в производство заявкой"
+  "Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi": "Все позиции заказа поступят в производство заявкой",
+  "Ishlab chiqarish hajmi (kv)": "Объём производства (м²)",
+  "Turi (texjarayon)": "Тип (техпроцесс)",
+  "kv (m²)": "м²",
+  "rang, profil seriyasi ...": "цвет, серия профиля ...",
+  "Tur qo'shish": "Добавить тип",
+  "Termo, PVX, Aldox va boshqa turlar bo'yicha ishlab chiqariladigan kv — mahsulot pozitsiyasisiz ham bo'ladi": "м² к производству по типам Термо, ПВХ, Aldox и др. — можно без товарных позиций",
+  "Fayllar buyurtma saqlanganda biriktiriladi (chizma, PDF, Word)": "Файлы прикрепятся при сохранении заказа (чертёж, PDF, Word)",
+  "Fayl yuklanmadi: {n}": "Файл не загружен: {n}",
+  "Ishlab chiqarish hajmi": "Объём производства",
+  "kv": "м²",
+  "Buyurtmani o'chirish": "Удалить заказ",
+  "Buyurtma №{n} o'chirilsinmi? Boshlanmagan zayavka, rezerv va fayllari ham o'chadi.": "Удалить заказ №{n}? Незапущенная заявка, резерв и файлы тоже удалятся."
 }

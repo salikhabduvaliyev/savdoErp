@@ -247,6 +247,19 @@ class Order(TenantModel, TimeStamped):
         return self.estimates.filter(is_active=True).order_by("-version").first()
 
 
+class OrderVolume(TenantModel):
+    """Ishlab chiqarish hajmi (Akfa): tur (texjarayon — Termo, PVX, Aldox ...) va kv. Mahsulot pozitsiyasi shart emas."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="volumes")
+    process = models.ForeignKey("production.TechProcess", on_delete=models.PROTECT, related_name="+")
+    qty = qty_field(help_text="kv (m²) yoki miqdor")
+    note = models.CharField(max_length=255, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+
 class OrderFile(TenantModel):
     """Buyurtmaga biriktirilgan fayl (chizma, PDF, Word ...)."""
 

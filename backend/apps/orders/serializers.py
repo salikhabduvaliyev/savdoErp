@@ -8,6 +8,22 @@ from apps.core.money import q2
 from .models import Estimate, EstimateMaterial, EstimateService, Order, OrderItem
 
 
+class OrderVolumeSerializer(serializers.ModelSerializer):
+    process_name = serializers.CharField(source="process.name", read_only=True)
+
+    class Meta:
+        from .models import OrderVolume
+
+        model = OrderVolume
+        fields = ["id", "process", "process_name", "qty", "note"]
+        extra_kwargs = {"note": {"required": False, "allow_blank": True}}
+
+    def validate_qty(self, v):
+        if v <= 0:
+            raise serializers.ValidationError("kv musbat bo'lishi kerak")
+        return v
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.sku", read_only=True, default=None)
 
@@ -49,12 +65,13 @@ class OrderSerializer(serializers.ModelSerializer):
             "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",
-            "items", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
+            "items", "volumes", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
         ]
         read_only_fields = ["number", "delivered_at", "state"]
         extra_kwargs = {"amount": {"required": False}}
 
     items = OrderItemSerializer(many=True, required=False)
+    volumes = OrderVolumeSerializer(many=True, required=False)
     reserved = serializers.SerializerMethodField()
     production_orders = serializers.SerializerMethodField()
     production_pending = serializers.SerializerMethodField()
@@ -99,10 +116,12 @@ class OrderSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated):
         items = validated.pop("items", None) or []
+        volumes = validated.pop("volumes", None)
         if items and not validated.get("amount"):
             validated["amount"] = Decimal("0")
         order = super().create(validated)
         self._write_items(order, items)
+        self._write_volumes(order, volumes)
         if order.reserve:
             from apps.warehouse.services import sync_order_reservation
 
@@ -113,14 +132,29 @@ class OrderSerializer(serializers.ModelSerializer):
     def update(self, instance, validated):
         items = validated.pop("items", None)
         was = instance.reserve
+        volumes = validated.pop("volumes", None)
         order = super().update(instance, validated)
         if items is not None:
             self._write_items(order, items)
+        self._write_volumes(order, volumes)
         if order.reserve or was:
             from apps.warehouse.services import sync_order_reservation
 
             sync_order_reservation(order)
         return order
+
+    def _write_volumes(self, order, volumes):
+        """Hajm qatorlari almashtiriladi; buyurtma hajmi (kalendar yuklamasi) — ularning yig'indisi."""
+        if volumes is None:
+            return
+        from .models import OrderVolume
+
+        order.volumes.all().delete()
+        for pos, v in enumerate(volumes):
+            OrderVolume.objects.create(order=order, position=pos, **v)
+        if volumes:
+            order.volume = sum((Decimal(v["qty"]) for v in volumes), Decimal("0"))
+            order.save(update_fields=["volume", "updated_at"])
 
     def get_reserved(self, obj):
         """Band qilingan tovar/materiallar (faqat kartochkada)."""

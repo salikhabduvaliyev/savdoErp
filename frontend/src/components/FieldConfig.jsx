@@ -7,7 +7,7 @@ import { t } from '../i18n'
 export const STANDARD_FIELDS = {
   // majburiy maydonlar (mijoz, muddat, valyuta, ombor ...) bu ro'yxatda yo'q — ular har doim formada
   order: [
-    { key: 'manager', label: 'Menejer', type: "Foydalanuvchi (sotuvchi)" },
+    { key: 'manager', label: 'Sotuvchi', type: "Foydalanuvchi (sotuvchi / menejer)" },
     { key: 'operator', label: 'Operator', type: "Foydalanuvchi" },
     { key: 'volume', label: 'Hajm, m²', type: "Son (m²) — kalendar yuklamasi" },
   ],

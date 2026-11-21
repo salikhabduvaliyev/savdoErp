@@ -15,6 +15,8 @@ import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
+import { IconBtn } from '../../components/Icon'
+import { OrderFiles } from './OrderJobs'
 
 const toLines = (items) => (items || []).map((i) => ({
   key: newKey(), product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: cleanNum(i.qty),
@@ -34,6 +36,13 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
     manager: '', operator: '', note: '', extra: {}, ...(initial || {}),
   }))
   const [lines, setLines] = useState(() => toLines(initial?.items))
+  // ishlab chiqarish hajmi (Akfa): tur — texjarayon (Termo, PVX, Aldox ...), kv
+  const processes = useFetch('/production/processes/', { is_active: true })
+  const procList = processes.data?.results || processes.data || []
+  const [vols, setVols] = useState(() => (initial?.volumes || []).map((x) => ({ key: newKey(), process: x.process, qty: cleanNum(x.qty), note: x.note || '' })))
+  const setVol = (key, patch) => { setVols((vs) => vs.map((x) => (x.key === key ? { ...x, ...patch } : x))); setDirty(true) }
+  const volTotal = vols.reduce((a, x) => a + Number(x.qty || 0), 0)
+  const [pendingFiles, setPendingFiles] = useState([])
   const [newClient, setNewClient] = useState(null) // null — tanlash rejimi
   const [showMore, setShowMore] = useState(false)
   const [error, setError] = useState(null)
@@ -81,8 +90,16 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         manager: v.manager || null, amount: items.length ? undefined : (v.amount || 0),
       }
       delete payload.items_count
+      payload.volumes = vols.filter((x) => x.process && Number(x.qty) > 0).map((x) => ({ process: x.process, qty: x.qty, note: x.note || '' }))
       const isNew = !order
       const { data } = order ? await api.patch(`/orders/${order.id}/`, payload) : await api.post('/orders/', payload)
+      // yangi buyurtmaga tanlangan fayllar — saqlangandan keyin yuklanadi
+      for (const f of pendingFiles) {
+        const fd = new FormData()
+        fd.append('file', f)
+        await api.post(`/orders/${data.id}/files/`, fd).catch(() => toast(t('Fayl yuklanmadi: {n}', { n: f.name }), true))
+      }
+      setPendingFiles([])
       setOrder(data)
       setV((s) => ({ ...s, ...data, client: data.client }))
       setNewClient(null)
@@ -144,7 +161,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
             )}
           </DocField>
           {v.client && <PartyBalance counterparty={v.client} currency={v.currency} />}
-          {!fc.hidden('manager') && <DocField label={fc.label('manager', 'Menejer')}>
+          {!fc.hidden('manager') && <DocField label={fc.label('manager', 'Sotuvchi')}>
             <SearchSelect value={v.manager || ''} onChange={(id) => { setV((x) => ({ ...x, manager: id })); setDirty(true) }} empty={t('— men —')}
               options={refs.users.map((u) => ({ value: u.id, label: u.full_name }))} />
           </DocField>}
@@ -186,6 +203,52 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           )}
         </div>
       )}
+
+      <div className="doc-tabs"><span className="active">{t('Ishlab chiqarish hajmi (kv)')}</span></div>
+      <div className="table-wrap" style={{ marginBottom: 14 }}>
+        <table className="t">
+          <thead><tr><th style={{ width: 40 }}>№</th><th>{t('Turi (texjarayon)')}</th><th className="num" style={{ width: 150 }}>{t('kv (m²)')}</th><th>{t('Izoh')}</th><th style={{ width: 40 }} /></tr></thead>
+          <tbody>
+            {vols.map((x, i) => (
+              <tr key={x.key}>
+                <td className="muted">{i + 1}</td>
+                <td>
+                  <select className="cell" value={x.process || ''} onChange={(e) => setVol(x.key, { process: e.target.value ? Number(e.target.value) : '' })}>
+                    <option value="">{t('— tanlang —')}</option>
+                    {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </td>
+                <td className="num"><NumInput className="cell num" value={x.qty} onChange={(e) => setVol(x.key, { qty: e.target.value })} /></td>
+                <td><input className="cell" style={{ width: '100%' }} value={x.note} placeholder={t("rang, profil seriyasi ...")} onChange={(e) => setVol(x.key, { note: e.target.value })} /></td>
+                <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => { setVols((vs) => vs.filter((y) => y.key !== x.key)); setDirty(true) }} /></td>
+              </tr>
+            ))}
+            {!vols.length && <tr><td colSpan={5} className="empty">{t("Termo, PVX, Aldox va boshqa turlar bo'yicha ishlab chiqariladigan kv — mahsulot pozitsiyasisiz ham bo'ladi")}</td></tr>}
+          </tbody>
+        </table>
+        <div className="table-toolbar" style={{ borderTop: '1px solid var(--border)', borderBottom: 0 }}>
+          <button type="button" className="btn small" onClick={() => { setVols((vs) => [...vs, { key: newKey(), process: '', qty: '', note: '' }]); setDirty(true) }}>+ {t('Tur qo\'shish')}</button>
+          <span className="grow" />
+          {vols.length > 0 && <span className="small">{t('Jami')}: <b>{volTotal.toLocaleString('ru-RU')} {t('kv')}</b></span>}
+        </div>
+      </div>
+
+      <div className="doc-tabs"><span className="active">{t('Fayllar')}</span></div>
+      <div style={{ marginBottom: 14 }}>
+        {order ? <OrderFiles orderId={order.id} editable /> : (
+          <div className="card">
+            <label className="btn small">
+              <Icon name="plus" size={14} /> {t('Fayl biriktirish')}
+              <input type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.dwg,.dxf,.zip" onChange={(e) => { setPendingFiles([...pendingFiles, ...e.target.files]); e.target.value = '' }} />
+            </label>
+            {pendingFiles.length > 0 && <div className="small" style={{ marginTop: 6 }}>{pendingFiles.map((f, i) => (
+              <span key={i} className="stage-chip" style={{ marginRight: 6 }}>📎 {f.name}
+                <button type="button" className="link-btn" onClick={() => setPendingFiles(pendingFiles.filter((_, j) => j !== i))}>✕</button></span>
+            ))}</div>}
+            <div className="hint" style={{ marginTop: 6 }}>{t('Fayllar buyurtma saqlanganda biriktiriladi (chizma, PDF, Word)')}</div>
+          </div>
+        )}
+      </div>
 
       <div className="doc-tabs"><span className="active">{t('Pozitsiyalar')}</span></div>
       <Positions lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }} />

@@ -3,60 +3,198 @@ import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
-import { money, num, qty } from '../../format'
+import { money, qty } from '../../format'
 import { t } from '../../i18n'
-import { IconBtn } from '../../components/Icon'
-import { SearchSelect } from '../../components/Controls'
+import Icon, { IconBtn } from '../../components/Icon'
+import { DropMenu, SearchSelect } from '../../components/Controls'
+import GroupTree, { flatTree } from '../../components/GroupTree'
 import { confirmDialog } from '../../components/Confirm'
 import { TechCardForm } from './TechCardForm'
 
 const UNITS = [['pcs', t("dona")], ['m', 'm'], ['m2', 'm²'], ['kg', t("kg")], ['set', t("to'plam")]]
 const CUR = [['UZS', t("so'm")], ['USD', 'USD']]
 
+/* Texkarta guruhi formasi */
+function TechCardGroupForm({ item, groups, onClose, onSaved }) {
+  const [v, setV] = useState({ name: item?.name || '', parent: item?.parent || '' })
+  const [error, setError] = useState(null)
+  const save = async () => {
+    try {
+      const body = { name: v.name.trim(), parent: v.parent || null }
+      item ? await api.patch(`/production/techcard-groups/${item.id}/`, body) : await api.post('/production/techcard-groups/', body)
+      onSaved()
+    } catch (e) { setError(errorText(e)) }
+  }
+  return (
+    <Modal title={item ? item.name : t('Yangi guruh')} onClose={onClose} dialog>
+      {error && <div className="error">{error}</div>}
+      <div className="form">
+        <Field label={t('Nomi')} full><input autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+        <Field label={t('Ichida (ota guruh)')} full>
+          <select value={v.parent || ''} onChange={(e) => setV({ ...v, parent: e.target.value })}>
+            <option value="">{t('— yuqori daraja —')}</option>
+            {flatTree(groups).filter((g) => g.id !== item?.id).map((g) => <option key={g.id} value={g.id}>{'\u00a0'.repeat(g.depth * 3)}{g.name}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="form-actions">
+        <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
+        <button type="button" className="btn primary" disabled={!v.name.trim()} onClick={save}>{t('Saqlash')}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/* Guruhga ko'chirish (ommaviy) */
+function MoveToGroup({ count, groups, onClose, onMove }) {
+  const [g, setG] = useState('')
+  return (
+    <Modal title={t('{n} ta texkartani guruhga ko\'chirish', { n: count })} onClose={onClose} dialog>
+      <div className="form">
+        <Field label={t('Guruh')} full>
+          <select value={g} onChange={(e) => setG(e.target.value)}>
+            <option value="">{t('— guruhsiz —')}</option>
+            {flatTree(groups).map((x) => <option key={x.id} value={x.id}>{'\u00a0'.repeat(x.depth * 3)}{x.name}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="form-actions">
+        <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
+        <button type="button" className="btn primary" onClick={() => onMove(g)}>{t("Ko'chirish")}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/* Texkartalar ro'yxati — MoySklad uslubida: chapda guruhlar, yuqorida + Texkarta / + Guruh / Filtr / qidiruv / O'zgartirish */
 export function TechCardsTab() {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
-  const [search, setSearch] = useState('')
-  const { data, error } = useFetch('/production/techcards/', { search: search || undefined, stamp })
+  const empty = { search: '', group: '', product: '', process: '', is_active: 'true' }
+  const [f, setF] = useState(empty)
+  const [showFilter, setShowFilter] = useState(false)
+  const params = Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, x]) => x !== ''))
+  const { data, error } = useFetch('/production/techcards/', params)
+  const groups = useFetch('/production/techcard-groups/', { stamp })
+  const processes = useFetch(showFilter ? '/production/processes/' : null)
+  const products = useFetch(showFilter ? '/warehouse/products/' : null, { type: 'product,goods' })
   const [form, setForm] = useState(null)
-  const remove = async (tc) => {
-    if (!await confirmDialog(`"${tc.name}" o'chirilsinmi?`)) return
-    try { await api.delete(`/production/techcards/${tc.id}/`); setStamp((s) => s + 1) } catch (e) { toast(errorText(e), true) }
+  const [groupForm, setGroupForm] = useState(null)
+  const [moving, setMoving] = useState(false)
+  const [sel, setSel] = useState([])
+  const rows = data || []
+  const gList = groups.data?.results || groups.data || []
+  const reload = () => { setStamp((s) => s + 1); setSel([]) }
+  const editable = canEdit(user, 'production')
+  const toggle = (id) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  const allOn = rows.length > 0 && rows.every((r) => sel.includes(r.id))
+  const bulk = async (action, extra = {}) => {
+    if (action === 'delete' && !await confirmDialog(t('{n} ta texkarta o\'chirilsinmi?', { n: sel.length }))) return
+    try {
+      const { data: r } = await api.post('/production/techcards/bulk/', { ids: sel, action, ...extra })
+      toast(t('Bajarildi: {n} ta', { n: r.updated }) + (r.errors?.length ? ` · ${r.errors.join('; ')}` : ''), !!r.errors?.length)
+      reload()
+    } catch (e) { toast(errorText(e), true) }
   }
+  const removeGroup = async (g) => {
+    if (!await confirmDialog(t('«{n}» guruhi o\'chirilsinmi? Texkartalari guruhsiz qoladi.', { n: g.name }))) return
+    try { await api.delete(`/production/techcard-groups/${g.id}/`); if (String(f.group) === String(g.id)) setF({ ...f, group: '' }); reload() } catch (e) { toast(errorText(e), true) }
+  }
+  const active = Object.entries(f).filter(([k, x]) => !['search', 'group'].includes(k) && x !== empty[k]).length
+  const cur = (tc) => tc.cost?.currency || tc.product_currency
+
   return (
     <>
-      <div className="table-wrap">
-        <div className="table-toolbar filters">
-          {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Texkarta")}</button>}
-          <input placeholder={t("Nomi yoki mahsulot…")} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="page-head">
+        {canCreate(user, 'production') && <button className="btn primary" onClick={() => setForm({ item: null })}><Icon name="plus" size={16} /> {t('Texkarta')}</button>}
+        {canCreate(user, 'production') && <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>}
+        <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}>
+          <Icon name="filter" size={15} /> {t('Filtr')}{active > 0 && <span className="filter-count">{active}</span>}
+        </button>
+        <div className="psearch" style={{ maxWidth: 320, minWidth: 220 }}>
+          <Icon name="search" size={16} className="psearch-ic" />
+          <input placeholder={t('Nomi, mahsulot yoki izoh')} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
         </div>
-        {!data ? <Loading error={error} /> : (
-          <table className="t">
-            <thead><tr><th>{t("Texkarta")}</th><th>{t("Mahsulot")}</th><th className="num">{t("Chiqish")}</th><th>{t("Texjarayon")}</th><th className="num">{t("Materiallar")}</th><th className="num">{t("Rejaviy tannarx / birlik")}</th><th /></tr></thead>
-            <tbody>
-              {data.map((tc) => (
-                <tr key={tc.id} className={canEdit(user, 'production') ? 'clickable' : ''} onClick={() => canEdit(user, 'production') && setForm({ item: tc })}>
-                  <td className="bold">{tc.name}{!tc.is_active && <span className="muted small"> {t("(nofaol)")}</span>}</td>
-                  <td>{tc.product_name}</td>
-                  <td className="num">{qty(tc.output_qty)} {tc.product_unit}</td>
-                  <td>{tc.process_name || <span className="red small">{t("biriktirilmagan")}</span>}</td>
-                  <td className="num">{tc.materials.length}</td>
-                  <td className="num bold">{tc.cost ? money(tc.cost.total, tc.cost.currency) : '—'}{tc.cost && <div className="small muted">mat. {num(tc.cost.materials)} + ish {num(tc.cost.labor)}</div>}</td>
-                  <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'production') && <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(tc)} />}</td>
-                </tr>
-              ))}
-              {!data.length && <tr><td colSpan={7} className="empty">{t("Texkartalar yo'q. Avval \"Bosqichlar\" va \"Texjarayonlar\"ni to'ldiring.")}</td></tr>}
-            </tbody>
-          </table>
+        {editable && (
+          <DropMenu label={<>{t("O'zgartirish")} <span className="filter-count" style={{ background: sel.length ? 'var(--primary)' : 'var(--muted)' }}>{sel.length}</span></>} items={sel.length ? [
+            [t("Guruhga ko'chirish"), () => setMoving(true)],
+            [t('Faol qilish'), () => bulk('activate')],
+            [t('Nofaol qilish (arxiv)'), () => bulk('deactivate')],
+            canDelete(user, 'production') && [t("O'chirish"), () => bulk('delete')],
+          ] : []} />
         )}
       </div>
-      <div className="legend"><span>{t("Texkarta — mahsulotni ishlab chiqarish retsepti: qaysi materialdan qancha va qaysi bosqichda sarflanadi.")}</span></div>
-      {form && <TechCardForm item={form.item} onClose={() => { setForm(null); setStamp((s) => s + 1) }} onSaved={(d) => { setForm(null); setStamp((s) => s + 1); toast(d ? t('Texkarta saqlandi') : t("O'chirildi")) }} />}
+
+      {showFilter && (
+        <div className="filter-panel card">
+          <div className="filter-grid">
+            <label>{t('Mahsulot')}
+              <SearchSelect value={f.product} onChange={(id) => setF({ ...f, product: id || '' })} empty={t('hammasi')}
+                options={(products.data?.results || products.data || []).map((p) => ({ value: p.id, label: p.name, sub: p.code }))} />
+            </label>
+            <label>{t('Texjarayon')}
+              <select value={f.process} onChange={(e) => setF({ ...f, process: e.target.value })}>
+                <option value="">{t('hammasi')}</option>
+                {(processes.data?.results || processes.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label>{t('Holat')}
+              <select value={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.value })}>
+                <option value="true">{t('Faollar')}</option><option value="false">{t('Nofaollar (arxiv)')}</option><option value="">{t('hammasi')}</option>
+              </select>
+            </label>
+          </div>
+          <div className="filter-actions"><span className="grow" /><button className="btn small" onClick={() => setF({ ...empty, group: f.group, search: f.search })}>{t('Tozalash')}</button></div>
+        </div>
+      )}
+
+      <div className="catalog">
+        <GroupTree groups={gList} value={f.group} onPick={(g) => { setF({ ...f, group: g }); setSel([]) }} rootLabel="Texkartalar" rootIcon="production"
+          countKey="techcards_count" editable={editable} onEdit={(g) => setGroupForm({ item: g })} onDelete={removeGroup} />
+        <div className="table-wrap">
+          {!data ? <Loading error={error} /> : (
+            <table className="t">
+              <thead><tr>
+                <th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? [] : rows.map((r) => r.id))} /></th>
+                <th style={{ minWidth: 260 }}>{t('Nomi')}</th>
+                <th className="num">{t('Chiqish')}</th>
+                <th className="num">{t('Materiallar')}</th>
+                <th className="num th-wrap">{t('Mehnat haqi')}</th>
+                <th className="num th-wrap">{t('Ishlab chiqarish xarajatlari')}</th>
+                <th className="num th-wrap">{t('Tannarx / birlik')}</th>
+                <th>{t('Izoh')}</th>
+              </tr></thead>
+              <tbody>
+                {rows.map((tc) => (
+                  <tr key={tc.id} className={(editable ? 'clickable' : '') + (sel.includes(tc.id) ? ' selected' : '')} onClick={() => editable && setForm({ item: tc })}>
+                    <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(tc.id)} onChange={() => toggle(tc.id)} /></td>
+                    <td>
+                      <div className="bold">{tc.name}{!tc.is_active && <span className="muted small"> · {t('arxiv')}</span>}</div>
+                      <div className="small muted">{tc.product_name}{tc.process_name ? ` · ${tc.process_name}` : ''}{!f.group && tc.group_name ? ` · ${tc.group_name}` : ''}</div>
+                    </td>
+                    <td className="num">{qty(tc.output_qty)} {t(tc.product_unit)}</td>
+                    <td className="num">{tc.cost ? money(tc.cost.materials, cur(tc)) : '—'}</td>
+                    <td className="num">{tc.cost ? money(tc.cost.labor, cur(tc)) : '—'}</td>
+                    <td className="num">{tc.cost ? money(tc.cost.extra, cur(tc)) : '—'}</td>
+                    <td className="num bold">{tc.cost ? money(tc.cost.total, cur(tc)) : '—'}</td>
+                    <td className="small muted">{tc.note || ''}</td>
+                  </tr>
+                ))}
+                {!rows.length && <tr><td colSpan={8} className="empty">{f.group || f.search || active ? t("Topilmadi") : t("Texkartalar yo'q. Avval \"Bosqichlar\" va \"Texjarayonlar\"ni to'ldiring.")}</td></tr>}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+      <div className="legend"><span>{t("Texkarta — mahsulotni ishlab chiqarish retsepti: qaysi materialdan qancha va qaysi bosqichda sarflanadi. Summalar 1 birlik mahsulot uchun.")}</span></div>
+      {form && <TechCardForm item={form.item} groups={gList} defaultGroup={f.group && f.group !== 'none' ? f.group : ''}
+        onClose={() => { setForm(null); reload() }} onSaved={(d) => { setForm(null); reload(); toast(d ? t('Texkarta saqlandi') : t("O'chirildi")) }} />}
+      {groupForm && <TechCardGroupForm item={groupForm.item} groups={gList} onClose={() => setGroupForm(null)} onSaved={() => { setGroupForm(null); reload(); toast(t('Saqlandi')) }} />}
+      {moving && <MoveToGroup count={sel.length} groups={gList} onClose={() => setMoving(false)} onMove={(g) => { setMoving(false); bulk('move', { group: g || null }) }} />}
     </>
   )
 }
 
-/* ------------------------------------------------------------ texjarayon */
 function ProcessForm({ item, onClose, onSaved }) {
   const ops = useFetch('/production/operations/')
   const [v, setV] = useState({ name: item?.name || '', description: item?.description || '', is_active: item?.is_active ?? true })

@@ -1492,5 +1492,19 @@
   "Qarz (shu buyurtma)": "Долг (по заказу)",
   "Kontragent bo'yicha umumiy": "Общий по контрагенту",
   "Yaratilgan vaqti": "Время создания",
-  "Hozirgi vaqt": "Текущее время"
+  "Hozirgi vaqt": "Текущее время",
+  "Ichida (ota guruh)": "Входит в группу",
+  "Guruhga ko'chirish": "Переместить в группу",
+  "{n} ta texkartani guruhga ko'chirish": "Переместить техкарты в группу: {n}",
+  "Faol qilish": "Сделать активными",
+  "Nofaol qilish (arxiv)": "В архив",
+  "Nofaollar (arxiv)": "Архивные",
+  "arxiv": "архив",
+  "Nomi, mahsulot yoki izoh": "Наименование, продукт или комментарий",
+  "Mehnat haqi": "Оплата труда",
+  "Ishlab chiqarish xarajatlari": "Затраты на производство",
+  "Tannarx / birlik": "Себестоимость / ед.",
+  "{n} ta texkarta o'chirilsinmi?": "Удалить техкарты: {n}?",
+  "«{n}» guruhi o'chirilsinmi? Texkartalari guruhsiz qoladi.": "Удалить группу «{n}»? Техкарты останутся без группы.",
+  "Texkarta — mahsulotni ishlab chiqarish retsepti: qaysi materialdan qancha va qaysi bosqichda sarflanadi. Summalar 1 birlik mahsulot uchun.": "Техкарта — рецептура продукта: какие материалы, сколько и на каком этапе расходуются. Суммы — на 1 единицу продукта."
 }

@@ -977,3 +977,4 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .filter-grid .inline-pick { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .filter-grid .inline-pick > .dinput { flex: 1 1 0; min-width: 0; }
 .filter-grid .inline-pick > .dinput > input { min-width: 0; padding-left: 9px; font-size: 13px; }
+.t th.th-wrap { white-space: normal; max-width: 120px; line-height: 1.25; }

@@ -25,6 +25,7 @@ from .models import (
     PurchaseRequest,
     StageCompletion,
     TechCard,
+    TechCardGroup,
     TechCardMaterial,
     TechProcess,
     TechProcessStage,
@@ -179,11 +180,12 @@ class TechCardSerializer(serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.code", read_only=True)
     product_currency = serializers.CharField(source="product.currency", read_only=True)
     process_name = serializers.CharField(source="process.name", read_only=True, default=None)
+    group_name = serializers.CharField(source="group.name", read_only=True, default=None)
     cost = serializers.SerializerMethodField()
 
     class Meta:
         model = TechCard
-        fields = ["id", "name", "product", "product_name", "product_code", "product_unit", "product_currency", "output_qty",
+        fields = ["id", "name", "group", "group_name", "product", "product_name", "product_code", "product_unit", "product_currency", "output_qty",
                   "process", "process_name", "note", "instructions", "extra_cost", "is_active", "materials", "cost",
                   "created_at", "updated_at"]
 
@@ -220,16 +222,83 @@ class TechCardSerializer(serializers.ModelSerializer):
         return obj
 
 
+class TechCardGroupSerializer(serializers.ModelSerializer):
+    techcards_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TechCardGroup
+        fields = ["id", "name", "parent", "techcards_count"]
+
+    def get_techcards_count(self, obj):
+        return obj.techcards.count()
+
+    def validate_parent(self, parent):
+        if parent and self.instance and parent.id in self.instance.descendant_ids():
+            raise serializers.ValidationError("Guruhni o'zining ichiga joylab bo'lmaydi")
+        return parent
+
+
+class TechCardGroupViewSet(viewsets.ModelViewSet):
+    """Texkarta guruhlari (MoySklad: chapdagi guruhlar daraxti)."""
+
+    serializer_class = TechCardGroupSerializer
+    module = "production"
+    pagination_class = None
+
+    def get_queryset(self):
+        return TechCardGroup.objects.all()
+
+    def perform_destroy(self, instance):
+        if instance.children.exists():
+            raise serializers.ValidationError({"detail": "Guruh ichida boshqa guruhlar bor — avval ularni ko'chiring"})
+        instance.delete()  # texkartalar guruhsiz qoladi
+
+
 class TechCardViewSet(viewsets.ModelViewSet):
     serializer_class = TechCardSerializer
     module = "production"
-    search_fields = ["name", "product__name"]
-    action_perms = {"import_materials": "view"}
+    search_fields = ["name", "product__name", "note"]
+    action_perms = {"import_materials": "view", "bulk": "edit"}
     filterset_fields = ["product", "process", "is_active"]
 
     def get_queryset(self):
-        return TechCard.objects.select_related("product", "process").prefetch_related(
+        qs = TechCard.objects.select_related("product", "process", "group").prefetch_related(
             "materials__material__stocks", "materials__operation", "process__stages__operation")
+        g = self.request.query_params.get("group")
+        if g == "none":
+            qs = qs.filter(group__isnull=True)
+        elif g:
+            grp = TechCardGroup.objects.filter(pk=g).first()
+            qs = qs.filter(group_id__in=grp.descendant_ids()) if grp else qs.none()
+        return qs
+
+    @action(detail=False, methods=["post"])
+    def bulk(self, request):
+        """Ommaviy amal (MoySklad "Изменить"): {ids, action: move|activate|deactivate|delete, group?}"""
+        ids, act = request.data.get("ids") or [], request.data.get("action")
+        qs = TechCard.objects.filter(id__in=ids)
+        if act == "move":
+            g = request.data.get("group")
+            grp = TechCardGroup.objects.filter(pk=g).first() if g else None
+            if g and grp is None:
+                raise serializers.ValidationError({"group": "Guruh topilmadi"})
+            n = qs.update(group=grp)
+        elif act in ("activate", "deactivate"):
+            n = qs.update(is_active=act == "activate")
+        elif act == "delete":
+            if not request.user.can("production", "delete"):
+                raise serializers.ValidationError({"detail": "O'chirish huquqi yo'q"})
+            n, errors = 0, []
+            for tc in qs:
+                if tc.jobs.exists():
+                    errors.append(f"{tc.name}: topshiriqlarda ishlatilgan — nofaol qiling")
+                    continue
+                tc.delete()
+                n += 1
+            return Response({"updated": n, "errors": errors})
+        else:
+            raise serializers.ValidationError({"action": "Noma'lum amal"})
+        return Response({"updated": n, "errors": []})
 
     def perform_destroy(self, instance):
         _protected(instance, "Texkarta topshiriqlarda ishlatilgan — o'chirib bo'lmaydi, nofaol qiling")

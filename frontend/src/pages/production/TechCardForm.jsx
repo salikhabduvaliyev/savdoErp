@@ -6,6 +6,7 @@ import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { DocField, DocPage, ProductSearch } from '../../components/DocEditor'
 import { DropMenu, SearchSelect } from '../../components/Controls'
+import { flatTree } from '../../components/GroupTree'
 import { confirmDialog } from '../../components/Confirm'
 import { downloadFile } from '../../components/Download'
 import Icon, { IconBtn } from '../../components/Icon'
@@ -21,7 +22,7 @@ const key = () => `n${++seq}`
 const toRow = (m) => ({ key: m.id ? `m${m.id}` : key(), material: m.material, name: m.material_name || m.name, code: m.code || '',
   unit: m.unit || '', qty: String(Number(m.qty)), operation: m.operation || '', unit_cost: m.unit_cost ?? '0', currency: m.currency || 'UZS' })
 
-export function TechCardForm({ item, presetProduct, onClose, onSaved }) {
+export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = '', onClose, onSaved }) {
   const { user } = useAuth()
   const nav = useNavigate()
   useCurrencies({ all: true }) // kurslar yuklanadi — USD materiallar mahsulot valyutasiga o'giriladi
@@ -31,7 +32,7 @@ export function TechCardForm({ item, presetProduct, onClose, onSaved }) {
   const processes = useFetch('/production/processes/')
   const init = () => ({
     name: item?.name || '', product: item?.product || presetProduct || '', output_qty: item ? String(Number(item.output_qty)) : '1',
-    process: item?.process || '', note: item?.note || '', instructions: item?.instructions || '',
+    process: item?.process || '', group: item?.group || defaultGroup || '', note: item?.note || '', instructions: item?.instructions || '',
     extra_cost: item ? String(Number(item.extra_cost || 0)) : '0', is_active: item?.is_active ?? true,
   })
   const [v, setV] = useState(init)
@@ -93,7 +94,7 @@ export function TechCardForm({ item, presetProduct, onClose, onSaved }) {
   const canSave = editable && !busy && v.product && Number(v.output_qty) > 0
   const save = async (close) => {
     setBusy(true)
-    const payload = { ...v, process: v.process || null, name: v.name || prod?.name || '', extra_cost: v.extra_cost || '0',
+    const payload = { ...v, process: v.process || null, group: v.group || null, name: v.name || prod?.name || '', extra_cost: v.extra_cost || '0',
       materials: rows.filter((r) => r.material && Number(r.qty) > 0).map((r) => ({ material: r.material, qty: r.qty, operation: r.operation || null })) }
     try {
       const { data } = id ? await api.patch(`/production/techcards/${id}/`, payload) : await api.post('/production/techcards/', payload)
@@ -153,6 +154,12 @@ export function TechCardForm({ item, presetProduct, onClose, onSaved }) {
         <DocField label="Texjarayon">
           <SearchSelect value={v.process} onChange={(x) => set('process', x)} empty="—" disabled={!editable}
             options={(processes.data || []).map((p) => ({ value: p.id, label: p.name, sub: t('{n} bosqich', { n: p.stages.length }) }))} />
+        </DocField>
+        <DocField label="Guruh">
+          <select value={v.group || ''} disabled={!editable} onChange={(e) => set('group', e.target.value)}>
+            <option value="">{t('— guruhsiz —')}</option>
+            {flatTree(groups).map((g) => <option key={g.id} value={g.id}>{' '.repeat(g.depth * 3)}{g.name}</option>)}
+          </select>
         </DocField>
         <DocField label="Izoh"><input value={v.note} disabled={!editable} onChange={(e) => set('note', e.target.value)} /></DocField>
       </div>

@@ -91,10 +91,31 @@ class TechProcessStage(TenantModel):
         ordering = ["position", "id"]
 
 
+class TechCardGroup(TenantModel):
+    """Texkartalar guruhi (MoySklad: Техкарты → Группа), ichma-ich bo'lishi mumkin."""
+
+    name = models.CharField(max_length=150)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def descendant_ids(self):
+        ids, frontier = [self.id], [self.id]
+        while frontier:
+            frontier = list(TechCardGroup.objects.filter(parent_id__in=frontier).values_list("id", flat=True))
+            ids += frontier
+        return ids
+
+
 class TechCard(TenantModel, TimeStamped):
     """Texkarta: `output_qty` birlik mahsulot uchun materiallar me'yori."""
 
     name = models.CharField(max_length=200)
+    group = models.ForeignKey(TechCardGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="techcards")
     product = models.ForeignKey("warehouse.Material", on_delete=models.PROTECT, related_name="techcards")
     output_qty = qty_field(default=Decimal("1"))
     process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.PROTECT, related_name="techcards")
@@ -401,7 +422,7 @@ class PurchaseRequest(TenantModel, TimeStamped):
 
 
 __all__ = [
-    "Unit", "Department", "Operation", "TechProcess", "TechProcessStage", "TechCard", "TechCardMaterial",
+    "Unit", "Department", "Operation", "TechProcess", "TechProcessStage", "TechCardGroup", "TechCard", "TechCardMaterial",
     "ProductionOrder", "ProductionOrderItem", "ProductionOrderStage", "ProductionJob", "ProductionTask", "StageCompletion",
     "PurchaseRequest", "Currency",
 ]

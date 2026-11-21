@@ -563,6 +563,29 @@ class StockDocTests(TestCase):
         self.assertEqual(rows["cogs"], D("3000000"))
         self.assertEqual(rows["gross"], D("3000000"))
 
+    def test_techcard_groups_and_bulk(self):
+        """Texkartalar MoySklad uslubida: guruhlar (ichki guruh bilan), guruh bo'yicha filtr, ommaviy ko'chirish/arxiv."""
+        from apps.production.models import TechCard
+
+        with tenant_context(self.c):
+            prod = Material.objects.create(name="Eshik-G", type="product", unit="pcs", currency="UZS")
+            tc1 = TechCard.objects.create(name="TK-1", product=prod)
+            tc2 = TechCard.objects.create(name="TK-2", product=prod)
+        set_context(None, None)
+        g = self.api.post("/api/production/techcard-groups/", {"name": "Eshiklar"}, format="json").json()
+        sub = self.api.post("/api/production/techcard-groups/", {"name": "Balkon", "parent": g["id"]}, format="json").json()
+        r = self.api.post("/api/production/techcards/bulk/", {"ids": [tc1.id], "action": "move", "group": sub["id"]}, format="json")
+        self.assertEqual(r.json()["updated"], 1)
+        names = lambda q: sorted(x["name"] for x in self.api.get("/api/production/techcards/", q).json())  # noqa: E731
+        self.assertEqual(names({"group": g["id"]}), ["TK-1"])  # ota guruhda ichki guruh texkartalari ham
+        self.assertEqual(names({"group": "none"}), ["TK-2"])
+        self.api.post("/api/production/techcards/bulk/", {"ids": [tc2.id], "action": "deactivate"}, format="json")
+        self.assertEqual(names({"is_active": "true"}), ["TK-1"])
+        # ichida guruh bor — o'chirilmaydi; ichki guruh o'chsa texkarta guruhsiz qoladi
+        self.assertEqual(self.api.delete(f"/api/production/techcard-groups/{g['id']}/").status_code, 400)
+        self.assertEqual(self.api.delete(f"/api/production/techcard-groups/{sub['id']}/").status_code, 204)
+        self.assertEqual(names({"group": "none"}), ["TK-1", "TK-2"])
+
     def test_order_reserve_checkbox(self):
         """MoySklad "Rezerv": belgilansa tovar shu buyurtma uchun band, olib tashlansa bo'shaydi; sotuvda o'zi uchun ishlatiladi."""
         from apps.warehouse.models import Stock

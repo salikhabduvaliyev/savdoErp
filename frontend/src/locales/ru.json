@@ -1506,5 +1506,10 @@
   "Tannarx / birlik": "Себестоимость / ед.",
   "{n} ta texkarta o'chirilsinmi?": "Удалить техкарты: {n}?",
   "«{n}» guruhi o'chirilsinmi? Texkartalari guruhsiz qoladi.": "Удалить группу «{n}»? Техкарты останутся без группы.",
-  "Texkarta — mahsulotni ishlab chiqarish retsepti: qaysi materialdan qancha va qaysi bosqichda sarflanadi. Summalar 1 birlik mahsulot uchun.": "Техкарта — рецептура продукта: какие материалы, сколько и на каком этапе расходуются. Суммы — на 1 единицу продукта."
+  "Texkarta — mahsulotni ishlab chiqarish retsepti: qaysi materialdan qancha va qaysi bosqichda sarflanadi. Summalar 1 birlik mahsulot uchun.": "Техкарта — рецептура продукта: какие материалы, сколько и на каком этапе расходуются. Суммы — на 1 единицу продукта.",
+  "Bugun tugatildi": "Завершено сегодня",
+  "ta ish": "работ",
+  "Navbatdagi ishlar": "Очередь работ",
+  "Bajarildi / reja": "Сделано / план",
+  "Navbatda ish yo'q": "Очередь пуста"
 }

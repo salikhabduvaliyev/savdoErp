@@ -177,7 +177,7 @@ export default function DashboardPage() {
         <button className={'btn' + (tab === 'director' ? ' active' : '')} onClick={() => setTab('director')}>{t("Direktor")}</button>
         <button className={'btn' + (tab === 'production' ? ' active' : '')} onClick={() => setTab('production')}>{t("Ishlab chiqarish")}</button>
       </div>
-      {tab === 'director' ? <Director /> : <ProductionDashboard />}
+      {tab === 'director' ? <Director /> : <ProductionDashboard boss />}
     </>
   )
 }

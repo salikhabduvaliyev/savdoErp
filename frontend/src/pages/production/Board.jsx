@@ -170,11 +170,13 @@ function StatusOrders({ st, onClose }) {
   )
 }
 
-export function ProductionDashboard({ title = true }) {
-  const [f, setF] = useState({ date_from: '', date_to: '', manager: '' })
-  const params = Object.fromEntries(Object.entries(f).filter(([, v]) => v))
+/* boss — rahbar (asosiy Dashboard): buyurtmalar statuslari summalari bilan; aks holda — xodimlar uchun, pulsiz */
+export function ProductionDashboard({ title = true, boss = false }) {
+  const [f, setF] = useState({ date_from: '', date_to: '', manager: '', department: '' })
+  const params = Object.fromEntries(Object.entries({ ...f, boss: boss ? 1 : '' }).filter(([, v]) => v))
   const { data, error } = useFetch('/dashboard/production/', params)
-  const users = useFetch('/auth/users-lookup/')
+  const users = useFetch(boss ? '/auth/users-lookup/' : null)
+  const deps = useFetch(boss ? null : '/production/departments/')
   const [open, setOpen] = useState(null)
   if (!data) return <Loading error={error} />
   const defectBad = data.defect_pct !== null && data.defect_pct > data.defect_norm_pct
@@ -182,6 +184,7 @@ export function ProductionDashboard({ title = true }) {
   return (
     <>
       {title && <div className="page-head"><h1>{tr("Ishlab chiqarish dashboardi")}</h1></div>}
+      {boss && <>
       <div className="filters" style={{ marginBottom: 12 }}>
         <span className="small muted">{tr('Buyurtma sanasi')}:</span>
         <DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} placeholder={tr('dan')} style={{ width: 150 }} />
@@ -204,6 +207,48 @@ export function ProductionDashboard({ title = true }) {
         ))}
         {!data.statuses.length && <div className="card muted">{tr("Buyurtmalar yo'q")}</div>}
       </div>
+      </>}
+      {!boss && (() => {
+        const ts = data.tasks_by_status || {}
+        const tiles = [['waiting', tr('Kutilmoqda'), 'var(--muted)'], ['in_progress', tr('Jarayonda'), 'var(--primary)'],
+          ['paused', tr("To'xtatilgan"), '#d97706'], ['blocked', tr("Material yo'q"), 'var(--red)'], ['done_today', tr('Bugun tugatildi'), 'var(--green)']]
+        return <>
+          <div className="filters" style={{ marginBottom: 12 }}>
+            <select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })}>
+              <option value="">{tr("Bo'lim: hammasi")}</option>
+              {(deps.data?.results || deps.data || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          <div className="status-tiles">
+            {tiles.map(([k, l, c]) => (
+              <div key={k} className="card status-tile" style={{ cursor: 'default' }}>
+                <div className="status-tile-head"><span className="grp-dot" style={{ background: c }} /> {l}</div>
+                <div className="status-tile-count">{ts[k] || 0} <span className="small muted">{tr('ta ish')}</span></div>
+              </div>
+            ))}
+          </div>
+          <div className="card" style={{ marginBottom: 16 }}>
+            <h2>{tr('Navbatdagi ishlar')}</h2>
+            <div className="table-wrap" style={{ boxShadow: 'none' }}>
+              <table className="t">
+                <thead><tr><th>{tr('Ish')}</th><th>{tr('Bosqich')}</th><th>{tr("Bo'lim")}</th><th>{tr('Xodim')}</th><th className="num">{tr('Bajarildi / reja')}</th><th>{tr('Muddat')}</th><th>{tr('Holat')}</th></tr></thead>
+                <tbody>
+                  {(data.queue || []).map((q) => (
+                    <tr key={q.id}>
+                      <td>{q.order ? <Link to={`/orders/${q.order}`}>{q.title}</Link> : q.title}</td>
+                      <td>{q.operation}</td><td className="small">{q.department}</td><td className="small">{q.employee || '—'}</td>
+                      <td className="num">{qty(q.done_qty)} / {qty(q.plan_qty)} {tr(q.unit)}</td>
+                      <td className={q.is_overdue ? 'red' : ''}>{date(q.deadline)}</td>
+                      <td><Badge kind={q.status}>{tr(q.status_display)}</Badge></td>
+                    </tr>
+                  ))}
+                  {!data.queue?.length && <tr><td colSpan={7} className="empty">{tr("Navbatda ish yo'q")}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      })()}
       {open && <StatusOrders st={open} onClose={() => setOpen(null)} />}
       <div className="stats">
         <Stat label={tr("Reja bajarilishi")} value={pct(data.plan_completion_pct)} sub={tr("bugungi reja / fakt")} />

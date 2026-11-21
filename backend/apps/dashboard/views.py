@@ -225,10 +225,33 @@ def production(request):
         for mid, n in norm.items() if n
     ]
 
-    # --- statuslar bo'yicha: nechta buyurtma va qancha summa (filtr: sana oralig'i, menejer)
+    # --- xodimlar uchun (pulsiz): ishlar holati va navbatdagi ishlar
+    open_tasks = ProductionTask.objects.exclude(status=ProductionTask.Status.DONE).select_related(
+        "department", "operation", "order", "job__techcard__product", "operation__employee")
+    if request.query_params.get("department"):
+        open_tasks = open_tasks.filter(department_id=request.query_params["department"])
+    by_status = {k: 0 for k, _ in ProductionTask.Status.choices}
+    for st in open_tasks.values("status").annotate(n=Count("id")):
+        by_status[st["status"]] = st["n"]
+    done_today = ProductionTask.objects.filter(status=ProductionTask.Status.DONE, finished_at__date=today)
+    if request.query_params.get("department"):
+        done_today = done_today.filter(department_id=request.query_params["department"])
+    by_status["done_today"] = done_today.count()
+    queue = []
+    for t in open_tasks.order_by("deadline", "position", "id")[:30]:
+        title = (t.job.techcard.product.name if t.job_id and t.job.techcard_id else
+                 (f"Buyurtma №{t.order.number}" if t.order_id else "—"))
+        queue.append({"id": t.id, "title": title, "order": t.order_id, "order_number": t.order.number if t.order_id else None,
+                      "operation": t.operation.name, "department": t.department.name, "status": t.status,
+                      "status_display": t.get_status_display(), "plan_qty": str(t.plan_qty), "done_qty": str(t.done_qty),
+                      "unit": t.operation.get_unit_display(), "deadline": t.deadline, "is_overdue": t.is_overdue,
+                      "employee": t.operation.employee.full_name if t.operation.employee_id else None})
+
+    # --- statuslar bo'yicha: nechta buyurtma va qancha summa (faqat rahbar: ?boss=1 va dashboard huquqi)
     from apps.core.currency import company_base_currency
     from apps.orders.models import OrderState, ensure_order_states
 
+    boss = request.query_params.get("boss") in ("1", "true") and request.user.can_view("dashboard")
     ensure_order_states()
     base = company_base_currency()
     qp = request.query_params
@@ -242,7 +265,7 @@ def production(request):
     if not qp.get("date_from") and not qp.get("date_to"):
         oq = oq.exclude(status__in=[Order.Status.DELIVERED, Order.Status.CANCELLED])  # standart: osilib turganlari
     by_state = {}
-    for o in oq.order_by("plan_date", "id")[:2000]:
+    for o in (oq.order_by("plan_date", "id")[:2000] if boss else []):
         g = by_state.setdefault(o.state_id, {"count": 0, "amount": MoneyBag(), "debt": MoneyBag(), "orders": []})
         g["count"] += 1
         g["amount"].add(o.amount, o.currency)
@@ -263,6 +286,8 @@ def production(request):
     return Response({
         "base_currency": base,
         "statuses": statuses,
+        "tasks_by_status": by_status,
+        "queue": queue,
         "plan_completion_pct": _pct(todays["d"] or ZERO, todays["p"]) if todays["p"] else None,
         "on_time_pct": _pct(Decimal(on_time), Decimal(delivered.count())),
         "defect_pct": _pct(recent["b"] or ZERO, recent["d"]) if recent["d"] else None,

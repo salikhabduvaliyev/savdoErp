@@ -111,16 +111,22 @@ class ProcessStageSerializer(serializers.ModelSerializer):
 
 
 class TechProcessSerializer(serializers.ModelSerializer):
-    stages = ProcessStageSerializer(many=True)
+    stages = ProcessStageSerializer(many=True, required=False)
 
     class Meta:
         model = TechProcess
-        fields = ["id", "name", "description", "is_active", "stages"]
+        fields = ["id", "name", "description", "is_active", "order_field", "stages"]
 
     def validate_stages(self, v):
         if not v:
             raise serializers.ValidationError("Kamida bitta bosqich qo'shing")
         return v
+
+    def validate(self, attrs):
+        # yangi texjarayon — bosqichlar majburiy; tahrirda (masalan, faqat "buyurtmada kv maydoni") — ixtiyoriy
+        if self.instance is None and not attrs.get("stages"):
+            raise serializers.ValidationError({"stages": "Kamida bitta bosqich qo'shing"})
+        return attrs
 
     @transaction.atomic
     def _write(self, obj, stages):

@@ -295,6 +295,50 @@ class OrderViewSet(viewsets.ModelViewSet):
         return Response(status=204)
 
     @action(detail=True, methods=["get"])
+    def sale_preset(self, request, pk=None):
+        """Ish tugagach sotuv: umumiy materiallar (ishlab chiqarishda sarflangani — qayta chiqimsiz; smetadan qolgani — ombordan)
+        tannarx bo'yicha + bitta xizmat qatori shartnoma summasiga tenglashtiriladi (frontendda tanlanadi)."""
+        from apps.core.money import RateNotFound, convert
+        from apps.warehouse.models import Material, StockMove
+        from apps.warehouse.services import material_need
+
+        order = self.get_object()
+        cur = order.currency
+        rows, total = [], Decimal("0")
+
+        def to_cur(amount, from_cur, day):
+            try:
+                return convert(Decimal(amount), from_cur, cur, day)
+            except RateNotFound:
+                return Decimal(amount) if from_cur == cur else Decimal("0")
+
+        issued = {}
+        for mv in StockMove.objects.filter(order=order, type=StockMove.Type.OUT, sale__isnull=True).select_related("material"):
+            r = issued.setdefault(mv.material_id, {"m": mv.material, "qty": Decimal("0"), "value": Decimal("0")})
+            r["qty"] += mv.qty
+            r["value"] += to_cur(mv.qty * mv.price, mv.currency, mv.date)
+        for r in issued.values():
+            if r["qty"] <= 0:
+                continue
+            price = (r["value"] / r["qty"]).quantize(Decimal("0.01"))
+            rows.append({"product": r["m"].id, "name": r["m"].name, "unit": r["m"].get_unit_display(), "qty": str(r["qty"]),
+                         "price": str(price), "no_stock": True})
+            total += price * r["qty"]
+        for mid, need in material_need(order).items():
+            if need <= 0:
+                continue
+            m = Material.objects.get(pk=mid)
+            from apps.production.services import material_unit_cost
+
+            price = to_cur(material_unit_cost(m) or 0, m.currency, order.date).quantize(Decimal("0.01"))
+            rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(need),
+                         "price": str(price), "no_stock": False})
+            total += price * need
+        return Response({"currency": cur, "contract": str(order.amount), "materials": rows,
+                         "materials_total": str(total.quantize(Decimal("0.01"))),
+                         "service_amount": str(max(Decimal("0"), Decimal(order.amount) - total).quantize(Decimal("0.01")))})
+
+    @action(detail=True, methods=["get"])
     def material_plan(self, request, pk=None):
         """Material ehtiyoji: pozitsiyalar texkartasi (me'yor × miqdor) + smeta, berilgani va qoldiq bilan."""
         from apps.production.services import order_material_plan

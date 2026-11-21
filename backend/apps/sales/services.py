@@ -111,6 +111,11 @@ def complete_sale(sale):
         raise ValidationError("Chegirma summadan katta bo'lishi mumkin emas")
     allow_negative = SystemSettings.load().allow_negative_stock
     for it in items:
+        if it.no_stock:
+            # ishlab chiqarishda allaqachon chiqarilgan material: tannarx = narx (foyda xizmat qatorida)
+            it.cost_amount = (Decimal(it.qty) * Decimal(it.price)).quantize(Decimal("0.01"))
+            it.save(update_fields=["cost_amount"])
+            continue
         if it.product_id and it.product.is_stocked:
             if not sale.warehouse_id:
                 raise ValidationError("Tovar sotish uchun omborni tanlang")

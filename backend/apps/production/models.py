@@ -73,6 +73,7 @@ class TechProcess(TenantModel, TimeStamped):
     name = models.CharField(max_length=150)
     description = models.CharField(max_length=300, blank=True)
     is_active = models.BooleanField(default=True)
+    order_field = models.BooleanField(default=False, help_text="Buyurtma formasida standart kv maydoni (PVX, Termo, Aldox ...)")
 
     class Meta:
         ordering = ["name"]

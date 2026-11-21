@@ -1534,5 +1534,14 @@
   "Ishlab chiqarish hajmi": "Объём производства",
   "kv": "м²",
   "Buyurtmani o'chirish": "Удалить заказ",
-  "Buyurtma №{n} o'chirilsinmi? Boshlanmagan zayavka, rezerv va fayllari ham o'chadi.": "Удалить заказ №{n}? Незапущенная заявка, резерв и файлы тоже удалятся."
+  "Buyurtma №{n} o'chirilsinmi? Boshlanmagan zayavka, rezerv va fayllari ham o'chadi.": "Удалить заказ №{n}? Незапущенная заявка, резерв и файлы тоже удалятся.",
+  "Ishlab chiqarish kv maydonlari": "Поля м² для производства",
+  "+ yangi tur — Ishlab chiqarish → Texjarayonlar": "+ новый тип — Производство → Техпроцессы",
+  "Son (kv) → texjarayon": "Число (м²) → техпроцесс",
+  "Buyurtmada": "В заказе",
+  "kv maydonlari yig'indisi": "Сумма полей м²",
+  "Shartnoma summasi": "Сумма договора",
+  "materiallar": "материалы",
+  "Xizmat qo'shish (summaga tenglash)": "Добавить услугу (до суммы договора)",
+  "Ishlab chiqarishda sarflangan materiallar tannarx bo'yicha qo'shildi (ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы, израсходованные в производстве, добавлены по себестоимости (повторно не списываются). Выберите одну услугу — её цена доведёт итог до суммы договора."
 }

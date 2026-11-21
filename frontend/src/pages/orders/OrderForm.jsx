@@ -15,7 +15,6 @@ import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
-import { IconBtn } from '../../components/Icon'
 import { OrderFiles } from './OrderJobs'
 
 const toLines = (items) => (items || []).map((i) => ({
@@ -39,9 +38,11 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   // ishlab chiqarish hajmi (Akfa): tur — texjarayon (Termo, PVX, Aldox ...), kv
   const processes = useFetch('/production/processes/', { is_active: true })
   const procList = processes.data?.results || processes.data || []
-  const [vols, setVols] = useState(() => (initial?.volumes || []).map((x) => ({ key: newKey(), process: x.process, qty: cleanNum(x.qty), note: x.note || '' })))
-  const setVol = (key, patch) => { setVols((vs) => vs.map((x) => (x.key === key ? { ...x, ...patch } : x))); setDirty(true) }
-  const volTotal = vols.reduce((a, x) => a + Number(x.qty || 0), 0)
+  // Akfa: standart kv maydonlari (PVX, Termo, Aldox ...) — Sozlamalar → Maydonlar'da belgilangan texjarayonlar
+  const kvFields = procList.filter((p) => p.order_field)
+  const [kv, setKv] = useState(() => Object.fromEntries((initial?.volumes || []).map((x) => [x.process, cleanNum(x.qty)])))
+  const setKvField = (pid, val) => { setKv((m) => ({ ...m, [pid]: val })); setDirty(true) }
+  const kvTotal = Object.values(kv).reduce((a, x) => a + Number(x || 0), 0)
   const [pendingFiles, setPendingFiles] = useState([])
   const [newClient, setNewClient] = useState(null) // null — tanlash rejimi
   const [showMore, setShowMore] = useState(false)
@@ -90,7 +91,8 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         manager: v.manager || null, amount: items.length ? undefined : (v.amount || 0),
       }
       delete payload.items_count
-      payload.volumes = vols.filter((x) => x.process && Number(x.qty) > 0).map((x) => ({ process: x.process, qty: x.qty, note: x.note || '' }))
+      payload.volumes = Object.entries(kv).filter(([, q]) => Number(q) > 0).map(([pid, q]) => ({ process: Number(pid), qty: q }))
+      if (!payload.volumes.length && !(initial?.volumes || []).length) delete payload.volumes
       const isNew = !order
       const { data } = order ? await api.patch(`/orders/${order.id}/`, payload) : await api.post('/orders/', payload)
       // yangi buyurtmaga tanlangan fayllar — saqlangandan keyin yuklanadi
@@ -173,7 +175,16 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         <div>
           <DocField label="Topshirish muddati" required><DateInput value={v.plan_date || ''} onChange={set('plan_date')} /></DocField>
           {!fc.hidden('production_date') && <DocField label={fc.label('production_date', 'Ishlab chiqarish kuni')}><DateInput value={v.production_date || ''} onChange={set('production_date')} /></DocField>}
-          {!fc.hidden('volume') && <DocField label={fc.label('volume', 'Hajm, m²')}><NumInput step="0.001" min="0" value={v.volume ?? ''} onChange={set('volume')} /></DocField>}
+          {kvFields.map((p) => (
+            <DocField key={'kv' + p.id} label={`${p.name}, kv`}>
+              <NumInput step="0.001" min="0" value={kv[p.id] ?? ''} placeholder="0" onChange={(e) => setKvField(p.id, e.target.value)} />
+            </DocField>
+          ))}
+          {!fc.hidden('volume') && <DocField label={fc.label('volume', 'Hajm, m²')}>
+            {kvFields.length
+              ? <input value={kvTotal ? kvTotal.toLocaleString('ru-RU') : '0'} readOnly className="muted-input" title={t("kv maydonlari yig'indisi")} />
+              : <NumInput step="0.001" min="0" value={v.volume ?? ''} onChange={set('volume')} />}
+          </DocField>}
         </div>
         <div>
           <DocField label="Valyuta" required>
@@ -203,35 +214,6 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           )}
         </div>
       )}
-
-      <div className="doc-tabs"><span className="active">{t('Ishlab chiqarish hajmi (kv)')}</span></div>
-      <div className="table-wrap" style={{ marginBottom: 14 }}>
-        <table className="t">
-          <thead><tr><th style={{ width: 40 }}>№</th><th>{t('Turi (texjarayon)')}</th><th className="num" style={{ width: 150 }}>{t('kv (m²)')}</th><th>{t('Izoh')}</th><th style={{ width: 40 }} /></tr></thead>
-          <tbody>
-            {vols.map((x, i) => (
-              <tr key={x.key}>
-                <td className="muted">{i + 1}</td>
-                <td>
-                  <select className="cell" value={x.process || ''} onChange={(e) => setVol(x.key, { process: e.target.value ? Number(e.target.value) : '' })}>
-                    <option value="">{t('— tanlang —')}</option>
-                    {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </td>
-                <td className="num"><NumInput className="cell num" value={x.qty} onChange={(e) => setVol(x.key, { qty: e.target.value })} /></td>
-                <td><input className="cell" style={{ width: '100%' }} value={x.note} placeholder={t("rang, profil seriyasi ...")} onChange={(e) => setVol(x.key, { note: e.target.value })} /></td>
-                <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => { setVols((vs) => vs.filter((y) => y.key !== x.key)); setDirty(true) }} /></td>
-              </tr>
-            ))}
-            {!vols.length && <tr><td colSpan={5} className="empty">{t("Termo, PVX, Aldox va boshqa turlar bo'yicha ishlab chiqariladigan kv — mahsulot pozitsiyasisiz ham bo'ladi")}</td></tr>}
-          </tbody>
-        </table>
-        <div className="table-toolbar" style={{ borderTop: '1px solid var(--border)', borderBottom: 0 }}>
-          <button type="button" className="btn small" onClick={() => { setVols((vs) => [...vs, { key: newKey(), process: '', qty: '', note: '' }]); setDirty(true) }}>+ {t('Tur qo\'shish')}</button>
-          <span className="grow" />
-          {vols.length > 0 && <span className="small">{t('Jami')}: <b>{volTotal.toLocaleString('ru-RU')} {t('kv')}</b></span>}
-        </div>
-      </div>
 
       <div className="doc-tabs"><span className="active">{t('Fayllar')}</span></div>
       <div style={{ marginBottom: 14 }}>

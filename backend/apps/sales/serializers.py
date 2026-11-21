@@ -13,7 +13,7 @@ class SaleItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = SaleItem
         fields = ["id", "product", "product_name", "order", "order_number", "name", "unit", "qty", "price",
-                  "discount_pct", "amount", "cost_amount"]
+                  "discount_pct", "amount", "cost_amount", "no_stock"]
         read_only_fields = ["amount", "cost_amount", "order"]
         extra_kwargs = {"name": {"required": False, "allow_blank": True}, "unit": {"required": False}}
 

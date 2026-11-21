@@ -38,6 +38,30 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  // buyurtmadan (ish tugagach): umumiy materiallar + bitta xizmat — shartnoma summasiga tenglanadi
+  const [preset, setPreset] = useState(null)
+  const services = useFetch(order ? '/warehouse/products/' : null, { type: 'service', is_active: true })
+  const [svc, setSvc] = useState('')
+  useEffect(() => {
+    if (!order) return
+    api.get(`/orders/${order.id}/sale_preset/`).then(({ data }) => {
+      setPreset(data)
+      if (data.materials.length) {
+        setLines((ls) => [...ls, ...data.materials.map((m) => ({
+          key: newKey(), product: m.product, name: m.name, code: '', unit: m.unit, qty: cleanNum(m.qty), price: cleanNum(m.price),
+          discount_pct: '0', stock: null, no_stock: m.no_stock,
+        }))])
+      }
+    }).catch(() => {})
+  }, [order?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const addBalancingService = () => {
+    const p = (services.data?.results || services.data || []).find((x) => String(x.id) === String(svc))
+    if (!p || !preset) return
+    const others = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100), 0)
+    const price = Math.max(0, Number(preset.contract) - others)
+    setL((ls) => [...ls, { key: newKey(), product: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1', price: String(Math.round(price * 100) / 100), discount_pct: '0', stock: null }])
+    setSvc('')
+  }
   const setF = (k, val) => { setV((s) => ({ ...s, [k]: val })); setDirty(true) }
   const setL = (fn) => { setLines(fn); setDirty(true) }
 
@@ -84,7 +108,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     setBusy(true)
     setError(null)
     const items = lines.filter((l) => l.product || l.name?.trim()).map((l) => ({
-      product: l.product || null, name: l.name, qty: l.qty, price: l.price || 0, discount_pct: l.discount_pct || 0,
+      product: l.product || null, name: l.name, qty: l.qty, price: l.price || 0, discount_pct: l.discount_pct || 0, no_stock: !!l.no_stock,
     }))
     const payload = { ...v, warehouse: v.warehouse || null, price_type: v.price_type || null, items }
     try {
@@ -155,6 +179,19 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
         </div>
       </div>
 
+      {order && preset && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="filters">
+            <span className="small">{tr('Shartnoma summasi')}: <b>{money(preset.contract, preset.currency)}</b></span>
+            <span className="small muted">· {tr('materiallar')}: {money(preset.materials_total, preset.currency)}</span>
+            <span className="grow" />
+            <SearchSelect value={svc} onChange={setSvc} placeholder={tr('Xizmat tanlang…')}
+              options={(services.data?.results || services.data || []).map((p) => ({ value: p.id, label: p.name, sub: p.code }))} />
+            <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
+          </div>
+          <div className="hint" style={{ marginTop: 6 }}>{tr("Ishlab chiqarishda sarflangan materiallar tannarx bo'yicha qo'shildi (ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.")}</div>
+        </div>
+      )}
       <div className="doc-tabs"><span className="active">{tr('Pozitsiyalar')}</span></div>
       <Positions
         lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }}

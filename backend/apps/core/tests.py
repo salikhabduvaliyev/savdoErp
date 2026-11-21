@@ -1099,6 +1099,32 @@ class OrderVolumesFlowTests(Base):
         self.assertEqual(api.delete(f"/api/orders/{o2['id']}/").status_code, 204)
 
 
+class OrderSalePresetTests(Base):
+    def test_sale_materials_plus_service_equals_contract(self):
+        """Ish tugagach sotuv: ishlab chiqarishda sarflangan materiallar (qayta chiqimsiz) + xizmat = shartnoma summasi."""
+        from apps.warehouse.models import Stock
+
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=10, price=100000))
+        post_move(StockMove(type="out", material=self.oyna, warehouse=self.wh, qty=4, order=self.order))  # ishlab chiqarishda
+        svc = Material.objects.create(name="Ishlab chiqarish xizmati", type="service", currency="UZS")
+        self.order.amount = D("1000000")
+        self.order.save()
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        pre = api.get(f"/api/orders/{self.order.id}/sale_preset/").json()
+        self.assertEqual([(m["product"], D(m["qty"]), m["no_stock"]) for m in pre["materials"]], [(self.oyna.id, D("4"), True)])
+        mat_total = D(pre["materials_total"])
+        self.assertEqual(mat_total, D(pre["materials"][0]["price"]) * 4)  # tannarx, buyurtma valyutasida
+        items = [{"product": self.oyna.id, "qty": "4", "price": pre["materials"][0]["price"], "no_stock": True},
+                 {"product": svc.id, "qty": "1", "price": str(D(pre["contract"]) - mat_total)}]
+        r = api.post("/api/sales/from_order/", {"order": self.order.id, "warehouse": self.wh.id, "items": items}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(D(r.json()["total"]), D("1000000"))
+        with tenant_context(self.company):
+            self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("6"))  # qayta chiqim yo'q
+
+
 class EstimateServicePieceworkTests(Base):
     def test_service_employee_gets_piecework(self):
         from apps.hr.models import Employee, PieceworkEntry

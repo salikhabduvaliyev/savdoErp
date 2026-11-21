@@ -979,3 +979,10 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .filter-grid .inline-pick > .dinput > input { min-width: 0; padding-left: 9px; font-size: 13px; }
 .t th.th-wrap { white-space: normal; max-width: 120px; line-height: 1.25; }
 .status-tiles > .card { margin: 0; }
+/* Ishni boshlash: texkartasiz pozitsiya bosqichlari, kartada pozitsiyaning har topshirig'i */
+.po-stage-row td { background: var(--surface-2); }
+.po-stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; padding: 4px 0; }
+.po-stage-cell { display: flex; flex-direction: column; gap: 4px; }
+.po-stage-in { display: flex; align-items: center; gap: 6px; }
+.po-stage-in .cell { width: 100px; }
+.po-job + .po-job { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }

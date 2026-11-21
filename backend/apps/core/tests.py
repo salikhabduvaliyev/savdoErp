@@ -1022,21 +1022,45 @@ class AllocateTests(TestCase):
 
 
 class ProductionRulesNoTechcard(Base):
-    def test_send_to_production_requires_techcard(self):
+    def test_send_all_items_and_start_partially(self):
+        """Buyurtma → barcha pozitsiyalar zayavkaga; ish boshlanganda qaysidan qancha beriladi (texkartasizga — texjarayon);
+        qolgani keyin beriladi, hammasi berilgach — berib bo'lmaydi; tugamaguncha sotilmaydi."""
         from apps.orders.models import OrderItem
 
         prod = Material.objects.create(name="Eshik (o'lchamli)", type="product", currency="USD")
-        OrderItem.objects.create(order=self.order, product=prod, name=prod.name, qty=1, price=4200)
+        OrderItem.objects.create(order=self.order, product=prod, name=prod.name, qty=3, price=4200)
         set_context(None, None)
         api = APIClient()
         api.force_authenticate(self.owner)
         r = api.post(f"/api/orders/{self.order.id}/send_to_production/")
+        self.assertEqual(r.status_code, 200, r.content)
+        po_id = r.json()["production_order"]
+        # takroriy yuborish — o'sha zayavka
+        self.assertEqual(api.post(f"/api/orders/{self.order.id}/send_to_production/").json()["production_order"], po_id)
+        po = api.get(f"/api/production/orders/{po_id}/").json()
+        item = [i for i in po["items"] if i["product"] == prod.id][0]
+        self.assertEqual((item["techcard"], D(item["remaining"])), (None, D("3")))
+        # texkartasiz — texjarayon/bosqichsiz boshlab bo'lmaydi
+        r = api.post(f"/api/production/orders/{po_id}/start/", {"items": [{"item": item["id"], "qty": "1"}]}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Texkarta yo'q", r.json()["detail"])
-        # ishlab chiqarishga berilmagan buyurtma — sotuvga istalgan payt
+        r = api.post(f"/api/production/orders/{po_id}/start/", {"items": [{"item": item["id"], "qty": "2",
+                     "stages": [{"operation": self.op_cut.id, "qty": "2"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        item = [i for i in api.get(f"/api/production/orders/{po_id}/").json()["items"] if i["id"] == item["id"]][0]
+        self.assertEqual((D(item["started"]), D(item["remaining"])), (D("2"), D("1")))
+        # qoldiqdan ko'p — rad
+        r = api.post(f"/api/production/orders/{po_id}/start/", {"items": [{"item": item["id"], "qty": "2",
+                     "stages": [{"operation": self.op_cut.id, "qty": "2"}]}]}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = api.post(f"/api/production/orders/{po_id}/start/", {"items": [{"item": item["id"], "qty": "1",
+                     "stages": [{"operation": self.op_cut.id, "qty": "1"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        item = [i for i in api.get(f"/api/production/orders/{po_id}/").json()["items"] if i["id"] == item["id"]][0]
+        self.assertEqual(D(item["remaining"]), D("0"))
+        # ishlab chiqarish tugamaguncha — sotuv yo'q
         with tenant_context(self.company):
-            s, created = sales.sale_from_order(self.order, self.owner)
-            self.assertTrue(created)
+            with self.assertRaises(ValidationError):
+                sales.sale_from_order(Order.objects.get(pk=self.order.pk), self.owner)
 
 
 class EstimateServicePieceworkTests(Base):

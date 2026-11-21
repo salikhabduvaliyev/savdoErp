@@ -1511,5 +1511,16 @@
   "ta ish": "работ",
   "Navbatdagi ishlar": "Очередь работ",
   "Bajarildi / reja": "Сделано / план",
-  "Navbatda ish yo'q": "Очередь пуста"
+  "Navbatda ish yo'q": "Очередь пуста",
+  "Qaysi pozitsiyadan qancha berilishini belgilang — qolgani keyin beriladi. Texkartasi yo'q pozitsiya uchun texjarayon va bosqichlarga kv / miqdor kiriting.": "Отметьте, сколько и каких позиций передать — остаток можно передать позже. Для позиции без техкарты выберите техпроцесс и укажите м² / количество по этапам.",
+  "Pozitsiya": "Позиция",
+  "Hozir berish": "Передать сейчас",
+  "Texkarta / texjarayon": "Техкарта / техпроцесс",
+  "— texjarayon tanlang —": "— выберите техпроцесс —",
+  "Qolganini berish": "Передать остаток",
+  "texkartasiz — texjarayon ish boshlanganda tanlanadi": "без техкарты — техпроцесс выбирается при запуске",
+  "berilgan": "передано",
+  "qolgan": "осталось",
+  "to'liq berilgan": "передано полностью",
+  "Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi": "Все позиции заказа поступят в производство заявкой"
 }

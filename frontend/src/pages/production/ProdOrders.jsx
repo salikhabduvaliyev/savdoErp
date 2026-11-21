@@ -109,7 +109,121 @@ function ProdOrderForm({ item, onClose, onSaved }) {
 }
 
 /* ------------------------------------------------------------ ishni boshlash modali */
-function StartModal({ po, onClose, onStarted }) {
+/* Pozitsiyalarni tanlab berish (MoySklad: qaysidan qancha; texkartasizga — texjarayon va bosqich kv) */
+function ItemsStartModal({ po, onClose, onStarted }) {
+  const whs = useFetch('/warehouse/warehouses/')
+  const procs = useFetch('/production/processes/', { is_active: true })
+  const ops = useFetch('/production/operations/')
+  const opList = ops.data?.results || ops.data || []
+  const procList = procs.data?.results || procs.data || []
+  const def = whs.data?.[0]?.id || ''
+  const [w, setW] = useState({ materials_warehouse: '', products_warehouse: '' })
+  const mw = w.materials_warehouse || def
+  const pw = w.products_warehouse || def
+  const left = (i) => Number(i.remaining ?? i.qty)
+  const [rows, setRows] = useState(() => Object.fromEntries(po.items.map((i) => [i.id, {
+    on: left(i) > 0, qty: left(i) > 0 ? String(left(i)) : '', process: '', stages: [],
+  }])))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const setRow = (id, patch) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }))
+  const pickProcess = (i, pid) => {
+    const p = procList.find((x) => String(x.id) === String(pid))
+    setRow(i.id, { process: pid, stages: (p?.stages || []).map((st) => ({ operation: st.operation, qty: rows[i.id].qty || '' })) })
+  }
+  const chosen = po.items.filter((i) => rows[i.id]?.on && Number(rows[i.id].qty) > 0)
+  const needWh = chosen.some((i) => i.techcard)
+  const start = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const { data } = await api.post(`/production/orders/${po.id}/start/`, {
+        materials_warehouse: needWh ? mw : null, products_warehouse: needWh ? pw : null,
+        items: chosen.map((i) => ({ item: i.id, qty: rows[i.id].qty, process: rows[i.id].process || null,
+          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0 })) })),
+      })
+      toast(tr('Ish boshlandi: {n} ta topshiriq', { n: data.created }))
+      onStarted()
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
+  return (
+    <Modal title={tr('Ishni boshlash — buyurtma №{n}', { n: po.number })} onClose={onClose} wide dialog>
+      {error && <div className="error">{error}</div>}
+      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi pozitsiyadan qancha berilishini belgilang — qolgani keyin beriladi. Texkartasi yo'q pozitsiya uchun texjarayon va bosqichlarga kv / miqdor kiriting.")}</div>
+      <div className="table-wrap">
+        <table className="t">
+          <thead><tr><th style={{ width: 34 }} /><th>{tr('Pozitsiya')}</th><th className="num">{tr('Buyurtma')}</th><th className="num">{tr('Berilgan')}</th>
+            <th className="num">{tr('Qolgan')}</th><th className="num">{tr('Hozir berish')}</th><th>{tr('Texkarta / texjarayon')}</th></tr></thead>
+          <tbody>
+            {po.items.map((i) => {
+              const r = rows[i.id]
+              const done = left(i) <= 0
+              return [
+                <tr key={i.id} className={done ? 'muted' : ''}>
+                  <td><input type="checkbox" checked={!!r.on} disabled={done} onChange={(e) => setRow(i.id, { on: e.target.checked })} /></td>
+                  <td className="bold">{i.product_name}</td>
+                  <td className="num">{qty(i.qty)} {tr(i.unit)}</td>
+                  <td className="num">{qty(i.started || 0)}</td>
+                  <td className={'num ' + (done ? 'green' : 'bold')}>{done ? '✓' : qty(left(i))}</td>
+                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty} disabled={!r.on} onChange={(e) => setRow(i.id, { qty: e.target.value })} />}</td>
+                  <td>{i.techcard
+                    ? <span className="small">{i.techcard_name}</span>
+                    : !done && (
+                      <select className="cell" value={r.process} disabled={!r.on} onChange={(e) => pickProcess(i, e.target.value)}>
+                        <option value="">{tr('— texjarayon tanlang —')}</option>
+                        {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    )}</td>
+                </tr>,
+                !i.techcard && r.on && !done && r.stages.length > 0 && (
+                  <tr key={i.id + 's'} className="po-stage-row">
+                    <td />
+                    <td colSpan={6}>
+                      <div className="po-stage-grid">
+                        {r.stages.map((st, k) => {
+                          const op = opList.find((o) => String(o.id) === String(st.operation))
+                          return (
+                            <label key={k} className="po-stage-cell">
+                              <span className="small">{k + 1}. {op?.name || '—'} <span className="muted">· {op?.department_name || ''}</span></span>
+                              <span className="po-stage-in"><NumInput className="cell num" value={st.qty}
+                                onChange={(e) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />
+                                <span className="small muted">{tr(op?.unit_display || '')}</span></span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                ),
+              ]
+            })}
+          </tbody>
+        </table>
+      </div>
+      {needWh && (
+        <div className="start-grid" style={{ marginTop: 12 }}>
+          <label>{tr('Materiallar qaysi ombordan')}<SearchSelect value={mw} onChange={(v) => setW({ ...w, materials_warehouse: v })} options={whOpts} /></label>
+          <label>{tr('Tayyor mahsulot qaysi omborga')}<SearchSelect value={pw} onChange={(v) => setW({ ...w, products_warehouse: v })} options={whOpts} /></label>
+        </div>
+      )}
+      <div className="form-actions">
+        <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
+        <button className="btn success" disabled={busy || !chosen.length} onClick={start}>
+          <Icon name="check" size={16} /> {tr('Ishni boshlash')} {chosen.length > 0 && `(${chosen.length})`}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function StartModal(props) {
+  const { po } = props
+  // eski (bosqichli) zayavka — o'z oynasi; qolganlari — pozitsiyalarni tanlab berish
+  return !po.items.length && (po.stages || []).length > 0 ? <StagesStartModal {...props} /> : <ItemsStartModal {...props} />
+}
+
+function StagesStartModal({ po, onClose, onStarted }) {
   const whs = useFetch('/warehouse/warehouses/')
   const def = whs.data?.[0]?.id || ''
   const [w, setW] = useState({ materials_warehouse: '', products_warehouse: '' })
@@ -241,6 +355,7 @@ function ProdOrderCard({ id, onClose, onChanged }) {
   const refresh = () => { setStamp((s) => s + 1); onChanged() }
   const editable = canEdit(user, 'production')
   const started = (jobs.data || []).some((j) => j.status !== 'cancelled')
+  const hasLeft = po.items.some((i) => Number(i.remaining ?? i.qty) > 0)
   const cancel = async () => {
     if (!await confirmDialog(tr('Buyurtma bekor qilinsinmi?'))) return
     try { await api.post(`/production/orders/${id}/cancel/`); refresh() } catch (e) { toast(errorText(e), true) }
@@ -251,10 +366,10 @@ function ProdOrderCard({ id, onClose, onChanged }) {
   }
   return (
     <DocPage onClose={onClose} toolbar={<>
-      {editable && !['done', 'cancelled'].includes(po.status) && !started && (
-        <button className="btn success" onClick={() => setStart(true)}><Icon name="check" size={16} /> {tr('Ishni boshlash')}</button>
+      {editable && !['done', 'cancelled'].includes(po.status) && (po.items.length ? hasLeft : !started) && (
+        <button className="btn success" onClick={() => setStart(true)}><Icon name="check" size={16} /> {started ? tr('Qolganini berish') : tr('Ishni boshlash')}</button>
       )}
-      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && (
+      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && po.items.every((i) => i.techcard) && (
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>
       )}
       <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
@@ -283,16 +398,22 @@ function ProdOrderCard({ id, onClose, onChanged }) {
       })()}
       <div className="po-items">
         {po.items.map((i) => {
-          const job = (jobs.data || []).find((j) => j.techcard === i.techcard && j.status !== 'cancelled')
-          const cur = job?.stages?.find((s) => s.status !== 'done')
+          const itemJobs = (jobs.data || []).filter((j) => j.status !== 'cancelled' && (j.po_item === i.id || (!j.po_item && i.techcard && j.techcard === i.techcard)))
           return (
             <div key={i.id} className="card po-item">
               <div className="po-item-head">
-                <div><div className="bold">{i.product_name}</div><div className="muted small">{i.techcard_name}</div></div>
-                <div className="num"><b>{qty(i.produced)}</b> / {qty(i.qty)} {tr(i.unit)}</div>
+                <div><div className="bold">{i.product_name}</div>
+                  <div className="muted small">{i.techcard_name || tr("texkartasiz — texjarayon ish boshlanganda tanlanadi")}</div></div>
+                <div className="num">
+                  <div><b>{qty(i.produced)}</b> / {qty(i.qty)} {tr(i.unit)}</div>
+                  <div className="small muted">{tr('berilgan')} {qty(i.started || 0)} · {Number(i.remaining) > 0 ? <span className="bold" style={{ color: 'var(--primary)' }}>{tr('qolgan')} {qty(i.remaining)}</span> : <span className="green">{tr("to'liq berilgan")}</span>}</div>
+                </div>
               </div>
-              {job ? (
-                <>
+              {!itemJobs.length && <div className="muted small">{tr("Ish hali boshlanmagan")}</div>}
+              {itemJobs.map((job) => {
+                const cur = job.stages?.find((s) => s.status !== 'done')
+                return (
+                <div key={job.id} className="po-job">
                   <div className="stage-flow">
                     {job.stages.map((s) => (
                       <div key={s.id} className={'stage-chip ' + s.status + (cur?.id === s.id ? ' current' : '')} title={`${s.department}: ${qty(s.done_qty)} / ${qty(s.plan_qty)}`}>
@@ -303,11 +424,12 @@ function ProdOrderCard({ id, onClose, onChanged }) {
                   </div>
                   <div className="po-item-foot">
                     <Progress value={job.progress} />
-                    <span className="small muted">{cur ? tr('Hozir: {d}', { d: cur.department }) : tr('Tayyor')}</span>
+                    <span className="small muted">{qty(job.qty)} {tr(i.unit)} · {cur ? tr('Hozir: {d}', { d: cur.department }) : tr('Tayyor')}</span>
                     <button className="link-btn small" onClick={() => setOpenJob(job.id)}>{tr('Topshiriq')} №{job.number}</button>
                   </div>
-                </>
-              ) : <div className="muted small">{tr("Ish hali boshlanmagan")}</div>}
+                </div>
+                )
+              })}
             </div>
           )
         })}

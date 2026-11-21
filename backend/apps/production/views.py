@@ -333,18 +333,43 @@ class TechCardViewSet(viewsets.ModelViewSet):
 # =================================================================== ishlab chiqarish buyurtmasi
 
 class ProductionOrderItemSerializer(serializers.ModelSerializer):
-    techcard_name = serializers.CharField(source="techcard.name", read_only=True)
-    product_name = serializers.CharField(source="techcard.product.name", read_only=True)
-    unit = serializers.CharField(source="techcard.product.get_unit_display", read_only=True)
+    techcard_name = serializers.CharField(source="techcard.name", read_only=True, default=None)
+    product_name = serializers.SerializerMethodField()
+    unit = serializers.SerializerMethodField()
     produced = serializers.SerializerMethodField()
+    started = serializers.SerializerMethodField()
+    remaining = serializers.SerializerMethodField()
 
     class Meta:
         model = ProductionOrderItem
-        fields = ["id", "techcard", "techcard_name", "product_name", "unit", "qty", "produced"]
+        fields = ["id", "techcard", "techcard_name", "product", "product_name", "name", "unit", "qty", "produced",
+                  "started", "remaining"]
+        extra_kwargs = {"techcard": {"required": False, "allow_null": True}}
+
+    def get_product_name(self, obj):
+        if obj.techcard_id:
+            return obj.techcard.product.name
+        return obj.name or (obj.product.name if obj.product_id else "—")
+
+    def get_unit(self, obj):
+        p = obj.techcard.product if obj.techcard_id else obj.product
+        if p is not None:
+            return p.get_unit_display()
+        return obj.order_item.unit if obj.order_item_id else ""
 
     def get_produced(self, obj):
-        s = obj.production_order.jobs.filter(techcard=obj.techcard).aggregate(s=Sum("produced_qty"))["s"]
+        jobs = obj.production_order.jobs.exclude(status=ProductionJob.Status.CANCELLED)
+        if obj.techcard_id:
+            s = jobs.filter(Q(po_item=obj) | Q(po_item__isnull=True, techcard=obj.techcard)).aggregate(s=Sum("produced_qty"))["s"]
+        else:  # texkartasiz — tugagan topshiriqlar miqdori
+            s = jobs.filter(po_item=obj, status=ProductionJob.Status.DONE).aggregate(s=Sum("qty"))["s"]
         return str(s or 0)
+
+    def get_started(self, obj):
+        return str(services.item_started_qty(obj))
+
+    def get_remaining(self, obj):
+        return str(max(Decimal("0"), Decimal(obj.qty) - services.item_started_qty(obj)))
 
 
 class ProductionOrderSerializer(serializers.ModelSerializer):
@@ -404,7 +429,7 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
     module = "production"
     filterset_fields = ["status", "client_order"]
     search_fields = ["=number", "note"]
-    action_perms = {"create_jobs": "create", "cancel": "edit", "requirements": "view"}
+    action_perms = {"create_jobs": "create", "start": "create", "cancel": "edit", "requirements": "view"}
 
     def get_queryset(self):
         qs = ProductionOrder.objects.select_related("client_order").prefetch_related("items__techcard__product")
@@ -439,6 +464,49 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
 
         wh = Warehouse.objects.filter(pk=request.query_params.get("warehouse")).first()
         return Response(services.production_order_requirements(self.get_object(), wh))
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        """Ishni boshlash — tanlangan pozitsiyalar va miqdor:
+        {items: [{item, qty, process?, stages?: [{operation, qty}]}], materials_warehouse, products_warehouse, allow_negative}"""
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        from apps.core.models import SystemSettings
+        from apps.warehouse.models import Warehouse
+
+        po = self.get_object()
+        d = request.data
+        mw = Warehouse.objects.filter(pk=d.get("materials_warehouse")).first()
+        pw = Warehouse.objects.filter(pk=d.get("products_warehouse")).first()
+        items = {it.id: it for it in po.items.select_related("techcard__process", "product")}
+        rows = []
+        for r in d.get("items") or []:
+            item = items.get(int(r.get("item") or 0))
+            if item is None:
+                raise serializers.ValidationError({"items": "Pozitsiya topilmadi"})
+            try:
+                qty = Decimal(str(r.get("qty") or 0))
+            except Exception:  # noqa: BLE001
+                raise serializers.ValidationError({"items": "Miqdor noto'g'ri"})
+            if qty <= 0:
+                continue
+            if item.techcard_id and not pw:
+                raise serializers.ValidationError({"products_warehouse": "Tayyor mahsulot qaysi omborga tushishini tanlang"})
+            stages = []
+            for st in r.get("stages") or []:
+                op = Operation.objects.filter(pk=st.get("operation")).first()
+                if op is None:
+                    raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
+                stages.append((op, Decimal(str(st.get("qty") or 0))))
+            rows.append({"item": item, "qty": qty, "stages": stages,
+                         "process": TechProcess.objects.filter(pk=r.get("process")).first() if r.get("process") else None})
+        allow = bool(d.get("allow_negative")) or SystemSettings.load().production_without_stock
+        try:
+            jobs = services.start_production_items(po, rows, materials_warehouse=mw, products_warehouse=pw,
+                                                   user=request.user, allow_negative=allow)
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        return Response({"created": len(jobs), "jobs": [j.id for j in jobs]})
 
     @action(detail=True, methods=["post"])
     def create_jobs(self, request, pk=None):
@@ -573,7 +641,7 @@ class JobSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductionJob
-        fields = ["id", "number", "date", "created_at", "title", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
+        fields = ["id", "number", "date", "created_at", "title", "po_item", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
                   "order_files", "order",
                   "order_number", "production_order", "production_order_number", "qty", "produced_qty", "product_unit",
                   "materials_warehouse", "materials_warehouse_name", "products_warehouse", "products_warehouse_name",

@@ -145,6 +145,8 @@ def create_jobs_for_production_order(po: ProductionOrder, *, materials_warehouse
                 order.status = order.Status.IN_PRODUCTION
                 order.save()
     for item in po.items.select_related("techcard__process"):
+        if not item.techcard_id:
+            continue
         if po.jobs.filter(techcard=item.techcard).exclude(status=ProductionJob.Status.CANCELLED).exists():
             continue
         jobs.append(create_job_from_techcard(
@@ -402,7 +404,9 @@ def refresh_job_status(job):
     po = job.production_order
     if po and po.status != ProductionOrder.Status.CANCELLED:
         statuses = set(po.jobs.exclude(status=ProductionJob.Status.CANCELLED).values_list("status", flat=True))
-        target = ProductionOrder.Status.DONE if statuses == {ProductionJob.Status.DONE} else ProductionOrder.Status.IN_PROGRESS
+        all_given = all(item_started_qty(it) >= Decimal(it.qty) for it in po.items.all())
+        target = (ProductionOrder.Status.DONE if statuses == {ProductionJob.Status.DONE} and all_given
+                  else ProductionOrder.Status.IN_PROGRESS)
         if po.status != target:
             po.status = target
             po.save(update_fields=["status", "updated_at"])
@@ -447,6 +451,8 @@ def production_order_requirements(po: ProductionOrder, warehouse=None):
     need = {}
     for item in po.items.select_related("techcard__product"):
         tc = item.techcard
+        if tc is None:
+            continue
         k = Decimal(item.qty) / (tc.output_qty or Decimal("1"))
         for m in tc.materials.select_related("material"):
             if not m.material.is_stocked:
@@ -467,8 +473,63 @@ def production_order_requirements(po: ProductionOrder, warehouse=None):
 
 
 @transaction.atomic
+def item_started_qty(item):
+    """Pozitsiyadan ishlab chiqarishga berilgan miqdor (bekor qilinmagan topshiriqlar)."""
+    jobs = ProductionJob.objects.filter(production_order_id=item.production_order_id).exclude(status=ProductionJob.Status.CANCELLED)
+    linked = jobs.filter(po_item=item).aggregate(s=Sum("qty"))["s"] or ZERO
+    if item.techcard_id:  # eski topshiriqlar (pozitsiyaga bog'lanmagan) — texkarta bo'yicha
+        legacy = jobs.filter(po_item__isnull=True, techcard_id=item.techcard_id).aggregate(s=Sum("qty"))["s"] or ZERO
+        linked += legacy
+    return _q(linked)
+
+
+@transaction.atomic
+def start_production_items(po, rows, *, materials_warehouse=None, products_warehouse=None, user=None, allow_negative=False):
+    """Ishni boshlash — tanlangan pozitsiyalardan tanlangan miqdorda (qolgani keyin beriladi).
+    rows: [{"item": ProductionOrderItem, "qty": Decimal, "process": TechProcess|None, "stages": [(Operation, qty)]}]"""
+    if po.status in (ProductionOrder.Status.CANCELLED, ProductionOrder.Status.DONE):
+        raise ValidationError("Bu ishlab chiqarish buyurtmasi yopilgan")
+    if not rows:
+        raise ValidationError("Kamida bitta pozitsiyani tanlang")
+    order = po.client_order
+    jobs = []
+    for r in rows:
+        item, qty = r["item"], _q(r["qty"])
+        if qty <= 0:
+            continue
+        left = _q(Decimal(item.qty) - item_started_qty(item))
+        label = item.name or (item.product.name if item.product_id else (item.techcard.product.name if item.techcard_id else "—"))
+        if qty > left + Q3:
+            raise ValidationError(f"{label}: berish mumkin bo'lgan qoldiq {left.normalize():f}")
+        if item.techcard_id:
+            job = create_job_from_techcard(item.techcard, qty, materials_warehouse=materials_warehouse,
+                                           products_warehouse=products_warehouse, plan_end=po.plan_date, production_order=po,
+                                           branch_id=po.branch_id, user=user, allow_negative=allow_negative)
+        else:
+            stages = [(op, _q(q)) for op, q in (r.get("stages") or []) if q and Decimal(q) > 0]
+            if not stages:
+                raise ValidationError(f"{label}: texkarta yo'q — texjarayonni tanlang va bosqichlarga kv/miqdor kiriting")
+            job = _job_from_stages(order, r.get("process"), stages, production_order=po, plan_end=po.plan_date,
+                                   note=label, branch_id=po.branch_id, user=user)
+            job.qty = qty
+        job.po_item = item
+        job.save(update_fields=["po_item", "qty", "updated_at"])
+        jobs.append(job)
+    if not jobs:
+        raise ValidationError("Miqdor kiriting")
+    if po.status == ProductionOrder.Status.NEW:
+        po.status = ProductionOrder.Status.IN_PROGRESS
+        po.save(update_fields=["status", "updated_at"])
+    if order is not None and order.status in (order.Status.NEW, order.Status.CONFIRMED):
+        if not apply_order_event(order, "production_started"):
+            order.status = order.Status.IN_PRODUCTION
+            order.save()
+    return jobs
+
+
 def production_order_from_client_order(order, user=None):
-    """Mijoz buyurtmasi pozitsiyalaridan (texkartasi bor mahsulotlar) ishlab chiqarish buyurtmasi."""
+    """Mijoz buyurtmasining barcha pozitsiyalaridan ishlab chiqarish buyurtmasi (zayavka).
+    Texkartasi borlari — texkarta bilan; yo'qlari — ish boshlanganda texjarayon tanlanadi."""
     existing = order.production_orders.exclude(status=ProductionOrder.Status.CANCELLED).first()
     if existing:
         return existing, False
@@ -476,17 +537,17 @@ def production_order_from_client_order(order, user=None):
         raise ValidationError(f"Buyurtma allaqachon ishlab chiqarishga berilgan ({order_already_in_production(order)})")
     rows = []
     for it in order.items.select_related("product"):
-        if not it.product_id:
-            continue
-        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first()
-        if tc:
-            rows.append((tc, it.qty))
+        if it.product_id and it.product.type == it.product.Type.SERVICE:
+            continue  # xizmat ishlab chiqarilmaydi
+        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first() if it.product_id else None
+        rows.append((tc, it))
     if not rows:
-        raise ValidationError("Buyurtma pozitsiyalarida texkartasi bor mahsulot yo'q")
+        raise ValidationError("Buyurtmada ishlab chiqariladigan pozitsiya yo'q")
     po = ProductionOrder.objects.create(client_order=order, plan_date=order.production_date or order.plan_date,
                                         branch_id=order.branch_id, created_by=user, note=f"Buyurtma №{order.number} asosida")
-    for tc, q in rows:
-        ProductionOrderItem.objects.create(production_order=po, techcard=tc, qty=q)
+    for tc, it in rows:
+        ProductionOrderItem.objects.create(production_order=po, techcard=tc, product=it.product, name=it.name or "",
+                                           order_item=it, qty=it.qty)
     _order_event(order, "sent_to_production")
     return po, True
 

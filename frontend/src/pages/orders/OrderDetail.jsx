@@ -13,7 +13,7 @@ import { useRefs } from './OrdersPage'
 import { t as tr } from '../../i18n'
 import Icon from '../../components/Icon'
 import { TechCardForm } from '../production/TechCardForm'
-import { OrderFiles, ProcessJobModal } from './OrderJobs'
+import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 
 export default function OrderDetail() {
@@ -31,7 +31,6 @@ export default function OrderDetail() {
   const txs = useFetch('/finance/transactions/', { order: id, stamp })
   const jobs = useFetch('/production/jobs/', { order: id, stamp })
   const files = useFetch(`/orders/${id}/files/`, { stamp })
-  const [procJob, setProcJob] = useState(false)
 
   if (!o) return <Loading error={error} />
   const refresh = () => { reload(); setStamp((s) => s + 1) }
@@ -90,14 +89,14 @@ export default function OrderDetail() {
           {states.map((s) => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}
         </select>
         <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>
-        {['new', 'confirmed'].includes(o.status) && !o.production_orders?.length && o.has_techcard && <button className="btn primary" onClick={sendToProduction}><Icon name="production" size={16} /> {tr("Ishlab chiqarishga yuborish")}</button>}
         {(() => {
+          // buyurtmaning barcha pozitsiyalari zayavka bo'lib ishlab chiqarishga tushadi; texjarayon — ish boshlanganda
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
           return <>
             {active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
-            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && (
-              <button className={'btn' + (o.has_techcard ? '' : ' primary')} onClick={() => setProcJob(true)} title={tr("Mahsulotsiz: texjarayon bosqichlari va kv bo'yicha")}>
-                <Icon name="production" size={16} /> {tr('Ishlab chiqarishga (texjarayon)')}
+            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && (o.items?.length > 0) && (
+              <button className="btn primary" onClick={sendToProduction} title={tr("Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi")}>
+                <Icon name="production" size={16} /> {tr('Ishlab chiqarishga yuborish')}
               </button>
             )}
           </>
@@ -143,7 +142,6 @@ export default function OrderDetail() {
       )}
       {tab === 'estimate' && <Estimate key={stamp} order={o} onChanged={refresh} />}
       {tab === 'files' && <OrderFiles orderId={o.id} editable={canEdit(user, 'orders')} onChanged={() => setStamp((s) => s + 1)} />}
-      {procJob && <ProcessJobModal order={o} onClose={() => setProcJob(false)} onSaved={() => { setProcJob(false); setTab('tasks'); refresh() }} />}
 
       {tab === 'tasks' && (tasks.data || []).length > 0 && (
         <div className="stage-flow" style={{ marginBottom: 12 }}>

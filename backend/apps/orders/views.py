@@ -215,16 +215,15 @@ class OrderViewSet(viewsets.ModelViewSet):
         from apps.production.models import TechCard
         from apps.production.services import production_order_from_client_order
 
+        from django.core.exceptions import ValidationError as DjValidationError
+
         order = self.get_object()
         items = list(order.items.select_related("product"))
-        with_tc = [it for it in items if it.product_id and TechCard.objects.filter(product=it.product, is_active=True).exists()]
-        if not with_tc:
-            names = ", ".join(it.name for it in items if it.name) or "—"
-            raise serializers.ValidationError({"detail": f"Texkarta yo'q: pozitsiyalardagi mahsulotlarning ({names}) texkartasi topilmadi — "
-                                                         f"ishlab chiqarishga yuborib bo'lmaydi. Texkartasiz buyurtma smeta bo'yicha "
-                                                         f"to'g'ridan-to'g'ri sotuvga beriladi."})
-        po, created = production_order_from_client_order(order, user=request.user)
-        missing = [it.name for it in items if it.product_id and it not in with_tc]
+        try:
+            po, created = production_order_from_client_order(order, user=request.user)
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        missing = [it.name for it in items if it.product_id and not TechCard.objects.filter(product=it.product, is_active=True).exists()]
         return Response({"production_order": po.id, "production_order_number": po.number, "created": created,
                          "without_techcard": missing})
 

@@ -293,13 +293,13 @@ function Departments({ editable, production = false }) {
       )}
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th className="num" style={{ width: 70 }}>{t('Tartib')}</th><th>{t("Bo'lim")}</th><th className="num">{t("Xodimlar soni")}</th>{!production && <th>{t('Turi')}</th>}<th /></tr></thead>
+          <thead><tr><th className="num" style={{ width: 70 }}>{t('Tartib')}</th><th>{t("Bo'lim")}</th>{!production && <><th className="num">{t("Xodimlar soni")}</th><th>{t('Turi')}</th></>}<th /></tr></thead>
           <tbody>
             {deps.data.map((d) => (
               <tr key={d.id} className="clickable" onClick={() => setOpen({ item: d })}>
                 <td className="num muted">{d.sequence}</td>
                 <td className="bold">{d.name}</td>
-                <td className="num">{count(d.id)}</td>
+                {!production && <td className="num">{count(d.id)}</td>}
                 {!production && <td>{d.is_production ? <span className="badge in_production">{t('Ishlab chiqarish')}</span> : <span className="muted small">{t('Umumiy')}</span>}</td>}
                 <td className="num" onClick={(e) => e.stopPropagation()}>{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(d)} />}</td>
               </tr>
@@ -309,12 +309,12 @@ function Departments({ editable, production = false }) {
         </table>
       </div>
       <div className="legend"><span>{production
-        ? t("Faqat shu bo'limlar ishlab chiqarishning \"Bo'lim ekrani\"da va bosqichlarda ishlatiladi. Bo'lim ustiga bosing — xodimlar.")
+        ? t("Faqat shu bo'limlar ishlab chiqarishning \"Bo'lim ekrani\"da va bosqichlarda ishlatiladi. Bo'lim ustiga bosing — nomi va tartibini o'zgartirish.")
         : t("Bo'lim ustiga bosing — unga biriktirilgan xodimlar ko'rinadi, xodim qo'shish yoki chiqarish mumkin.")}</span></div>
       {open && (
         <DepartmentModal item={open.item} production={production} employees={empList} editable={editable} nextSeq={(deps.data.length + 1) * 10}
           onClose={() => setOpen(null)}
-          onChanged={(d) => { reload(); if (d) setOpen({ item: d }) }}
+          onChanged={(d) => { reload(); if (production) setOpen(null); else if (d) setOpen({ item: d }) }}
           onDeleted={() => { setOpen(null); reload() }} />
       )}
     </>
@@ -356,17 +356,17 @@ function DepartmentModal({ item, employees, editable, nextSeq, production, onClo
         <Field label={t('Nomi')}><input value={v.name} disabled={!editable} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label={t("Tartib (10, 20, …)")}><NumInput value={v.sequence} disabled={!editable} onChange={(e) => setV({ ...v, sequence: e.target.value })} /></Field>
       </div>
-      <label className="check" style={{ margin: '4px 0' }}>
+      {!production && <label className="check" style={{ margin: '4px 0' }}>
         <input type="checkbox" checked={v.is_production} disabled={!editable} onChange={(e) => setV({ ...v, is_production: e.target.checked })} />
         {' '}{t("Ishlab chiqarish bo'limi")} <span className="muted small">({t("Bo'lim ekranida va bosqichlarda ko'rinadi")})</span>
-      </label>
+      </label>}
       {editable && (
         <div className="filters" style={{ margin: '8px 0 14px' }}>
           <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}>{t('Saqlash')}</button>
           {item && <button className="btn small danger-ghost" onClick={del}><Icon name="delete" size={14} /> {t("Bo'limni o'chirish")}</button>}
         </div>
       )}
-      {item && (
+      {item && !production && (
         <>
           <h3 style={{ margin: '6px 0 8px' }}>{t('Xodimlar')} <span className="muted">({members.length})</span></h3>
           <div className="table-wrap">

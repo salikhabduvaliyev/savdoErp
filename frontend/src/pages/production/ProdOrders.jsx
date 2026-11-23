@@ -501,7 +501,7 @@ export function ProdOrdersTab() {
               {pageRows.map((po) => (
                 <tr key={po.id} className="clickable" onClick={() => setOpen(String(po.id))}>
                   <td><span className="link-like">{po.number}</span></td><td className="dt-cell">{dateTime(po.date, po.time || po.created_at)}</td>
-                  <td>{po.items.length ? po.items.map((i) => `${i.product_name} × ${qty(i.qty)}`).join(', ') : <>{po.process_name || tr('Texjarayon')} <span className="small muted">({(po.stages || []).length} {tr('bosqich')})</span></>}</td>
+                  <td>{po.items.length ? po.items.map((i) => `${i.product_name} = ${qty(i.qty)} ${tr(i.unit || '')}`).join(' · ') : <>{po.process_name || tr('Texjarayon')} <span className="small muted">({(po.stages || []).length} {tr('bosqich')})</span></>}</td>
                   <td>{po.client_order_number ? `№${po.client_order_number}` : '—'}</td>
                   <td>{date(po.plan_date)}</td><td className="num">{po.jobs_count}</td>
                   <td><Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge></td>

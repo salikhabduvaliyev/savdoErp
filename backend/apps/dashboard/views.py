@@ -239,8 +239,7 @@ def production(request):
     by_status["done_today"] = done_today.count()
     queue = []
     for t in open_tasks.order_by("deadline", "position", "id")[:30]:
-        title = (t.job.techcard.product.name if t.job_id and t.job.techcard_id else
-                 (f"Buyurtma №{t.order.number}" if t.order_id else "—"))
+        title = t.job.title if t.job_id else (f"Buyurtma №{t.order.number}" if t.order_id else "—")
         queue.append({"id": t.id, "title": title, "order": t.order_id, "order_number": t.order.number if t.order_id else None,
                       "operation": t.operation.name, "department": t.department.name, "status": t.status,
                       "status_display": t.get_status_display(), "plan_qty": str(t.plan_qty), "done_qty": str(t.done_qty),

@@ -254,8 +254,14 @@ class ProductionJob(TenantModel, TimeStamped):
 
     @property
     def title(self):
+        """Ishchilar uchun oson: buyurtma raqami — maydon (ПВХ, ТЕРМО ...) — kv."""
         if self.techcard_id:
             return self.techcard.product.name
+        if self.order_id and self.po_item_id:
+            it = self.po_item
+            q = f"{Decimal(self.qty).normalize():f}"
+            unit = "m²" if (it.process_id or not it.order_item_id) else (it.order_item.unit or "")
+            return f"Buyurtma №{self.order.number} · {it.name} · {q} {unit}".strip()
         if self.order_id:
             return f"Buyurtma №{self.order.number} · {self.order.client.name}"
         return "—"

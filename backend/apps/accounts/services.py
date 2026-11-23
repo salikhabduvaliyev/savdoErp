@@ -58,9 +58,30 @@ def bootstrap_company(company):
 
 
 @transaction.atomic
-def register_company(*, company_name, full_name, phone, username, password, email=""):
+def ensure_akfa_order_fields(company):
+    """Akfa standart buyurtma maydonlari: Шартнома суммаси va ishlab chiqarishga beriladigan ПВХ, ТЕРМО, Чемпион, АЛДОХ (m²)."""
+    from apps.core.models import CustomField
+
+    with tenant_context(company):
+        if CustomField.objects.filter(entity="order").exists():
+            return
+        CustomField.objects.create(entity="order", key="contract", name="Шартнома суммаси", type="number", main=True,
+                                   filterable=False, position=0)
+        for i, (key, name) in enumerate([("pvx", "ПВХ"), ("termo", "ТЕРМО"), ("chempion", "Чемпион"), ("aldox", "АЛДОХ")]):
+            CustomField.objects.create(entity="order", key=key, name=name, type="number", main=True, production=True,
+                                       filterable=False, position=10 + i)
+        s = SystemSettings.load()
+        cfg = dict(s.field_config or {})
+        cfg.setdefault("order", {})["volume"] = {"hidden": True}  # hajm — kv maydonlari yig'indisi
+        s.field_config = cfg
+        s.save(update_fields=["field_config"])
+
+
+def register_company(*, company_name, full_name, phone, username, password, email="", akfa_defaults=False):
     company = Company.objects.create(name=company_name, phone=phone, email=email, director=full_name)
     bootstrap_company(company)
+    if akfa_defaults:
+        ensure_akfa_order_fields(company)
     with tenant_context(company):
         from apps.hr.models import Employee
 

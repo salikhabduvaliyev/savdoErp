@@ -1120,6 +1120,26 @@ class OrderKvFieldsTests(Base):
         po = api.get(f"/api/production/orders/{r.json()['production_order']}/").json()
         self.assertEqual(sorted((i["name"], D(i["qty"]), i["unit"]) for i in po["items"]),
                          [("ПВХ", D("30"), "m²"), ("ТЕРМО", D("12.5"), "m²")])
+        # ish boshlanganda topshiriq nomi — ishchilar uchun shablon: "Buyurtma №… · ПВХ · 30 m²"
+        pvx = [i for i in po["items"] if i["name"] == "ПВХ"][0]
+        r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": pvx["id"], "qty": "30",
+                     "stages": [{"operation": self.op_cut.id, "qty": "30"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        job = api.get(f"/api/production/jobs/{r.json()['jobs'][0]}/").json()
+        self.assertEqual(job["title"], f"Buyurtma №{o['number']} · ПВХ · 30 m²")
+        task = api.get("/api/production/tasks/", {"job": job["id"]}).json()
+        task = (task.get("results", task) if isinstance(task, dict) else task)[0]
+        self.assertEqual(task["job_title"], job["title"])
+        # yangi kompaniyaga Akfa standart maydonlari
+        from apps.accounts.services import ensure_akfa_order_fields
+
+        c2, _ = register_company(company_name="Yangi", full_name="B", phone="7", username="ak2", password="Parol12345!",
+                                 akfa_defaults=True)
+        ensure_akfa_order_fields(c2)  # takror — dublikat yo'q
+        with tenant_context(c2):
+            self.assertEqual(sorted(CustomField.objects.filter(production=True).values_list("name", flat=True)),
+                             sorted(["ПВХ", "ТЕРМО", "Чемпион", "АЛДОХ"]))
+        set_context(None, None)
         # pozitsiyasiz, summasiz — "Шартнома суммаси" maydonidan summa olinadi
         r = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "0",
                                       "extra": {"pvx": "10", "sum": "50000000"}}, format="json")

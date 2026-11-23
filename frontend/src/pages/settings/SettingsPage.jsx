@@ -519,6 +519,13 @@ function FieldsSection({ editable }) {
     try { await api.delete(`/core/custom-fields/${f.id}/`); setStamp((s) => s + 1) } catch (e) { toast(errorText(e), true) }
   }
   const stdRows = STANDARD_FIELDS[entity] || []
+  // buyurtmaning qaysi sonli maydonlari ishlab chiqarishga beriladi (ПВХ, ТЕРМО, Чемпион, АЛДОХ ...)
+  const toggleProduction = async (f, on) => {
+    try {
+      await api.patch(`/core/custom-fields/${f.id}/`, { production: on, ...(on ? { main: true } : {}) })
+      setStamp((s) => s + 1); toast(t('Saqlandi'))
+    } catch (e) { toast(errorText(e), true) }
+  }
   return (
     <>
       <div className="page-head">
@@ -536,7 +543,8 @@ function FieldsSection({ editable }) {
           {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>+ {t('Yangi maydon')}</button>}
         </div>
         <table className="t">
-          <thead><tr><th>{t('Maydon')}</th><th>{t("Bog'langan turi")}</th><th>{t('Manba')}</th><th>{t('Holat')}</th><th /></tr></thead>
+          <thead><tr><th>{t('Maydon')}</th><th>{t("Bog'langan turi")}</th><th>{t('Manba')}</th><th>{t('Holat')}</th>
+            {entity === 'order' && <th title={t("Qiymati bo'lsa ishlab chiqarishga zayavka bo'lib tushadi: «Buyurtma №3121 · ПВХ · 30 m²»")}>{t('Ishlab chiqarishga')}</th>}<th /></tr></thead>
           <tbody>
             {stdRows.map((f) => {
               const c = cfg[f.key] || {}
@@ -546,6 +554,7 @@ function FieldsSection({ editable }) {
                   <td>{t(f.type)}</td>
                   <td><Badge kind="neutral">{t('standart · ixtiyoriy')}</Badge></td>
                   <td>{c.hidden ? <span className="muted">{t('yashirilgan')}</span> : <span className="green">{t("formada")}</span>}</td>
+                  {entity === 'order' && <td className="muted small">—</td>}
                   <td className="num">{editable && <>
                     <IconBtn icon="edit" title="Tahrirlash" onClick={() => setStd(f)} />{' '}
                     {c.hidden
@@ -561,17 +570,21 @@ function FieldsSection({ editable }) {
                 <td>{t(f.type_display)}</td>
                 <td><Badge kind="draft">{f.production ? t('ishlab chiqarish, m²') : f.main ? t('yangi (asosiy blokda)') : t("qo'shimcha (boshqa maydonlar)")}</Badge>{f.required && <> <Badge kind="low">{t('majburiy')}</Badge></>}</td>
                 <td><span className="green">{t('formada')}</span>{f.show_in_list && <span className="small muted"> · {t("ro'yxatda")}</span>}{f.filterable && <span className="small muted"> · {t('filtr')}</span>}</td>
+                {entity === 'order' && <td>{f.type === 'number'
+                  ? <label className="check"><input type="checkbox" checked={!!f.production} disabled={!editable} onChange={(e) => toggleProduction(f, e.target.checked)} /> {t('m²')}</label>
+                  : <span className="muted small">—</span>}</td>}
                 <td className="num">{editable && <>
                   <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: f })} />{' '}
                   <IconBtn icon="delete" danger title="O'chirish" onClick={() => removeCustom(f)} />
                 </>}</td>
               </tr>
             ))}
-            {!stdRows.length && !custom.data.length && <tr><td colSpan={5} className="empty">{t("Maydonlar yo'q")}</td></tr>}
+            {!stdRows.length && !custom.data.length && <tr><td colSpan={entity === 'order' ? 6 : 5} className="empty">{t("Maydonlar yo'q")}</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="legend"><span>{t("Standart maydon o'chirilsa formadan yashiriladi (ma'lumot saqlanadi). Yangi maydon qo'shilganda turini tanlang: matn, son, sana, ha/yo'q, ro'yxat yoki xodim.")}</span></div>
+      <div className="legend"><span>{t("Standart maydon o'chirilsa formadan yashiriladi (ma'lumot saqlanadi). Yangi maydon qo'shilganda turini tanlang: matn, son, sana, ha/yo'q, ro'yxat yoki xodim.")}</span>
+        {entity === 'order' && <span>{t("\"Ishlab chiqarishga\" belgilangan sonli maydonlar (standart: ПВХ, ТЕРМО, Чемпион, АЛДОХ) buyurtmada bir qatorda m² bo'lib chiqadi; qiymati bo'lsa ishlab chiqarishga «Buyurtma №3121 · ПВХ · 30 m²» ko'rinishida zayavka bo'lib tushadi.")}</span>}</div>
       {std && <StdFieldForm f={std} cfg={cfg[std.key] || {}} onClose={() => setStd(null)} onSave={(p) => saveStd(std.key, p)} />}
       {form && <FieldForm entity={entity} item={form.item} onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((s) => s + 1); toast(t('Saqlandi')) }} />}
     </>

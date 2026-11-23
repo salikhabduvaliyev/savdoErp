@@ -197,7 +197,7 @@ def register(request):
     """Yangi kompaniya ro'yxatdan o'tishi: 14 kunlik sinov muddati."""
     s = RegisterSerializer(data=request.data)
     s.is_valid(raise_exception=True)
-    company, owner = register_company(**s.validated_data)
+    company, owner = register_company(**s.validated_data, akfa_defaults=True)
     return Response({"company": company.name, "username": owner.username, "trial_ends": company.trial_ends}, status=201)
 
 

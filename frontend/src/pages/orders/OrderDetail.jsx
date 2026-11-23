@@ -17,6 +17,7 @@ import { TechCardForm } from '../production/TechCardForm'
 import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 import { useCustomFields } from '../../components/CustomFields'
+import { SearchSelect } from '../../components/Controls'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -263,14 +264,47 @@ export default function OrderDetail() {
 }
 
 /* Buyurtma → Material (MoySklad: texkarta me'yori × buyurtma miqdori) */
+/* Buyurtmaga material berish (+) yoki ortganini omborga qaytarish (−) — darhol hisobga olinadi */
+function MaterialAdjust({ order, rows, onDone }) {
+  const [mat, setMat] = useState('')
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const mats = useFetch('/warehouse/products/', { type: 'raw,goods,product', is_active: true })
+  const list = mats.data?.results || mats.data || []
+  const given = Number(rows.find((r) => String(r.material) === String(mat))?.issued || 0)
+  const go = async (sign) => {
+    setBusy(true)
+    try {
+      await api.post(`/orders/${order.id}/material_adjust/`, { material: mat, qty: sign * Number(q) })
+      toast(sign > 0 ? tr('Material berildi') : tr('Omborga qaytarildi'))
+      setQ(''); onDone()
+    } catch (e) { toast(errorText(e), true) } finally { setBusy(false) }
+  }
+  const ok = mat && Number(q) > 0
+  return (
+    <div className="filters" style={{ marginBottom: 10 }}>
+      <div style={{ minWidth: 280 }}>
+        <SearchSelect value={mat} onChange={setMat} placeholder={tr('Material tanlang…')}
+          options={list.map((m) => ({ value: m.id, label: m.name, sub: `${m.code || ''} · ${tr('omborda')} ${m.stock_qty ?? 0} ${tr(m.unit_display || '')}` }))} />
+      </div>
+      <input inputMode="decimal" style={{ width: 110 }} placeholder={tr('Miqdor')} value={q} onChange={(e) => setQ(e.target.value.replace(',', '.'))} />
+      <button className="btn small primary" disabled={!ok || busy} onClick={() => go(1)}>+ {tr('Berish')}</button>
+      <button className="btn small" disabled={!ok || busy || Number(q) > given} title={tr("Berilganidan ko'p qaytarib bo'lmaydi")} onClick={() => go(-1)}>− {tr('Omborga qaytarish')}</button>
+      {mat && <span className="small muted">{tr('Berilgan')}: {qty(given)}</span>}
+    </div>
+  )
+}
+
 function OrderMaterials({ order }) {
+  const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const [tc, setTc] = useState(null)
   const [open, setOpen] = useState({})
   const { data, error } = useFetch(`/orders/${order.id}/material_plan/`, { stamp })
   const techcards = useFetch(tc?.id ? `/production/techcards/${tc.id}/` : null)
   if (!data) return <Loading error={error} />
-  const short = data.rows.filter((r) => Number(r.shortage) > 0).length
+  const minus = data.rows.filter((r) => Number(r.available) < 0).length
+  const canAdj = canEdit(user, 'orders') && !['cancelled'].includes(order.status)
   return (
     <>
       {data.products.length > 0 && (
@@ -287,38 +321,42 @@ function OrderMaterials({ order }) {
           ))}
         </div>
       )}
+      {canAdj && <MaterialAdjust order={order} rows={data.rows} onDone={() => setStamp((s) => s + 1)} />}
       <div className="table-wrap">
         <table className="t">
           <thead><tr>
-            <th>{tr('Material')}</th><th className="num">{tr('Kerak')}</th><th className="num">{tr('Berilgan')}</th><th className="num">{tr('Qolgan')}</th>
-            <th className="num">{tr('Rezerv')}</th><th className="num">{tr("Omborda bo'sh")}</th><th className="num">{tr('Yetishmaydi')}</th>
+            <th>{tr('Material')}</th><th className="num" title={tr("Shu buyurtma uchun ishlab chiqarishga berilgan (ombordan chiqarilgan)")}>{tr('Berilgan')}</th>
+            <th className="num">{tr('Omborda')}</th><th className="num" title={tr('Barcha buyurtmalar uchun band qilingan')}>{tr('Rezervda')}</th>
+            <th className="num">{tr("Omborda bo'sh")}</th><th>{tr('Holat')}</th>
           </tr></thead>
           <tbody>
             {data.rows.map((m) => [
               <tr key={m.material} className="clickable" onClick={() => setOpen((o) => ({ ...o, [m.material]: !o[m.material] }))}>
                 <td><Icon name={open[m.material] ? 'chevron-down' : 'chevron-right'} size={13} /> {m.code && <b className="pos-code">{m.code}</b>} {m.name}</td>
-                <td className="num bold">{qty(m.need)} {tr(m.unit)}</td>
-                <td className="num">{Number(m.issued) ? qty(m.issued) : '—'}</td>
-                <td className="num">{qty(m.left)}</td>
-                <td className="num">{Number(m.reserved) ? qty(m.reserved) : '—'}</td>
-                <td className={'num ' + (Number(m.available) < 0 ? 'red' : '')}>{qty(m.available)}</td>
-                <td className={'num ' + (Number(m.shortage) > 0 ? 'red bold' : 'green')}>{Number(m.shortage) > 0 ? `${qty(m.shortage)} ${tr(m.unit)}` : tr('Yetarli')}</td>
+                <td className="num bold">{Number(m.issued) ? `${qty(m.issued)} ${tr(m.unit)}` : '—'}</td>
+                <td className={'num ' + (Number(m.stock) < 0 ? 'red' : '')}>{qty(m.stock)}</td>
+                <td className="num">{Number(m.stock_reserved) ? qty(m.stock_reserved) : '—'}{Number(m.reserved) > 0 && <div className="small muted">{tr('shu buyurtma')}: {qty(m.reserved)}</div>}</td>
+                <td className={'num bold ' + (Number(m.available) < 0 ? 'red' : Number(m.available) > 0 ? 'green' : 'muted')}>{qty(m.available)}</td>
+                <td className="small">{Number(m.available) < 0
+                  ? <span className="red">{tr('Minusda — kirim qilish kerak')}</span>
+                  : Number(m.available) === 0 ? <span className="muted">{tr("Bo'sh qoldiq yo'q")}</span> : <span className="green">{tr('Omborda bor')}</span>}</td>
               </tr>,
               open[m.material] && m.sources.map((s, i) => (
                 <tr key={`${m.material}-${i}`} className="om-src">
-                  <td colSpan={7}>
+                  <td colSpan={6}>
                     {s.kind === 'techcard'
                       ? <>{s.label}: {qty(s.qty)} × {qty(s.norm)} {tr(m.unit)} ({tr("texkarta me'yori")}) = <b>{qty(s.need)} {tr(m.unit)}</b></>
-                      : <>{s.label}: <b>{qty(s.need)} {tr(m.unit)}</b> ({tr('chiqindi bilan')})</>}
+                      : s.kind === 'extra' ? <>{tr(s.label)}: <b>{qty(m.issued)} {tr(m.unit)}</b></>
+                        : <>{s.label}: <b>{qty(s.need)} {tr(m.unit)}</b> ({tr('chiqindi bilan')})</>}
                   </td>
                 </tr>
               )),
             ])}
-            {!data.rows.length && <tr><td colSpan={7} className="empty">{tr("Material ehtiyoji yo'q: pozitsiyalardagi mahsulotlarga texkarta biriktiring yoki smetaning A blokini to'ldiring.")}</td></tr>}
+            {!data.rows.length && <tr><td colSpan={6} className="empty">{tr("Materiallar hali yo'q — ishlab chiqarishda sarflanganda yoki smetaga qo'shilganda shu yerda ko'rinadi.")}</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="hint">{short > 0 ? tr('{n} ta material yetishmaydi.', { n: short }) + ' ' : ''}{tr("Kerak = texkarta me'yori ÷ chiqish miqdori × buyurtmadagi miqdor (+ smeta). Qatorni bosing — hisob tafsiloti.")}</p>
+      <p className="hint">{minus > 0 ? tr("{n} ta material omborda minusda.", { n: minus }) + ' ' : ''}{tr("Berilgan — shu buyurtma uchun ombordan chiqarilgan; Omborda — jami qoldiq; Rezervda — buyurtmalar uchun band; Omborda bo'sh = Omborda − Rezervda. Qatorni bosing — manbasi.")}</p>
       {tc && (tc.product || techcards.data) && (
         <TechCardForm item={tc.product ? null : techcards.data} presetProduct={tc.product}
           onClose={() => setTc(null)} onSaved={() => { setTc(null); setStamp((x) => x + 1) }} />

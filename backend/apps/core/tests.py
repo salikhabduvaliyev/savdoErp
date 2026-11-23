@@ -75,6 +75,18 @@ class NewFeatureRules(Base):
         pw = PieceworkEntry.objects.get(task=t1)
         self.assertEqual((pw.employee_id, pw.amount), (usta.id, D("10000")))  # bosqichning mas'ul xodimi
 
+    def test_order_material_issue_and_return(self):
+        from apps.production.services import _issue, _return, order_material_plan
+
+        post_move(StockMove(type="in", material=self.profil, warehouse=self.wh, qty=50, price=2))
+        _issue(self.profil, D("10"), job=None, order=self.order, warehouse=self.wh)
+        _return(self.profil, D("3"), order=self.order)
+        row = next(r for r in order_material_plan(self.order)["rows"] if r["material"] == self.profil.id)
+        self.assertEqual(D(row["issued"]), D("7"))  # berilgan − qaytarilgan
+        self.assertEqual(D(row["stock"]), D("43"))
+        with self.assertRaises(ValidationError):
+            _return(self.profil, D("8"), order=self.order)  # berilganidan ko'p qaytarib bo'lmaydi
+
     def test_custom_order_states(self):
         from apps.orders.models import OrderState
 

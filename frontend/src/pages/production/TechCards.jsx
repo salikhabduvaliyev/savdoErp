@@ -290,7 +290,7 @@ export function StagesTab() {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/production/operations/', { stamp })
-  const deps = useFetch('/production/departments/', { stamp })
+  const deps = useFetch('/production/departments/', { stamp, production: 1 })
   const emps = useFetch('/hr/employees/', { is_active: true })
   const [form, setForm] = useState(null)
   const [depForm, setDepForm] = useState(null)

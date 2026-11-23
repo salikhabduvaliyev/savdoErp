@@ -26,11 +26,11 @@ export default function ExtraMaterials({ value, onChange, compact }) {
   }
   return (
     <div className={'extra-mats' + (compact ? ' compact' : '')}>
-      <div className="extra-mats-head">{t("Qo'shimcha materiallar")} <span className="muted small">({t('omborda chiqim qilinadi')})</span></div>
+      <div className="extra-mats-head">{t("Qo'shimcha materiallar")} <span className="muted small">({t("ombordan chiqim; manfiy (−) miqdor — ortgani omborga qaytariladi")})</span></div>
       {value.map((r) => (
         <div key={r.key} className="extra-mat-row">
           <span className="grow">{r.name}</span>
-          <input inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, e.target.value.replace(',', '.'))} />
+          <input inputMode="decimal" value={r.qty} className={Number(r.qty) < 0 ? 'red' : ''} onChange={(e) => set(r.key, e.target.value.replace(',', '.'))} />
           <span className="muted small">{t(r.unit)}</span>
           <IconBtn icon="delete" danger title="O'chirish" onClick={() => onChange(value.filter((x) => x.key !== r.key))} />
         </div>
@@ -42,4 +42,4 @@ export default function ExtraMaterials({ value, onChange, compact }) {
 }
 
 /** API uchun: [{material, qty}] */
-export const extraPayload = (rows) => rows.filter((r) => r.material && Number(r.qty) > 0).map((r) => ({ material: r.material, qty: r.qty }))
+export const extraPayload = (rows) => rows.filter((r) => r.material && Number(r.qty) && !Number.isNaN(Number(r.qty))).map((r) => ({ material: r.material, qty: r.qty }))

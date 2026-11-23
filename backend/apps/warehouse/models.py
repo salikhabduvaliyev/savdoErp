@@ -199,6 +199,7 @@ class StockMove(TenantModel, TimeStamped):
     job = models.ForeignKey("production.ProductionJob", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_moves")
     doc = models.ForeignKey("warehouse.StockDoc", null=True, blank=True, on_delete=models.PROTECT, related_name="moves")
     note = models.CharField(max_length=300, blank=True)
+    is_return = models.BooleanField(default=False, help_text="Buyurtma/topshiriqqa berilgan materialning omborga qaytarilishi (kirim)")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:

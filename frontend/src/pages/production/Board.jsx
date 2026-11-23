@@ -107,7 +107,7 @@ function TaskCard({ t, onDone, employees, me }) {
 
 export function DeptBoard() {
   const { user } = useAuth()
-  const deps = useFetch('/production/departments/')
+  const deps = useFetch('/production/departments/', { production: 1 })
   const me = user.employee
   const [dep, setDep] = useState(user.department || me?.department || '')
   const [stamp, setStamp] = useState(0)
@@ -176,7 +176,7 @@ export function ProductionDashboard({ title = true, boss = false }) {
   const params = Object.fromEntries(Object.entries({ ...f, boss: boss ? 1 : '' }).filter(([, v]) => v))
   const { data, error } = useFetch('/dashboard/production/', params)
   const users = useFetch(boss ? '/auth/users-lookup/' : null)
-  const deps = useFetch(boss ? null : '/production/departments/')
+  const deps = useFetch(boss ? null : '/production/departments/', { production: 1 })
   const [open, setOpen] = useState(null)
   if (!data) return <Loading error={error} />
   const defectBad = data.defect_pct !== null && data.defect_pct > data.defect_norm_pct

@@ -17,6 +17,7 @@ const TABS = [
   ['branches', t("Filiallar")],
   ['employees', t("Xodimlar")],
   ['departments', t("Bo'limlar")],
+  ['prod_departments', t("Ishlab chiqarish bo'limlari")],
   ['warehouses', t("Omborlar")],
   ['accounts', t("Kassa va bank")],
   ['history', t("Tarix")],
@@ -269,9 +270,9 @@ function Employees({ editable, user }) {
 }
 
 /* ---------------- Bo'limlar ---------------- */
-function Departments({ editable }) {
+function Departments({ editable, production = false }) {
   const [stamp, setStamp] = useState(0)
-  const deps = useFetch('/production/departments/', { stamp })
+  const deps = useFetch('/production/departments/', { stamp, ...(production ? { production: 1 } : {}) })
   const emps = useFetch('/hr/employees/', { is_active: true, stamp })
   const [open, setOpen] = useState(null)   // { item } | { item: null } — yangi
   const reload = () => setStamp((s) => s + 1)
@@ -287,28 +288,31 @@ function Departments({ editable }) {
     <>
       {editable && (
         <div className="filters" style={{ marginBottom: 10 }}>
-          <button className="btn primary small" onClick={() => setOpen({ item: null })}>{t("+ Bo'lim")}</button>
+          <button className="btn primary small" onClick={() => setOpen({ item: null })}>{production ? t("+ Ishlab chiqarish bo'limi") : t("+ Bo'lim")}</button>
         </div>
       )}
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th className="num" style={{ width: 70 }}>{t('Tartib')}</th><th>{t("Bo'lim")}</th><th className="num">{t("Xodimlar soni")}</th><th /></tr></thead>
+          <thead><tr><th className="num" style={{ width: 70 }}>{t('Tartib')}</th><th>{t("Bo'lim")}</th><th className="num">{t("Xodimlar soni")}</th>{!production && <th>{t('Turi')}</th>}<th /></tr></thead>
           <tbody>
             {deps.data.map((d) => (
               <tr key={d.id} className="clickable" onClick={() => setOpen({ item: d })}>
                 <td className="num muted">{d.sequence}</td>
                 <td className="bold">{d.name}</td>
                 <td className="num">{count(d.id)}</td>
+                {!production && <td>{d.is_production ? <span className="badge in_production">{t('Ishlab chiqarish')}</span> : <span className="muted small">{t('Umumiy')}</span>}</td>}
                 <td className="num" onClick={(e) => e.stopPropagation()}>{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(d)} />}</td>
               </tr>
             ))}
-            {!deps.data.length && <tr><td colSpan={4} className="empty">{t("Bo'limlar yo'q")}</td></tr>}
+            {!deps.data.length && <tr><td colSpan={5} className="empty">{production ? t("Ishlab chiqarish bo'limlari yo'q — Bo'lim ekranida shu bo'limlar ko'rinadi") : t("Bo'limlar yo'q")}</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="legend"><span>{t("Bo'lim ustiga bosing — unga biriktirilgan xodimlar ko'rinadi, xodim qo'shish yoki chiqarish mumkin.")}</span></div>
+      <div className="legend"><span>{production
+        ? t("Faqat shu bo'limlar ishlab chiqarishning \"Bo'lim ekrani\"da va bosqichlarda ishlatiladi. Bo'lim ustiga bosing — xodimlar.")
+        : t("Bo'lim ustiga bosing — unga biriktirilgan xodimlar ko'rinadi, xodim qo'shish yoki chiqarish mumkin.")}</span></div>
       {open && (
-        <DepartmentModal item={open.item} employees={empList} editable={editable} nextSeq={(deps.data.length + 1) * 10}
+        <DepartmentModal item={open.item} production={production} employees={empList} editable={editable} nextSeq={(deps.data.length + 1) * 10}
           onClose={() => setOpen(null)}
           onChanged={(d) => { reload(); if (d) setOpen({ item: d }) }}
           onDeleted={() => { setOpen(null); reload() }} />
@@ -317,18 +321,18 @@ function Departments({ editable }) {
   )
 }
 
-function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChanged, onDeleted }) {
-  const [v, setV] = useState({ name: item?.name || '', sequence: item?.sequence ?? nextSeq })
+function DepartmentModal({ item, employees, editable, nextSeq, production, onClose, onChanged, onDeleted }) {
+  const [v, setV] = useState({ name: item?.name || '', sequence: item?.sequence ?? nextSeq, is_production: item ? !!item.is_production : !!production })
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const members = item ? employees.filter((e) => e.department === item.id) : []
   const others = item ? employees.filter((e) => e.department !== item.id) : []
-  const dirty = !item || v.name !== item.name || String(v.sequence) !== String(item.sequence)
+  const dirty = !item || v.name !== item.name || String(v.sequence) !== String(item.sequence) || v.is_production !== !!item.is_production
 
   const save = async () => {
     setBusy(true)
     try {
-      const body = { name: v.name, sequence: v.sequence || 0 }
+      const body = { name: v.name, sequence: v.sequence || 0, is_production: v.is_production }
       const { data } = item ? await api.patch(`/production/departments/${item.id}/`, body) : await api.post('/production/departments/', body)
       toast(t('Saqlandi'))
       onChanged(data)
@@ -352,6 +356,10 @@ function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChange
         <Field label={t('Nomi')}><input value={v.name} disabled={!editable} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label={t("Tartib (10, 20, …)")}><NumInput value={v.sequence} disabled={!editable} onChange={(e) => setV({ ...v, sequence: e.target.value })} /></Field>
       </div>
+      <label className="check" style={{ margin: '4px 0' }}>
+        <input type="checkbox" checked={v.is_production} disabled={!editable} onChange={(e) => setV({ ...v, is_production: e.target.checked })} />
+        {' '}{t("Ishlab chiqarish bo'limi")} <span className="muted small">({t("Bo'lim ekranida va bosqichlarda ko'rinadi")})</span>
+      </label>
       {editable && (
         <div className="filters" style={{ margin: '8px 0 14px' }}>
           <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}>{t('Saqlash')}</button>
@@ -531,6 +539,7 @@ export default function CompanyPage() {
       {tab === 'branches' && <Branches editable={editable} />}
       {tab === 'employees' && <Employees editable={editable || canEdit(user, 'hr')} user={user} />}
       {tab === 'departments' && <Departments editable={editable} />}
+      {tab === 'prod_departments' && <Departments key="prod" editable={editable} production />}
       {tab === 'warehouses' && <Warehouses editable={editable} />}
       {tab === 'accounts' && <Accounts user={user} />}
       {tab === 'history' && <History />}

@@ -37,6 +37,7 @@ class Department(TenantModel):
     name = models.CharField(max_length=100)
     sequence = models.PositiveSmallIntegerField(default=10, help_text="Texnologik ketma-ketlik")
     daily_capacity = qty_field(help_text="Kunlik sig'im (operatsiya birligida)")
+    is_production = models.BooleanField(default=True, help_text="Ishlab chiqarish bo'limi — Bo'lim ekranida ko'rinadi")
 
     class Meta:
         ordering = ["sequence", "name"]

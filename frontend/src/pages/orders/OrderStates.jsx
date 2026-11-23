@@ -53,7 +53,7 @@ export function StateBadge({ order }) {
 export function OrderStatesManager({ onClose }) {
   const [rows, setRows] = useState(null)
   const [busy, setBusy] = useState(false)
-  const deps = useFetch('/production/departments/')
+  const deps = useFetch('/production/departments/', { production: 1 })
   const load = () => loadOrderStates(true).then((d) => setRows(d.map((x) => ({ ...x })))).catch((e) => toast(errorText(e), true))
   useEffect(() => { load() }, [])
 

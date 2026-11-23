@@ -120,10 +120,13 @@ def complete_sale(sale):
             # buyurtma materiali: ishlab chiqarishda chiqarilgani hisobga olinadi, faqat qolgani ombordan
             from django.db.models import Q
 
-            done = StockMove.objects.filter(type=StockMove.Type.OUT, material=it.product, sale__isnull=True).filter(
+            done = StockMove.objects.filter(material=it.product, sale__isnull=True).filter(
+                Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).filter(
                 Q(order_id=it.order_id) | Q(job__order_id=it.order_id) | Q(job__production_order__client_order_id=it.order_id))
-            done_qty = sum((m.qty for m in done), Decimal("0"))
-            done_cost = sum((convert(m.qty * m.price, m.currency, sale.currency, m.date) for m in done), Decimal("0"))
+            sg = lambda m: 1 if m.type == StockMove.Type.OUT else -1  # noqa: E731
+            done_qty = max(Decimal("0"), sum((sg(m) * m.qty for m in done), Decimal("0")))
+            done_cost = max(Decimal("0"), sum((sg(m) * convert(m.qty * m.price, m.currency, sale.currency, m.date) for m in done),
+                                              Decimal("0")))
             used_qty = min(done_qty, Decimal(it.qty))
             cost = done_cost * (used_qty / done_qty) if done_qty else Decimal("0")
             rest = Decimal(it.qty) - used_qty

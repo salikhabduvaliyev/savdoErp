@@ -90,7 +90,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     search_fields = ["=number", "client__name", "note"]
     ordering_fields = ["number", "date", "plan_date", "amount"]
     module = "orders"
-    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit"}
+    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit"}
 
     def perform_destroy(self, instance):
         from django.core.exceptions import ValidationError as DjValidationError
@@ -321,12 +321,14 @@ class OrderViewSet(viewsets.ModelViewSet):
         if est:
             for m in est.materials.select_related("material"):
                 plan[m.material_id] = plan.get(m.material_id, Decimal("0")) + m.qty_with_waste
+        from apps.production.services import order_material_moves
+
         issued = {}
-        for mv in StockMove.objects.filter(type=StockMove.Type.OUT, sale__isnull=True).filter(
-                Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order)).select_related("material"):
+        for mv in order_material_moves(order).select_related("material"):
             r = issued.setdefault(mv.material_id, {"qty": Decimal("0"), "value": Decimal("0")})
-            r["qty"] += mv.qty
-            r["value"] += to_cur(mv.qty * mv.price, mv.currency, mv.date)
+            sign = 1 if mv.type == StockMove.Type.OUT else -1
+            r["qty"] += sign * mv.qty
+            r["value"] += sign * to_cur(mv.qty * mv.price, mv.currency, mv.date)
         for mid in list(plan) + [m for m in issued if m not in plan]:
             m = Material.objects.get(pk=mid)
             if not m.is_stocked:
@@ -335,7 +337,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             q = max(plan.get(mid, Decimal("0")), iss["qty"])
             if q <= 0:
                 continue
-            price = (iss["value"] / iss["qty"]) if iss["qty"] else to_cur(material_unit_cost(m) or 0, m.currency, order.date)
+            price = (iss["value"] / iss["qty"]) if iss["qty"] > 0 else to_cur(material_unit_cost(m) or 0, m.currency, order.date)
             price = Decimal(price).quantize(Decimal("0.01"))
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
@@ -350,6 +352,38 @@ class OrderViewSet(viewsets.ModelViewSet):
         from apps.production.services import order_material_plan
 
         return Response(order_material_plan(self.get_object()))
+
+    @action(detail=True, methods=["post"])
+    def material_adjust(self, request, pk=None):
+        """Buyurtmaga material berish (qty > 0, ombordan chiqim) yoki qaytarish (qty < 0, omborga kirim)."""
+        from apps.production.services import _issue, _return, order_material_plan
+        from apps.warehouse.models import Material, Warehouse
+
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        order = self.get_object()
+        mat = Material.objects.filter(pk=request.data.get("material")).first()
+        if mat is None:
+            raise serializers.ValidationError({"material": "Materialni tanlang"})
+        try:
+            q = Decimal(str(request.data.get("qty") or 0))
+        except Exception:
+            raise serializers.ValidationError({"qty": "Miqdor noto'g'ri"})
+        if q == 0:
+            raise serializers.ValidationError({"qty": "Miqdor 0 bo'lmasin"})
+        wh = Warehouse.objects.filter(pk=request.data.get("warehouse")).first() if request.data.get("warehouse") else None
+        note = (request.data.get("note") or "")[:200]
+        try:
+            with transaction.atomic():
+                if q > 0:
+                    _issue(mat, q, job=None, order=order, warehouse=wh, user=request.user,
+                           note=note or f"Buyurtma №{order.number}: material berildi")
+                else:
+                    _return(mat, -q, order=order, warehouse=wh, user=request.user,
+                            note=note or f"Buyurtma №{order.number}: omborga qaytarildi")
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        return Response(order_material_plan(order))
 
     @action(detail=True, methods=["get"])
     def shortages(self, request, pk=None):

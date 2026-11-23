@@ -50,7 +50,7 @@ def _main_branch_id():
 class DepartmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Department
-        fields = ["id", "name", "sequence", "daily_capacity"]
+        fields = ["id", "name", "sequence", "daily_capacity", "is_production"]
 
 
 class OperationSerializer(serializers.ModelSerializer):
@@ -77,7 +77,13 @@ class DepartmentViewSet(viewsets.ModelViewSet):
     public_read = True
 
     def get_queryset(self):
-        return Department.objects.all()
+        qs = Department.objects.all()
+        p = self.request.query_params.get("production")
+        if p in ("1", "true"):
+            qs = qs.filter(is_production=True)
+        elif p in ("0", "false"):
+            qs = qs.filter(is_production=False)
+        return qs
 
     def perform_destroy(self, instance):
         _protected(instance, "Bo'limda bosqich yoki topshiriqlar bor — o'chirib bo'lmaydi")
@@ -830,7 +836,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         for r in self.request.data.get("extra_materials") or []:
             m = Material.objects.filter(pk=r.get("material")).first()
             q = Decimal(str(r.get("qty") or 0))
-            if m and q > 0:
+            if m and q != 0:
                 out.append((m, q))
         return out
 

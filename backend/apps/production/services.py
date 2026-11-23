@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.core.money import convert
@@ -281,6 +281,55 @@ def _issue(material, qty, *, job, order=None, warehouse=None, date=None, user=No
                                warehouse=wh, qty=qty, order=order, job=job, created_by=user, note=note), allow_negative=allow)
 
 
+def order_material_moves(order):
+    """Buyurtmaga berilgan materiallar harakatlari: chiqim (OUT) va omborga qaytarish (IN, is_return)."""
+    from apps.warehouse.models import StockMove
+
+    return StockMove.objects.filter(sale__isnull=True).filter(
+        Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).filter(
+        Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order))
+
+
+def net_issued(moves):
+    """{material_id: {"qty", "moves"}} — berilgan minus qaytarilgan."""
+    from apps.warehouse.models import StockMove
+
+    out = {}
+    for mv in moves:
+        r = out.setdefault(mv.material_id, {"qty": ZERO, "moves": []})
+        r["qty"] += mv.qty if mv.type == StockMove.Type.OUT else -mv.qty
+        r["moves"].append(mv)
+    return out
+
+
+def _return(material, qty, *, job=None, order=None, warehouse=None, date=None, user=None, note=""):
+    """Berilgan materialni omborga qaytarish: berilganidan ko'p qaytarib bo'lmaydi, narx — berilgan o'rtacha narx."""
+    from apps.warehouse.models import StockMove
+    from apps.warehouse.services import default_warehouse, post_move
+
+    qty = _q(qty)
+    if qty <= 0 or not material.is_stocked:
+        return None
+    if order is None and job is not None:
+        order = job.order or (job.production_order.client_order if job.production_order_id else None)
+    if order is not None:
+        moves = order_material_moves(order).filter(material=material)
+    else:
+        moves = StockMove.objects.filter(job=job, material=material, sale__isnull=True).filter(
+            Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True))
+    moves = list(moves.order_by("date", "id"))
+    given = sum((m.qty if m.type == StockMove.Type.OUT else -m.qty for m in moves), ZERO)
+    if qty > given:
+        raise ValidationError(f"{material.name}: berilgani {given.normalize():f} — undan ko'p qaytarib bo'lmaydi")
+    outs = [m for m in moves if m.type == StockMove.Type.OUT]
+    oq = sum((m.qty for m in outs), ZERO)
+    price = (sum((m.qty * m.price for m in outs), ZERO) / oq) if oq else ZERO
+    wh = warehouse or (outs[-1].warehouse if outs else None) or default_warehouse()
+    return post_move(StockMove(date=date or timezone.localdate(), type=StockMove.Type.IN, material=material, warehouse=wh,
+                               qty=qty, price=price, order=order, job=job, is_return=True, created_by=user,
+                               note=note or "Omborga qaytarildi"))
+
+
 # ------------------------------------------------------------------ bajarish
 
 def _job_cost(job, currency, on_date):
@@ -291,6 +340,8 @@ def _job_cost(job, currency, on_date):
     total = ZERO
     for mv in StockMove.objects.filter(job=job, type=StockMove.Type.OUT):
         total += convert(mv.qty * mv.price, mv.currency, currency, mv.date)
+    for mv in StockMove.objects.filter(job=job, type=StockMove.Type.IN, is_return=True):
+        total -= convert(mv.qty * mv.price, mv.currency, currency, mv.date)
     labor = PieceworkEntry.objects.filter(task__job=job).aggregate(s=Sum("amount"))["s"] or ZERO
     total += convert(labor, "UZS", currency, on_date)
     return total
@@ -345,6 +396,9 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
         if q > 0:
             _issue(mat, q, job=job, order=job.order if job else task.order,
                    warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qo'shimcha")
+        elif q < 0:  # ortib qolgani omborga qaytariladi
+            _return(mat, -q, job=job, order=(job.order if job else None) or task.order,
+                    warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qaytarildi")
 
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
     if task.operation.employee_id:
@@ -618,18 +672,18 @@ def order_material_plan(order):
             add(row.material, q, {"kind": "estimate", "label": f"Smeta v{est.version}" if hasattr(est, "version") else "Smeta",
                                   "qty": None, "norm": None, "need": str(q)})
 
-    issued_q = StockMove.objects.filter(type=StockMove.Type.OUT, sale__isnull=True).filter(
-        Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order))
-    issued = {r["material_id"]: r["s"] for r in issued_q.values("material_id").annotate(s=Sum("qty"))}
+    issued = {mid: r["qty"] for mid, r in net_issued(order_material_moves(order)).items()}
     for mid in issued:
         if mid not in need:  # rejada yo'q — ishlab chiqarishda qo'shimcha sarflangan
             add(Material.objects.get(pk=mid), ZERO, {"kind": "extra", "label": "Ishlab chiqarishda qo'shimcha", "qty": None,
                                                      "norm": None, "need": "0"})
     reserved = {r["material_id"]: r["s"] for r in Reservation.objects.filter(order=order, material_id__in=list(need))
                 .values("material_id").annotate(s=Sum("qty"))}
-    free = {}
+    free, total, band = {}, {}, {}
     for st in Stock.objects.filter(material_id__in=list(need)):
         free[st.material_id] = free.get(st.material_id, ZERO) + (st.qty - st.reserved)
+        total[st.material_id] = total.get(st.material_id, ZERO) + st.qty
+        band[st.material_id] = band.get(st.material_id, ZERO) + st.reserved
 
     rows = []
     for mid, r in need.items():
@@ -642,6 +696,7 @@ def order_material_plan(order):
         rows.append({"material": mid, "name": mat.name, "code": mat.code, "unit": mat.get_unit_display(),
                      "need": str(_q(r["need"])), "issued": str(_q(iss)), "left": str(_q(left)),
                      "reserved": str(_q(res)), "available": str(_q(avail)), "shortage": str(_q(short)),
+                     "stock": str(_q(total.get(mid, ZERO))), "stock_reserved": str(_q(band.get(mid, ZERO))),
                      "sources": r["sources"]})
-    rows.sort(key=lambda x: (-Decimal(x["shortage"]), x["name"]))
+    rows.sort(key=lambda x: x["name"])
     return {"products": products, "rows": rows}

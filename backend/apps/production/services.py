@@ -542,13 +542,18 @@ def production_order_from_client_order(order, user=None):
         tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first() if it.product_id else None
         rows.append((tc, it))
     volumes = list(order.volumes.select_related("process"))
-    if not rows and not volumes:
-        raise ValidationError("Buyurtmada ishlab chiqariladigan pozitsiya yoki hajm (Termo, PVX ...) yo'q")
+    from apps.orders.services import order_production_fields
+
+    kv_fields = order_production_fields(order) or []
+    if not rows and not volumes and not kv_fields:
+        raise ValidationError("Buyurtmada pozitsiya ham, ishlab chiqarish kv maydonlarida (ПВХ, ТЕРМО ...) qiymat ham yo'q")
     po = ProductionOrder.objects.create(client_order=order, plan_date=order.production_date or order.plan_date,
                                         branch_id=order.branch_id, created_by=user, note=f"Buyurtma №{order.number} asosida")
     for tc, it in rows:
         ProductionOrderItem.objects.create(production_order=po, techcard=tc, product=it.product, name=it.name or "",
                                            order_item=it, qty=it.qty)
+    for f, q in kv_fields:  # kv maydonlari: "ПВХ = 30 m²" — texjarayon ish boshlanganda tanlanadi
+        ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name)
     for v in volumes:  # hajm qatorlari: "Termo — 45 kv"
         ProductionOrderItem.objects.create(production_order=po, process=v.process, qty=v.qty,
                                            name=v.process.name + (f" ({v.note})" if v.note else ""))

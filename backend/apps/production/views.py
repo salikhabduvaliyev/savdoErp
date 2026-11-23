@@ -362,9 +362,9 @@ class ProductionOrderItemSerializer(serializers.ModelSerializer):
         p = obj.techcard.product if obj.techcard_id else obj.product
         if p is not None:
             return p.get_unit_display()
-        if obj.process_id:
-            return "m²"
-        return obj.order_item.unit if obj.order_item_id else ""
+        if obj.process_id or not obj.order_item_id:
+            return "m²"  # kv maydonlari / hajm qatorlari
+        return obj.order_item.unit
 
     def get_produced(self, obj):
         jobs = obj.production_order.jobs.exclude(status=ProductionJob.Status.CANCELLED)

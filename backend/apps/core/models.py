@@ -267,6 +267,7 @@ class CustomField(TenantModel):
     show_in_list = models.BooleanField(default=True, help_text="Ro'yxatda ustun sifatida")
     filterable = models.BooleanField(default=True)
     main = models.BooleanField(default=False, help_text="Formaning asosiy blokida (standart maydonlar qatorida)")
+    production = models.BooleanField(default=False, help_text="Buyurtma: ishlab chiqarish hajmi (kv) — qiymati zayavkaga tushadi (ПВХ, ТЕРМО ...)")
     position = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

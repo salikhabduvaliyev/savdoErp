@@ -228,3 +228,23 @@ def new_estimate_version(order: Order, note="") -> Estimate:
                 estimate=est, operation=s.operation, qty=s.qty, rate=s.rate, currency=s.currency
             )
     return est
+
+
+def order_production_fields(order, all_fields=False):
+    """Buyurtmaning ishlab chiqarish kv maydonlari (qo'shimcha maydonlar, "production" belgili): [(CustomField, qty)].
+    all_fields=True — bunday maydon umuman bo'lmasa None (hajm qo'lda kiritiladi)."""
+    from apps.core.models import CustomField
+
+    fields = list(CustomField.objects.filter(entity=CustomField.Entity.ORDER, production=True).order_by("position", "id"))
+    if all_fields and not fields:
+        return None
+    out = []
+    for f in fields:
+        raw = (order.extra or {}).get(f.key)
+        try:
+            q = Decimal(str(raw).replace(" ", "").replace(",", ".")) if raw not in (None, "") else ZERO
+        except Exception:  # noqa: BLE001
+            q = ZERO
+        if q > 0 or all_fields:
+            out.append((f, q))
+    return out

@@ -65,7 +65,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",
-            "items", "volumes", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
+            "items", "volumes", "can_produce", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
         ]
         read_only_fields = ["number", "delivered_at", "state"]
         extra_kwargs = {"amount": {"required": False}}
@@ -73,6 +73,7 @@ class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, required=False)
     volumes = OrderVolumeSerializer(many=True, required=False)
     reserved = serializers.SerializerMethodField()
+    can_produce = serializers.SerializerMethodField()
     production_orders = serializers.SerializerMethodField()
     production_pending = serializers.SerializerMethodField()
     has_techcard = serializers.SerializerMethodField()
@@ -100,10 +101,32 @@ class OrderSerializer(serializers.ModelSerializer):
         items = attrs.get("items")
         has_items = bool(items) if items is not None else bool(self.instance and self.instance.items.exists())
         if not has_items:
-            amount = attrs.get("amount", getattr(self.instance, "amount", None))
-            if amount is None or amount <= 0:
-                raise serializers.ValidationError({"amount": "Pozitsiya qo'shing yoki summani kiriting"})
+            # pozitsiyasiz buyurtma ham saqlanadi; summa — "Shartnoma summasi" maydonidan (bo'lsa), aks holda kiritilgani / 0
+            contract = self._contract_amount(attrs.get("extra"))
+            if contract is not None:
+                attrs["amount"] = contract
+            elif attrs.get("amount") is None and not self.instance:
+                attrs["amount"] = Decimal("0")
         return attrs
+
+    @staticmethod
+    def _contract_amount(extra):
+        """Qo'shimcha maydonlardan "Shartnoma summasi" (Шартнома суммаси / договор / contract) qiymati."""
+        if not extra:
+            return None
+        from apps.core.models import CustomField
+
+        keys = [f.key for f in CustomField.objects.filter(entity=CustomField.Entity.ORDER, type=CustomField.Type.NUMBER)
+                if any(w in f.name.lower() for w in ("шартнома", "shartnoma", "договор", "contract"))]
+        for k in keys:
+            raw = extra.get(k)
+            if raw in (None, ""):
+                continue
+            try:
+                return Decimal(str(raw).replace(" ", "").replace(",", "."))
+            except Exception:  # noqa: BLE001
+                continue
+        return None
 
     def _write_items(self, order, items):
         order.items.all().delete()
@@ -122,6 +145,7 @@ class OrderSerializer(serializers.ModelSerializer):
         order = super().create(validated)
         self._write_items(order, items)
         self._write_volumes(order, volumes)
+        self._sync_volume(order)
         if order.reserve:
             from apps.warehouse.services import sync_order_reservation
 
@@ -137,11 +161,30 @@ class OrderSerializer(serializers.ModelSerializer):
         if items is not None:
             self._write_items(order, items)
         self._write_volumes(order, volumes)
+        self._sync_volume(order)
         if order.reserve or was:
             from apps.warehouse.services import sync_order_reservation
 
             sync_order_reservation(order)
         return order
+
+    def get_can_produce(self, obj):
+        """Ishlab chiqarishga berish mumkin: pozitsiya bor yoki kv maydonlarida (ПВХ, ТЕРМО ...) qiymat bor."""
+        if self.context.get("view") is not None and getattr(self.context["view"], "action", None) == "list":
+            return None
+        from .services import order_production_fields
+
+        return obj.items.exists() or obj.volumes.exists() or bool(order_production_fields(obj))
+
+    def _sync_volume(self, order):
+        from .services import order_production_fields
+
+        rows = order_production_fields(order, all_fields=True)
+        if rows is not None:
+            total = sum((q for _, q in rows), Decimal("0"))
+            if order.volume != total:
+                order.volume = total
+                order.save(update_fields=["volume", "updated_at"])
 
     def _write_volumes(self, order, volumes):
         """Hajm qatorlari almashtiriladi; buyurtma hajmi (kalendar yuklamasi) — ularning yig'indisi."""

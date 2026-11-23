@@ -493,39 +493,6 @@ function StdFieldForm({ f, cfg, onClose, onSave }) {
   )
 }
 
-/* Akfa: buyurtmadagi ishlab chiqarish kv maydonlari (PVX, Termo, Aldox ...) — texjarayonlar bo'yicha */
-function KvFields({ editable }) {
-  const [stamp, setStamp] = useState(0)
-  const { data, error } = useFetch('/production/processes/', { stamp })
-  const list = data?.results || data
-  const toggle = async (p, on) => {
-    try { await api.patch(`/production/processes/${p.id}/`, { order_field: on }); setStamp((x) => x + 1); toast(t('Saqlandi')) } catch (e) { toast(errorText(e), true) }
-  }
-  return (
-    <div className="table-wrap" style={{ marginTop: 18 }}>
-      <div className="table-toolbar"><b>{t('Ishlab chiqarish kv maydonlari')}</b><span style={{ flex: 1 }} />
-        <a className="small" href="/production?tab=processes">{t("+ yangi tur — Ishlab chiqarish → Texjarayonlar")}</a></div>
-      {!list ? <Loading error={error} /> : (
-        <table className="t">
-          <thead><tr><th>{t('Maydon')}</th><th>{t("Bog'langan turi")}</th><th>{t('Bosqichlar')}</th><th>{t('Buyurtmada')}</th></tr></thead>
-          <tbody>
-            {list.map((p) => (
-              <tr key={p.id} className={p.order_field ? '' : 'muted'}>
-                <td className="bold">{p.name}, kv</td>
-                <td>{t('Son (kv) → texjarayon')}</td>
-                <td className="small">{(p.stages || []).map((x) => x.operation_name).join(' → ') || '—'}</td>
-                <td><label className="check"><input type="checkbox" checked={!!p.order_field} disabled={!editable} onChange={(e) => toggle(p, e.target.checked)} /> {t('formada')}</label></td>
-              </tr>
-            ))}
-            {!list.length && <tr><td colSpan={4} className="empty">{t("Texjarayonlar yo'q — avval Ishlab chiqarish → Texjarayonlar'da PVX, Termo, Aldox kabi turlarni bosqichlari bilan yarating")}</td></tr>}
-          </tbody>
-        </table>
-      )}
-      <div className="legend" style={{ padding: '8px 12px' }}><span>{t("Belgilangan turlar buyurtma formasida \"PVX, kv\" kabi standart maydon bo'lib chiqadi. Kiritilgan kv ishlab chiqarishga zayavka bo'lib tushadi; ish boshlanganda shu turning bosqichlari o'zi to'ladi.")}</span></div>
-    </div>
-  )
-}
-
 function FieldsSection({ editable }) {
   const [entity, setEntity] = useState('order')
   const [stamp, setStamp] = useState(0)
@@ -592,7 +559,7 @@ function FieldsSection({ editable }) {
               <tr key={'c' + f.id}>
                 <td className="bold">{f.name}{f.options?.length > 0 && <div className="small muted">{f.options.join(', ')}</div>}</td>
                 <td>{t(f.type_display)}</td>
-                <td><Badge kind="draft">{f.main ? t('yangi (asosiy blokda)') : t("qo'shimcha (boshqa maydonlar)")}</Badge>{f.required && <> <Badge kind="low">{t('majburiy')}</Badge></>}</td>
+                <td><Badge kind="draft">{f.production ? t('ishlab chiqarish, m²') : f.main ? t('yangi (asosiy blokda)') : t("qo'shimcha (boshqa maydonlar)")}</Badge>{f.required && <> <Badge kind="low">{t('majburiy')}</Badge></>}</td>
                 <td><span className="green">{t('formada')}</span>{f.show_in_list && <span className="small muted"> · {t("ro'yxatda")}</span>}{f.filterable && <span className="small muted"> · {t('filtr')}</span>}</td>
                 <td className="num">{editable && <>
                   <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: f })} />{' '}
@@ -605,7 +572,6 @@ function FieldsSection({ editable }) {
         </table>
       </div>
       <div className="legend"><span>{t("Standart maydon o'chirilsa formadan yashiriladi (ma'lumot saqlanadi). Yangi maydon qo'shilganda turini tanlang: matn, son, sana, ha/yo'q, ro'yxat yoki xodim.")}</span></div>
-      {entity === 'order' && <KvFields editable={editable} />}
       {std && <StdFieldForm f={std} cfg={cfg[std.key] || {}} onClose={() => setStd(null)} onSave={(p) => saveStd(std.key, p)} />}
       {form && <FieldForm entity={entity} item={form.item} onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((s) => s + 1); toast(t('Saqlandi')) }} />}
     </>

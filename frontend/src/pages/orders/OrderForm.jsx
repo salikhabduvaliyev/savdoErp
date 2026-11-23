@@ -26,8 +26,10 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const loaded = useCustomFields(fieldsProp ? null : 'order')
   const fc = useFieldConfig('order')
   const fields = fieldsProp || loaded
-  const mainFields = fields.filter((f) => f.main)
-  const otherFields = fields.filter((f) => !f.main)
+  // asosiy blok: oddiy qo'shimcha maydonlar (masalan, Шартнома суммаси) va ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...)
+  const kvFields = fields.filter((f) => f.production)
+  const mainFields = fields.filter((f) => f.main && !f.production)
+  const otherFields = fields.filter((f) => !f.main && !f.production)
   const priceTypes = useFetch('/warehouse/price-types/')
   const [order, setOrder] = useState(initial || null)
   const [v, setV] = useState(() => ({
@@ -36,13 +38,8 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   }))
   const [lines, setLines] = useState(() => toLines(initial?.items))
   // ishlab chiqarish hajmi (Akfa): tur — texjarayon (Termo, PVX, Aldox ...), kv
-  const processes = useFetch('/production/processes/', { is_active: true })
-  const procList = processes.data?.results || processes.data || []
-  // Akfa: standart kv maydonlari (PVX, Termo, Aldox ...) — Sozlamalar → Maydonlar'da belgilangan texjarayonlar
-  const kvFields = procList.filter((p) => p.order_field)
-  const [kv, setKv] = useState(() => Object.fromEntries((initial?.volumes || []).map((x) => [x.process, cleanNum(x.qty)])))
-  const setKvField = (pid, val) => { setKv((m) => ({ ...m, [pid]: val })); setDirty(true) }
-  const kvTotal = Object.values(kv).reduce((a, x) => a + Number(x || 0), 0)
+  const setExtra = (key, val) => { setV((s) => ({ ...s, extra: { ...(s.extra || {}), [key]: val } })); setDirty(true) }
+  const kvTotal = kvFields.reduce((a, f) => a + Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '') || 0), 0)
   const [pendingFiles, setPendingFiles] = useState([])
   const [newClient, setNewClient] = useState(null) // null — tanlash rejimi
   const [showMore, setShowMore] = useState(false)
@@ -91,8 +88,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         manager: v.manager || null, amount: items.length ? undefined : (v.amount || 0),
       }
       delete payload.items_count
-      payload.volumes = Object.entries(kv).filter(([, q]) => Number(q) > 0).map(([pid, q]) => ({ process: Number(pid), qty: q }))
-      if (!payload.volumes.length && !(initial?.volumes || []).length) delete payload.volumes
+      delete payload.volumes
       const isNew = !order
       const { data } = order ? await api.patch(`/orders/${order.id}/`, payload) : await api.post('/orders/', payload)
       // yangi buyurtmaga tanlangan fayllar — saqlangandan keyin yuklanadi
@@ -175,16 +171,14 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         <div>
           <DocField label="Topshirish muddati" required><DateInput value={v.plan_date || ''} onChange={set('plan_date')} /></DocField>
           {!fc.hidden('production_date') && <DocField label={fc.label('production_date', 'Ishlab chiqarish kuni')}><DateInput value={v.production_date || ''} onChange={set('production_date')} /></DocField>}
-          {kvFields.map((p) => (
-            <DocField key={'kv' + p.id} label={`${p.name}, kv`}>
-              <NumInput step="0.001" min="0" value={kv[p.id] ?? ''} placeholder="0" onChange={(e) => setKvField(p.id, e.target.value)} />
+          {!fc.hidden('volume') && !kvFields.length && <DocField label={fc.label('volume', 'Hajm, m²')}>
+            <NumInput step="0.001" min="0" value={v.volume ?? ''} onChange={set('volume')} />
+          </DocField>}
+          {mainFields.map((f) => (
+            <DocField key={f.id} label={f.name} required={f.required}>
+              <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />
             </DocField>
           ))}
-          {!fc.hidden('volume') && <DocField label={fc.label('volume', 'Hajm, m²')}>
-            {kvFields.length
-              ? <input value={kvTotal ? kvTotal.toLocaleString('ru-RU') : '0'} readOnly className="muted-input" title={t("kv maydonlari yig'indisi")} />
-              : <NumInput step="0.001" min="0" value={v.volume ?? ''} onChange={set('volume')} />}
-          </DocField>}
         </div>
         <div>
           <DocField label="Valyuta" required>
@@ -193,13 +187,17 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
             </select>
           </DocField>
           {!fc.hidden('price_type') && <DocField label={fc.label('price_type', 'Narx turi')}><input value={ptAny ? `${ptAny.name}${ptAny.currency !== v.currency ? ` (${ptAny.currency} → ${v.currency})` : ''}` : '—'} readOnly className="muted-input" title={t("Mijozning narx turi yoki standart narx turi")} /></DocField>}
-          {mainFields.map((f) => (
-            <DocField key={f.id} label={f.name} required={f.required}>
-              <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users}
-                onChange={(val) => { setV((s) => ({ ...s, extra: { ...(s.extra || {}), [f.key]: val } })); setDirty(true) }} />
+        </div>
+      {kvFields.length > 0 && (
+        <div className="kv-row">
+          {kvFields.map((f) => (
+            <DocField key={f.id} label={`${f.name}, m²`} required={f.required}>
+              <NumInput step="0.001" min="0" placeholder="0" value={v.extra?.[f.key] ?? ''} onChange={(e) => setExtra(f.key, e.target.value)} />
             </DocField>
           ))}
+          <DocField label={t('Jami, m²')}><input value={kvTotal ? kvTotal.toLocaleString('ru-RU') : '0'} readOnly className="muted-input" /></DocField>
         </div>
+      )}
       </div>
 
       {otherFields.length > 0 && (

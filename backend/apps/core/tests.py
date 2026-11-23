@@ -344,9 +344,9 @@ class ApiTests(TestCase):
         self.assertEqual(o["items"][0]["name"], "Rom 1200x1400")
         r = self.api.patch(f"/api/orders/{o['id']}/", {"items": [{"name": "X", "qty": "3", "price": "5"}]}, format="json")
         self.assertEqual(D(r.json()["amount"]), D("15"))
-        # pozitsiyasiz va summasiz — xato
-        bad = self.api.post("/api/orders/", {"client": cp.id, "currency": "UZS", "plan_date": "2026-12-01"}, format="json")
-        self.assertEqual(bad.status_code, 400)
+        # pozitsiyasiz va summasiz ham saqlanadi (summa 0 — keyin kiritiladi)
+        r = self.api.post("/api/orders/", {"client": cp.id, "currency": "UZS", "plan_date": "2026-12-01"}, format="json")
+        self.assertEqual((r.status_code, D(r.json()["amount"])), (201, D("0")))
 
     def test_expired_subscription_blocks(self):
         Company.objects.filter(pk=self.c1.pk).update(trial_ends=T - timedelta(days=1))
@@ -1097,6 +1097,39 @@ class OrderVolumesFlowTests(Base):
         o2 = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "1"},
                       format="json").json()
         self.assertEqual(api.delete(f"/api/orders/{o2['id']}/").status_code, 204)
+
+
+class OrderKvFieldsTests(Base):
+    def test_kv_custom_fields_go_to_production(self):
+        """Akfa: buyurtmada ПВХ/ТЕРМО kv maydonlari (pozitsiyasiz) → zayavka "ПВХ = 30 m²"; hajm — yig'indi."""
+        from apps.core.models import CustomField
+
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", main=True, production=True, position=10)
+        CustomField.objects.create(entity="order", key="termo", name="ТЕРМО", type="number", main=True, production=True, position=11)
+        CustomField.objects.create(entity="order", key="sum", name="Шартнома суммаси", type="number", main=True)
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        r = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "5000000",
+                                      "extra": {"pvx": "30", "termo": "12.5", "sum": "5000000"}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        o = api.get(f"/api/orders/{r.json()['id']}/").json()
+        self.assertEqual((D(o["volume"]), o["can_produce"]), (D("42.5"), True))
+        r = api.post(f"/api/orders/{o['id']}/send_to_production/")
+        self.assertEqual(r.status_code, 200, r.content)
+        po = api.get(f"/api/production/orders/{r.json()['production_order']}/").json()
+        self.assertEqual(sorted((i["name"], D(i["qty"]), i["unit"]) for i in po["items"]),
+                         [("ПВХ", D("30"), "m²"), ("ТЕРМО", D("12.5"), "m²")])
+        # pozitsiyasiz, summasiz — "Шартнома суммаси" maydonidan summa olinadi
+        r = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "0",
+                                      "extra": {"pvx": "10", "sum": "50000000"}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(D(r.json()["amount"]), D("50000000"))
+        # kv qiymati ham, pozitsiya ham yo'q — ishlab chiqarishga berib bo'lmaydi
+        o2 = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "1"},
+                      format="json").json()
+        self.assertFalse(api.get(f"/api/orders/{o2['id']}/").json()["can_produce"])
+        self.assertEqual(api.post(f"/api/orders/{o2['id']}/send_to_production/").status_code, 400)
 
 
 class OrderSalePresetTests(Base):

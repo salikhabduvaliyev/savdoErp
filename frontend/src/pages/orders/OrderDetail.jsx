@@ -16,6 +16,7 @@ import Icon from '../../components/Icon'
 import { TechCardForm } from '../production/TechCardForm'
 import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
+import { useCustomFields } from '../../components/CustomFields'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -27,6 +28,7 @@ export default function OrderDetail() {
   const [edit, setEdit] = useState(false)
   const [pay, setPay] = useState(null)
   const refs = useRefs()
+  const cfields = useCustomFields('order')
   const states = useOrderStates()
   const tasks = useFetch('/production/tasks/', { order: id, stamp })
   const txs = useFetch('/finance/transactions/', { order: id, stamp })
@@ -100,7 +102,7 @@ export default function OrderDetail() {
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
           return <>
             {active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
-            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && (o.items?.length > 0 || o.volumes?.length > 0) && (
+            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && o.can_produce && (
               <button className="btn primary" onClick={sendToProduction} title={tr("Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi")}>
                 <Icon name="production" size={16} /> {tr('Ishlab chiqarishga yuborish')}
               </button>
@@ -134,15 +136,23 @@ export default function OrderDetail() {
         ))}
       </div>
 
-      {tab === 'items' && o.volumes?.length > 0 && (
-        <div className="card" style={{ marginBottom: 12 }}>
-          <h3 style={{ marginBottom: 8 }}>{tr('Ishlab chiqarish hajmi')}</h3>
-          <div className="stage-flow">
-            {o.volumes.map((x) => <span key={x.id} className="stage-chip"><b>{x.process_name}</b> {qty(x.qty)} {tr('kv')}{x.note ? ` · ${x.note}` : ''}</span>)}
-            <span className="small muted">{tr('Jami')}: {qty(o.volumes.reduce((a, x) => a + Number(x.qty), 0))} {tr('kv')}</span>
+      {tab === 'items' && (() => {
+        // ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО, Чемпион, АЛДОХ) va boshqa asosiy maydonlar
+        const kv = cfields.filter((f) => f.production).map((f) => [f, Number(String(o.extra?.[f.key] ?? '').replace(/\s/g, '') || 0)])
+        const other = cfields.filter((f) => f.main && !f.production && o.extra?.[f.key] !== undefined && o.extra?.[f.key] !== '')
+        if (!kv.length && !other.length) return null
+        return (
+          <div className="card" style={{ marginBottom: 12 }}>
+            {other.length > 0 && <div className="stage-flow" style={{ marginBottom: kv.length ? 8 : 0 }}>
+              {other.map((f) => <span key={f.id} className="stage-chip">{f.name}: <b>{f.type === 'number' ? qty(o.extra[f.key]) : String(o.extra[f.key])}</b></span>)}
+            </div>}
+            {kv.length > 0 && <div className="stage-flow">
+              {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')}><b>{f.name}</b> = {qty(q)} m²</span>)}
+              <span className="small muted">{tr('Jami')}: {qty(kv.reduce((a, [, q]) => a + q, 0))} m²</span>
+            </div>}
           </div>
-        </div>
-      )}
+        )
+      })()}
       {tab === 'items' && (o.items?.length ? (
         <Positions readOnly showStock={false} currency={o.currency} setLines={() => {}}
           lines={o.items.map((i) => ({ key: i.id, product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: i.qty, price: i.price, discount_pct: i.discount_pct }))} />

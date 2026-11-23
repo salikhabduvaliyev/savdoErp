@@ -986,3 +986,7 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .po-stage-in { display: flex; align-items: center; gap: 6px; }
 .po-stage-in .cell { width: 100px; }
 .po-job + .po-job { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+/* Buyurtma: ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО, Чемпион, АЛДОХ) — asosiy blokda bir qatorda */
+.kv-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.kv-row .doc-field { grid-template-columns: auto minmax(0, 1fr); }
+.kv-row .doc-field label { white-space: nowrap; }

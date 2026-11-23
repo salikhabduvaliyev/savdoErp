@@ -1543,5 +1543,8 @@
   "Shartnoma summasi": "Сумма договора",
   "materiallar": "материалы",
   "Xizmat qo'shish (summaga tenglash)": "Добавить услугу (до суммы договора)",
-  "Ishlab chiqarishda sarflangan materiallar tannarx bo'yicha qo'shildi (ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы, израсходованные в производстве, добавлены по себестоимости (повторно не списываются). Выберите одну услугу — её цена доведёт итог до суммы договора."
+  "Ishlab chiqarishda sarflangan materiallar tannarx bo'yicha qo'shildi (ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы, израсходованные в производстве, добавлены по себестоимости (повторно не списываются). Выберите одну услугу — её цена доведёт итог до суммы договора.",
+  "Jami, m²": "Итого, м²",
+  "ishlab chiqarish, m²": "производство, м²",
+  "Ishlab chiqarish hajmi (m²) — qiymati ishlab chiqarishga zayavka bo'lib tushadi (ПВХ, ТЕРМО ...)": "Объём производства (м²) — значение уходит заявкой в производство (ПВХ, ТЕРМО ...)"
 }

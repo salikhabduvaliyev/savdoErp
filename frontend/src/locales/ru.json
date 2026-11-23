@@ -1549,5 +1549,8 @@
   "Ishlab chiqarish hajmi (m²) — qiymati ishlab chiqarishga zayavka bo'lib tushadi (ПВХ, ТЕРМО ...)": "Объём производства (м²) — значение уходит заявкой в производство (ПВХ, ТЕРМО ...)",
   "Ishlab chiqarishga": "В производство",
   "Qiymati bo'lsa ishlab chiqarishga zayavka bo'lib tushadi: «Buyurtma №3121 · ПВХ · 30 m²»": "Если заполнено — уходит заявкой в производство: «Заказ №3121 · ПВХ · 30 м²»",
-  "\"Ishlab chiqarishga\" belgilangan sonli maydonlar (standart: ПВХ, ТЕРМО, Чемпион, АЛДОХ) buyurtmada bir qatorda m² bo'lib chiqadi; qiymati bo'lsa ishlab chiqarishga «Buyurtma №3121 · ПВХ · 30 m²» ko'rinishida zayavka bo'lib tushadi.": "Числовые поля с отметкой «В производство» (по умолчанию: ПВХ, ТЕРМО, Чемпион, АЛДОХ) выводятся в заказе в одну строку в м²; заполненные уходят в производство заявкой вида «Заказ №3121 · ПВХ · 30 м²»."
+  "\"Ishlab chiqarishga\" belgilangan sonli maydonlar (standart: ПВХ, ТЕРМО, Чемпион, АЛДОХ) buyurtmada bir qatorda m² bo'lib chiqadi; qiymati bo'lsa ishlab chiqarishga «Buyurtma №3121 · ПВХ · 30 m²» ko'rinishida zayavka bo'lib tushadi.": "Числовые поля с отметкой «В производство» (по умолчанию: ПВХ, ТЕРМО, Чемпион, АЛДОХ) выводятся в заказе в одну строку в м²; заполненные уходят в производство заявкой вида «Заказ №3121 · ПВХ · 30 м²».",
+  "omborda": "на складе",
+  "Ombordagi qoldiq": "Остаток на складе",
+  "Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы заказа добавлены по себестоимости (выданное в производство повторно не списывается). Выберите одну услугу — её цена доведёт итог до суммы договора."
 }

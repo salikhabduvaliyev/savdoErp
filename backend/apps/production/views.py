@@ -607,7 +607,7 @@ class TaskSerializer(serializers.ModelSerializer):
         i = next((k for k, t in enumerate(tasks) if t.id == obj.id), 0)
         prev = tasks[i - 1] if i > 0 else None
         nxt = tasks[i + 1] if i + 1 < len(tasks) else None
-        ready = obj.remaining if prev is None or not obj.job.techcard_id else max(Decimal("0"), min(obj.remaining, prev.done_qty - obj.done_qty))
+        ready = obj.remaining if prev is None else max(Decimal("0"), min(obj.remaining, prev.done_qty - obj.done_qty))
         return {"ready": str(ready), "prev": prev.department.name if prev else None, "next": nxt.department.name if nxt else None,
                 "prev_done": str(prev.done_qty) if prev else None}
 

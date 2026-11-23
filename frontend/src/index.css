@@ -990,3 +990,9 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .kv-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .kv-row .doc-field { grid-template-columns: auto minmax(0, 1fr); }
 .kv-row .doc-field label { white-space: nowrap; }
+/* Buyurtma → Ishlab chiqarish: har bir ish (ПВХ, ТЕРМО ...) o'z bosqichlari bilan */
+.job-flow-row { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
+.job-flow-row + .job-flow-row { border-top: 1px dashed var(--border); }
+.job-flow-title { min-width: 170px; }
+/* bo'lim ekrani: oldingi bosqich tugamagan ish — xira, boshlab bo'lmaydi */
+.tcard.waiting-prev { opacity: .55; filter: grayscale(.4); }

@@ -344,6 +344,11 @@ class ProductionTask(TenantModel, TimeStamped):
     def start(self):
         if self.status not in (self.Status.WAITING, self.Status.PAUSED, self.Status.BLOCKED):
             raise ValidationError("Topshiriqni bu holatdan boshlab bo'lmaydi")
+        if self.job_id:
+            prev = self.job.tasks.filter(position__lt=self.position).order_by("-position", "-id").first()
+            if prev is not None and prev.done_qty <= self.done_qty:
+                raise ValidationError(f"Oldingi bosqich ({prev.operation.name} — {prev.department.name}) hali bajarilmagan — "
+                                      f"ish shu bosqichga yetib kelganda boshlanadi")
         from .services import task_shortages
 
         shortages = task_shortages(self)

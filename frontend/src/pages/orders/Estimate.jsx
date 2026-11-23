@@ -118,11 +118,12 @@ export default function Estimate({ order }) {
       <div className="card">
         <div className="card-head"><h3>{t("A. Materiallar (ombordan)")}</h3>{blockTotal(A)}</div>
         <table className="t">
-          <thead><tr><th>{t("Material")}</th><th className="num">{t("Sarf")}</th><th className="num">{t("Chiqindi, %")}</th><th className="num">{t("Narx")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Material")}</th><th className="num">{t("Omborda")}</th><th className="num">{t("Sarf")}</th><th className="num">{t("Chiqindi, %")}</th><th className="num">{t("Narx")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th><th /></tr></thead>
           <tbody>
             {A.rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.material_name}</td>
+                <td className={'num ' + (Number(r.stock) < Number(r.qty_with_waste) ? 'red' : 'muted')} title={t('Ombordagi qoldiq')}>{qty(r.stock || 0)} {t(r.unit)}</td>
                 <td className="num">{editing ? <><CellNum value={r.qty} width={90} onSave={(x) => patch('materials', r.id, { qty: x })} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
                 <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} onSave={(x) => patch('materials', r.id, { waste_pct: x })} /> : `${qty(r.waste_pct)}%`}</td>
                 <td className="num">{editing ? <CellNum value={r.price} width={120} onSave={(x) => patch('materials', r.id, { price: x })} /> : money(r.price, r.currency)}</td>
@@ -131,7 +132,7 @@ export default function Estimate({ order }) {
                 <td className="num">{editing && <IconBtn icon="delete" danger title="O'chirish" onClick={() => del('materials', r.id)} />}</td>
               </tr>
             ))}
-            {!A.rows.length && <tr><td colSpan={7} className="muted small">{t("Materiallar yo'q")}{editing ? '' : ` — ${t("«Tahrirlash» bosib qo'shing")}`}</td></tr>}
+            {!A.rows.length && <tr><td colSpan={8} className="muted small">{t("Materiallar yo'q")}{editing ? '' : ` — ${t("«Tahrirlash» bosib qo'shing")}`}</td></tr>}
           </tbody>
         </table>
         {editing && est && <MaterialAdder estimateId={est.id} onAdded={reload} />}

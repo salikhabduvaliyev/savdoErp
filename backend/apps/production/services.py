@@ -313,9 +313,9 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
     job = task.job
     if job and job.status == ProductionJob.Status.CANCELLED:
         raise ValidationError("Topshiriq bekor qilingan")
-    # ketma-ketlik: oldingi bosqich yetarli bajarilgan bo'lishi kerak (texkarta topshiriqlarida)
-    if job and job.techcard_id:
-        prev = job.tasks.filter(position__lt=task.position).order_by("-position").first()
+    # ketma-ketlik: oldingi bosqich yetarli bajarilgan bo'lishi kerak (barcha topshiriqlarda)
+    if job:
+        prev = job.tasks.filter(position__lt=task.position).order_by("-position", "-id").first()
         if prev and prev.done_qty < task.done_qty + qty:
             raise ValidationError(f"Oldingi bosqich ({prev.operation.name}) faqat {prev.done_qty.normalize():f} bajarilgan")
 
@@ -325,10 +325,17 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
         for mat, need in techcard_requirements(job, task=task, qty=qty):
             _issue(mat, need, job=job, order=job.order, warehouse=job.materials_warehouse, date=date, user=user, note=tag)
     elif task.order_id:
-        first = ProductionTask.objects.filter(order=task.order).order_by("position", "id").first()
         est = task.order.active_estimate
-        if first and first.pk == task.pk and est and task.plan_qty:
-            k = qty / task.plan_qty
+        if job is not None:
+            first = job.tasks.order_by("position", "id").first()
+            firsts = [j.tasks.order_by("position", "id").first() for j in
+                      ProductionJob.objects.filter(order=task.order).exclude(status=ProductionJob.Status.CANCELLED)]
+            total = sum((f.plan_qty for f in firsts if f is not None), ZERO) or task.plan_qty
+        else:
+            first = ProductionTask.objects.filter(order=task.order).order_by("position", "id").first()
+            total = task.plan_qty
+        if first and first.pk == task.pk and est and total:
+            k = qty / total
             for m in est.materials.select_related("material"):
                 _issue(m.material, _q(m.qty_with_waste * k), job=job, order=task.order,
                        warehouse=job.materials_warehouse if job else None, date=date, user=user, note=tag)
@@ -611,9 +618,13 @@ def order_material_plan(order):
             add(row.material, q, {"kind": "estimate", "label": f"Smeta v{est.version}" if hasattr(est, "version") else "Smeta",
                                   "qty": None, "norm": None, "need": str(q)})
 
-    issued_q = StockMove.objects.filter(type=StockMove.Type.OUT, material_id__in=list(need)).filter(
+    issued_q = StockMove.objects.filter(type=StockMove.Type.OUT, sale__isnull=True).filter(
         Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order))
     issued = {r["material_id"]: r["s"] for r in issued_q.values("material_id").annotate(s=Sum("qty"))}
+    for mid in issued:
+        if mid not in need:  # rejada yo'q — ishlab chiqarishda qo'shimcha sarflangan
+            add(Material.objects.get(pk=mid), ZERO, {"kind": "extra", "label": "Ishlab chiqarishda qo'shimcha", "qty": None,
+                                                     "norm": None, "need": "0"})
     reserved = {r["material_id"]: r["s"] for r in Reservation.objects.filter(order=order, material_id__in=list(need))
                 .values("material_id").annotate(s=Sum("qty"))}
     free = {}

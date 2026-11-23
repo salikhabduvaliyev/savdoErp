@@ -62,6 +62,7 @@ def order_costing(order: Order) -> dict:
                 "id": m.id, "material": m.material_id, "material_name": m.material.name,
                 "unit": m.material.get_unit_display(), "qty": str(m.qty), "waste_pct": str(m.waste_pct),
                 "qty_with_waste": str(q2(m.qty_with_waste)), "price": str(q2(m.price)),
+                "stock": str(sum((st.qty for st in m.material.stocks.all()), ZERO).normalize()),
                 "currency": m.currency, "amount": str(q2(amt)),
             })
         for s in estimate.services.all():

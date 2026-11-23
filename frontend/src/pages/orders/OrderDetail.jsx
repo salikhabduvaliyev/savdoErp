@@ -168,28 +168,43 @@ export default function OrderDetail() {
       {tab === 'estimate' && <Estimate key={stamp} order={o} onChanged={refresh} />}
       {tab === 'files' && <OrderFiles orderId={o.id} editable={canEdit(user, 'orders')} onChanged={() => setStamp((s) => s + 1)} />}
 
-      {tab === 'tasks' && (tasks.data || []).length > 0 && (
-        <div className="stage-flow" style={{ marginBottom: 12 }}>
-          {Object.values((tasks.data || []).reduce((acc, t) => {
-            const k = t.department_name
-            const a = acc[k] || (acc[k] = { name: k, plan: 0, done: 0, status: 'done' })
-            a.plan += Number(t.plan_qty); a.done += Number(t.done_qty)
-            if (t.status !== 'done') a.status = a.status === 'current' ? 'current' : 'waiting'
-            return acc
-          }, {})).map((d) => (
-            <div key={d.name} className={'stage-chip ' + (d.done >= d.plan ? 'done' : o.stage === d.name ? 'current' : '')}>
-              {d.done >= d.plan ? '✓' : o.stage === d.name ? '●' : '○'} {d.name} <small>{qty(d.done)}/{qty(d.plan)}</small>
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'tasks' && (tasks.data || []).length > 0 && (() => {
+        // har bir ish (ПВХ, ТЕРМО, Чемпион, АЛДОХ ...) alohida: qaysi bosqichda ketyapti
+        const jobs = {}
+        for (const t of tasks.data) {
+          const k = t.job || 'x'
+          ;(jobs[k] ||= { title: (t.job_title || '').replace(/^Buyurtma №\d+ · /, '') || tr('Ish'), tasks: [] }).tasks.push(t)
+        }
+        return (
+          <div className="card" style={{ marginBottom: 12 }}>
+            {Object.entries(jobs).map(([k, j]) => {
+              const ts = j.tasks.sort((a, b) => a.position - b.position || a.id - b.id)
+              const cur = ts.find((t) => t.status !== 'done')
+              return (
+                <div key={k} className="job-flow-row">
+                  <div className="job-flow-title"><b>{j.title}</b>
+                    <div className="small muted">{cur ? tr('Hozir: {d}', { d: cur.department_name }) : tr('Tayyor')}</div></div>
+                  <div className="stage-flow">
+                    {ts.map((t) => (
+                      <div key={t.id} className={'stage-chip ' + (t.status === 'done' ? 'done' : cur?.id === t.id ? 'current' : '')} title={t.operation_name}>
+                        {t.status === 'done' ? '✓' : cur?.id === t.id ? '●' : '○'} {t.department_name} <small>{qty(t.done_qty)}/{qty(t.plan_qty)}</small>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )
+      })()}
       {tab === 'tasks' && (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>{tr("Bo'lim")}</th><th>{tr("Operatsiya")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Bajarildi")}</th><th>{tr("Bajarilish")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
+            <thead><tr><th>{tr("Ish")}</th><th>{tr("Bo'lim")}</th><th>{tr("Operatsiya")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Bajarildi")}</th><th>{tr("Bajarilish")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
               {(tasks.data || []).map((t) => (
                 <tr key={t.id}>
+                  <td className="small">{(t.job_title || '').replace(/^Buyurtma №\d+ · /, '') || '—'}</td>
                   <td>{t.department_name}</td>
                   <td>{t.operation_name}</td>
                   <td className="num">{qty(t.plan_qty)} {t.unit}</td>
@@ -199,7 +214,7 @@ export default function OrderDetail() {
                   <td><Badge kind={t.status}>{t.status_display}</Badge>{t.blocked_reason && <div className="small red">{t.blocked_reason}</div>}</td>
                 </tr>
               ))}
-              {tasks.data && !tasks.data.length && <tr><td colSpan={7} className="empty">{tr("Topshiriqlar yo'q. \"Ishlab chiqarishga yuborish\" — pozitsiyalardan ishlab chiqarish buyurtmasi (yoki smetaning B blokidan topshiriq) yaratadi.")}</td></tr>}
+              {tasks.data && !tasks.data.length && <tr><td colSpan={8} className="empty">{tr("Topshiriqlar yo'q. \"Ishlab chiqarishga yuborish\" — pozitsiyalardan ishlab chiqarish buyurtmasi (yoki smetaning B blokidan topshiriq) yaratadi.")}</td></tr>}
             </tbody>
           </table>
         </div>

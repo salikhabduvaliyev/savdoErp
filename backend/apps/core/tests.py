@@ -1123,8 +1123,13 @@ class OrderKvFieldsTests(Base):
         # ish boshlanganda topshiriq nomi — ishchilar uchun shablon: "Buyurtma №… · ПВХ · 30 m²"
         pvx = [i for i in po["items"] if i["name"] == "ПВХ"][0]
         r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": pvx["id"], "qty": "30",
-                     "stages": [{"operation": self.op_cut.id, "qty": "30"}]}]}, format="json")
+                     "stages": [{"operation": self.op_cut.id, "qty": "30"}, {"operation": self.op_cut.id, "qty": "30"}]}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
+        # ketma-ketlik: 1-bosqich bajarilmasdan 2-bosqichni boshlab bo'lmaydi
+        ts = api.get("/api/production/tasks/", {"job": r.json()["jobs"][0]}).json()
+        ts = sorted(ts.get("results", ts) if isinstance(ts, dict) else ts, key=lambda x: (x["position"], x["id"]))
+        self.assertEqual(D(ts[1]["flow"]["ready"]), D("0"))
+        self.assertEqual(api.post(f"/api/production/tasks/{ts[1]['id']}/start/").status_code, 400)
         job = api.get(f"/api/production/jobs/{r.json()['jobs'][0]}/").json()
         self.assertEqual(job["title"], f"Buyurtma №{o['number']} · ПВХ · 30 m²")
         task = api.get("/api/production/tasks/", {"job": job["id"]}).json()
@@ -1166,10 +1171,10 @@ class OrderSalePresetTests(Base):
         api = APIClient()
         api.force_authenticate(self.owner)
         pre = api.get(f"/api/orders/{self.order.id}/sale_preset/").json()
-        self.assertEqual([(m["product"], D(m["qty"]), m["no_stock"]) for m in pre["materials"]], [(self.oyna.id, D("4"), True)])
+        self.assertEqual([(m["product"], D(m["qty"]), D(m["issued"])) for m in pre["materials"]], [(self.oyna.id, D("4"), D("4"))])
         mat_total = D(pre["materials_total"])
         self.assertEqual(mat_total, D(pre["materials"][0]["price"]) * 4)  # tannarx, buyurtma valyutasida
-        items = [{"product": self.oyna.id, "qty": "4", "price": pre["materials"][0]["price"], "no_stock": True},
+        items = [{"product": self.oyna.id, "qty": "4", "price": pre["materials"][0]["price"]},
                  {"product": svc.id, "qty": "1", "price": str(D(pre["contract"]) - mat_total)}]
         r = api.post("/api/sales/from_order/", {"order": self.order.id, "warehouse": self.wh.id, "items": items}, format="json")
         self.assertEqual(r.status_code, 201, r.content)

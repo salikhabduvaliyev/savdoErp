@@ -36,7 +36,7 @@ export default function ExtraMaterials({ value, onChange, compact }) {
         </div>
       ))}
       <SearchSelect value="" onChange={add} placeholder={t('+ material tanlang…')}
-        options={Object.values(byId).map((m) => ({ value: m.id, label: m.name, sub: `${m.code || ''} · ${t(m.unit_display || '')}` }))} />
+        options={Object.values(byId).map((m) => ({ value: m.id, label: m.name, sub: `${m.code || ''} · ${t('omborda')} ${m.stock_qty ?? 0} ${t(m.unit_display || '')}` }))} />
     </div>
   )
 }

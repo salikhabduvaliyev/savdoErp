@@ -300,7 +300,6 @@ class OrderViewSet(viewsets.ModelViewSet):
         tannarx bo'yicha + bitta xizmat qatori shartnoma summasiga tenglashtiriladi (frontendda tanlanadi)."""
         from apps.core.money import RateNotFound, convert
         from apps.warehouse.models import Material, StockMove
-        from apps.warehouse.services import material_need
 
         order = self.get_object()
         cur = order.currency
@@ -312,28 +311,35 @@ class OrderViewSet(viewsets.ModelViewSet):
             except RateNotFound:
                 return Decimal(amount) if from_cur == cur else Decimal("0")
 
+        from django.db.models import Q
+
+        from apps.production.services import material_unit_cost
+
+        # buyurtma materiallari: smeta (A blok) va ishlab chiqarishda sarflangan — material bo'yicha bitta qator
+        plan = {}
+        est = order.active_estimate
+        if est:
+            for m in est.materials.select_related("material"):
+                plan[m.material_id] = plan.get(m.material_id, Decimal("0")) + m.qty_with_waste
         issued = {}
-        for mv in StockMove.objects.filter(order=order, type=StockMove.Type.OUT, sale__isnull=True).select_related("material"):
-            r = issued.setdefault(mv.material_id, {"m": mv.material, "qty": Decimal("0"), "value": Decimal("0")})
+        for mv in StockMove.objects.filter(type=StockMove.Type.OUT, sale__isnull=True).filter(
+                Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order)).select_related("material"):
+            r = issued.setdefault(mv.material_id, {"qty": Decimal("0"), "value": Decimal("0")})
             r["qty"] += mv.qty
             r["value"] += to_cur(mv.qty * mv.price, mv.currency, mv.date)
-        for r in issued.values():
-            if r["qty"] <= 0:
-                continue
-            price = (r["value"] / r["qty"]).quantize(Decimal("0.01"))
-            rows.append({"product": r["m"].id, "name": r["m"].name, "unit": r["m"].get_unit_display(), "qty": str(r["qty"]),
-                         "price": str(price), "no_stock": True})
-            total += price * r["qty"]
-        for mid, need in material_need(order).items():
-            if need <= 0:
-                continue
+        for mid in list(plan) + [m for m in issued if m not in plan]:
             m = Material.objects.get(pk=mid)
-            from apps.production.services import material_unit_cost
-
-            price = to_cur(material_unit_cost(m) or 0, m.currency, order.date).quantize(Decimal("0.01"))
-            rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(need),
-                         "price": str(price), "no_stock": False})
-            total += price * need
+            if not m.is_stocked:
+                continue
+            iss = issued.get(mid, {"qty": Decimal("0"), "value": Decimal("0")})
+            q = max(plan.get(mid, Decimal("0")), iss["qty"])
+            if q <= 0:
+                continue
+            price = (iss["value"] / iss["qty"]) if iss["qty"] else to_cur(material_unit_cost(m) or 0, m.currency, order.date)
+            price = Decimal(price).quantize(Decimal("0.01"))
+            rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
+                         "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
+            total += price * q
         return Response({"currency": cur, "contract": str(order.amount), "materials": rows,
                          "materials_total": str(total.quantize(Decimal("0.01"))),
                          "service_amount": str(max(Decimal("0"), Decimal(order.amount) - total).quantize(Decimal("0.01")))})

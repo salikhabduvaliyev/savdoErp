@@ -46,12 +46,11 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     if (!order) return
     api.get(`/orders/${order.id}/sale_preset/`).then(({ data }) => {
       setPreset(data)
-      if (data.materials.length) {
-        setLines((ls) => [...ls, ...data.materials.map((m) => ({
-          key: newKey(), product: m.product, name: m.name, code: '', unit: m.unit, qty: cleanNum(m.qty), price: cleanNum(m.price),
-          discount_pct: '0', stock: null, no_stock: m.no_stock,
-        }))])
-      }
+      // buyurtma materiallari — har material bitta qatorda; qayta yuklansa takrorlanmaydi
+      setLines((ls) => [...ls.filter((l) => !l.preset), ...data.materials.map((m) => ({
+        key: newKey(), product: m.product, name: m.name, code: '', unit: m.unit, qty: cleanNum(m.qty), price: cleanNum(m.price),
+        discount_pct: '0', stock: null, preset: true,
+      }))])
     }).catch(() => {})
   }, [order?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const addBalancingService = () => {
@@ -189,7 +188,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
               options={(services.data?.results || services.data || []).map((p) => ({ value: p.id, label: p.name, sub: p.code }))} />
             <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
           </div>
-          <div className="hint" style={{ marginTop: 6 }}>{tr("Ishlab chiqarishda sarflangan materiallar tannarx bo'yicha qo'shildi (ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.")}</div>
+          <div className="hint" style={{ marginTop: 6 }}>{tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.")}</div>
         </div>
       )}
       <div className="doc-tabs"><span className="active">{tr('Pozitsiyalar')}</span></div>

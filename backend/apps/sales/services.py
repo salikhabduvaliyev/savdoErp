@@ -116,6 +116,27 @@ def complete_sale(sale):
             it.cost_amount = (Decimal(it.qty) * Decimal(it.price)).quantize(Decimal("0.01"))
             it.save(update_fields=["cost_amount"])
             continue
+        if it.product_id and it.product.is_stocked and it.order_id:
+            # buyurtma materiali: ishlab chiqarishda chiqarilgani hisobga olinadi, faqat qolgani ombordan
+            from django.db.models import Q
+
+            done = StockMove.objects.filter(type=StockMove.Type.OUT, material=it.product, sale__isnull=True).filter(
+                Q(order_id=it.order_id) | Q(job__order_id=it.order_id) | Q(job__production_order__client_order_id=it.order_id))
+            done_qty = sum((m.qty for m in done), Decimal("0"))
+            done_cost = sum((convert(m.qty * m.price, m.currency, sale.currency, m.date) for m in done), Decimal("0"))
+            used_qty = min(done_qty, Decimal(it.qty))
+            cost = done_cost * (used_qty / done_qty) if done_qty else Decimal("0")
+            rest = Decimal(it.qty) - used_qty
+            if rest > 0:
+                if not sale.warehouse_id:
+                    raise ValidationError("Tovar sotish uchun omborni tanlang")
+                move = post_move(StockMove(date=sale.date, type=StockMove.Type.OUT, material=it.product, warehouse=sale.warehouse,
+                                           qty=rest, sale=sale, created_by=sale.created_by, note=f"Sotuv №{sale.number}"),
+                                 allow_negative=allow_negative)
+                cost += convert(move.amount, move.currency, sale.currency, sale.date)
+            it.cost_amount = cost.quantize(Decimal("0.01"))
+            it.save(update_fields=["cost_amount"])
+            continue
         if it.product_id and it.product.is_stocked:
             if not sale.warehouse_id:
                 raise ValidationError("Tovar sotish uchun omborni tanlang")

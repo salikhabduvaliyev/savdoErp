@@ -1130,6 +1130,19 @@ class OrderKvFieldsTests(Base):
         ts = sorted(ts.get("results", ts) if isinstance(ts, dict) else ts, key=lambda x: (x["position"], x["id"]))
         self.assertEqual(D(ts[1]["flow"]["ready"]), D("0"))
         self.assertEqual(api.post(f"/api/production/tasks/{ts[1]['id']}/start/").status_code, 400)
+        # tahrirlash: bosqich rejasi va izoh
+        jid = r.json()["jobs"][0]
+        e = api.post(f"/api/production/jobs/{jid}/edit/", {"note": "ehtiyot", "stages": [{"id": ts[0]["id"], "plan_qty": "28"}]}, format="json")
+        self.assertEqual((e.status_code, e.json()["note"]), (200, "ehtiyot"), e.content)
+        self.assertEqual(api.post(f"/api/production/jobs/{jid}/edit/", {"stages": [{"id": ts[0]["id"], "plan_qty": "0"}]},
+                                  format="json").status_code, 400)
+        # o'chirish (bajarilgan ish yo'q) — zayavkada miqdor yana "qolgan"
+        self.assertEqual(api.delete(f"/api/production/jobs/{jid}/").status_code, 204)
+        po2 = api.get(f"/api/production/orders/{po['id']}/").json()
+        self.assertEqual(D([i for i in po2["items"] if i["name"] == "ПВХ"][0]["remaining"]), D("30"))
+        r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": pvx["id"], "qty": "30",
+                     "stages": [{"operation": self.op_cut.id, "qty": "30"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
         job = api.get(f"/api/production/jobs/{r.json()['jobs'][0]}/").json()
         self.assertEqual(job["title"], f"Buyurtma №{o['number']} · ПВХ · 30 m²")
         task = api.get("/api/production/tasks/", {"job": job["id"]}).json()

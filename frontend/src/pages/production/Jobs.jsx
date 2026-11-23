@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
@@ -104,6 +104,53 @@ function JobForm({ onClose, onSaved, preset }) {
   )
 }
 
+/* ------------------------------------------------------------ topshiriqni tahrirlash */
+function JobEditModal({ job, tasks, onClose, onSaved }) {
+  const [v, setV] = useState({ plan_start: job.plan_start || '', plan_end: job.plan_end || '', note: job.note || '' })
+  const [rows, setRows] = useState(() => [...tasks].sort((a, b) => a.position - b.position || a.id - b.id)
+    .map((t) => ({ id: t.id, name: t.operation_name, dep: t.department_name, unit: t.unit, done: t.done_qty, plan_qty: cleanQty(t.plan_qty), deadline: t.deadline || '' })))
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true); setError(null)
+    try {
+      await api.post(`/production/jobs/${job.id}/edit/`, { ...v, plan_start: v.plan_start || null, plan_end: v.plan_end || null,
+        stages: rows.map((r) => ({ id: r.id, plan_qty: r.plan_qty, deadline: r.deadline || null })) })
+      onSaved()
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Modal title={tr('Topshiriq №{n} — tahrirlash', { n: job.number })} onClose={onClose} dialog wide>
+      {error && <div className="error">{error}</div>}
+      <div className="form">
+        <Field label={tr('Boshlash (reja)')}><DateInput value={v.plan_start} onChange={(e) => setV({ ...v, plan_start: e.target.value })} /></Field>
+        <Field label={tr('Tugatish (reja)')}><DateInput value={v.plan_end} onChange={(e) => setV({ ...v, plan_end: e.target.value })} /></Field>
+        <Field label={tr('Izoh (ishchilarga)')} full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
+      </div>
+      <div className="table-wrap" style={{ marginTop: 10 }}>
+        <table className="t">
+          <thead><tr><th>#</th><th>{tr('Bosqich')}</th><th>{tr("Bo'lim")}</th><th className="num">{tr('Bajarildi')}</th><th className="num">{tr('Reja')}</th><th>{tr('Muddat')}</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.id}>
+                <td className="muted">{i + 1}</td><td className="bold">{r.name}</td><td className="small">{r.dep}</td>
+                <td className="num muted">{qty(r.done)} {tr(r.unit)}</td>
+                <td className="num"><NumInput className="cell num" style={{ width: 100 }} value={r.plan_qty} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, plan_qty: e.target.value } : x)))} /></td>
+                <td><DateInput value={r.deadline} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, deadline: e.target.value } : x)))} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="form-actions">
+        <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? tr('Saqlanmoqda…') : tr('Saqlash')}</button>
+      </div>
+    </Modal>
+  )
+}
+const cleanQty = (x) => String(Number(x || 0))
+
 /* ------------------------------------------------------------ topshiriq kartasi */
 export function JobCard({ id, onClose, onChanged }) {
   const { user } = useAuth()
@@ -112,6 +159,7 @@ export function JobCard({ id, onClose, onChanged }) {
   const tasks = useFetch('/production/tasks/', { job: id, stamp })
   const mats = useFetch(`/production/jobs/${id}/materials/`, { stamp })
   const [complete, setComplete] = useState(null)
+  const [editing, setEditing] = useState(false)
   if (!j) return <Drawer onClose={onClose}><Loading error={error} /></Drawer>
   const refresh = () => { setStamp((s) => s + 1); onChanged?.() }
   const cancel = async () => {
@@ -119,6 +167,11 @@ export function JobCard({ id, onClose, onChanged }) {
     try { await api.post(`/production/jobs/${id}/cancel/`); toast('Bekor qilindi'); refresh() } catch (e) { toast(errorText(e), true) }
   }
   const editable = canEdit(user, 'production')
+  const removable = canDelete(user, 'production')
+  const remove = async () => {
+    if (!await confirmDialog(tr("Topshiriq №{n} o'chirilsinmi? Zayavkadan berilgan bo'lsa, miqdori zayavkada yana «qolgan»ga qaytadi.", { n: j.number }))) return
+    try { await api.delete(`/production/jobs/${id}/`); toast(tr("O'chirildi")); onChanged?.(); onClose() } catch (e) { toast(errorText(e), true) }
+  }
   return (
     <Drawer onClose={onClose}>
       <div className="page-head">
@@ -128,7 +181,9 @@ export function JobCard({ id, onClose, onChanged }) {
         </div>
         <Badge kind={JOB_BADGE[j.status]}>{j.status_display}</Badge>
         <span className="grow" />
-        {editable && ['new'].includes(j.status) && <button className="btn" onClick={cancel}>{tr("Bekor qilish")}</button>}
+        {editable && !['done', 'cancelled'].includes(j.status) && <button className="btn" onClick={() => setEditing(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>}
+        {editable && ['new', 'in_progress'].includes(j.status) && <button className="btn" onClick={cancel}>{tr("Bekor qilish")}</button>}
+        {removable && <button className="icon-act danger" title={tr("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
         <button className="btn" onClick={onClose}><Icon name="back" size={16} /> {tr("Orqaga")}</button>
       </div>
       <div className="stats">
@@ -182,6 +237,7 @@ export function JobCard({ id, onClose, onChanged }) {
         </table>
       </div>
       {complete && <CompleteStageModal task={complete} onClose={() => setComplete(null)} onSaved={() => { setComplete(null); refresh(); toast('Bosqich bajarildi') }} />}
+      {editing && <JobEditModal job={j} tasks={tasks.data?.results || tasks.data || []} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); toast(tr('Saqlandi')) }} />}
     </Drawer>
   )
 }

@@ -1552,5 +1552,7 @@
   "\"Ishlab chiqarishga\" belgilangan sonli maydonlar (standart: ПВХ, ТЕРМО, Чемпион, АЛДОХ) buyurtmada bir qatorda m² bo'lib chiqadi; qiymati bo'lsa ishlab chiqarishga «Buyurtma №3121 · ПВХ · 30 m²» ko'rinishida zayavka bo'lib tushadi.": "Числовые поля с отметкой «В производство» (по умолчанию: ПВХ, ТЕРМО, Чемпион, АЛДОХ) выводятся в заказе в одну строку в м²; заполненные уходят в производство заявкой вида «Заказ №3121 · ПВХ · 30 м²».",
   "omborda": "на складе",
   "Ombordagi qoldiq": "Остаток на складе",
-  "Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы заказа добавлены по себестоимости (выданное в производство повторно не списывается). Выберите одну услугу — её цена доведёт итог до суммы договора."
+  "Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.": "Материалы заказа добавлены по себестоимости (выданное в производство повторно не списывается). Выберите одну услугу — её цена доведёт итог до суммы договора.",
+  "Topshiriq №{n} — tahrirlash": "Задание №{n} — редактирование",
+  "Topshiriq №{n} o'chirilsinmi? Zayavkadan berilgan bo'lsa, miqdori zayavkada yana «qolgan»ga qaytadi.": "Удалить задание №{n}? Если оно из заявки, количество вернётся в «осталось»."
 }

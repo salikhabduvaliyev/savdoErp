@@ -697,8 +697,62 @@ class JobViewSet(viewsets.ModelViewSet):
     module = "production"
     filterset_class = JobFilter
     search_fields = ["=number", "techcard__product__name", "order__client__name", "note"]
-    http_method_names = ["get", "post", "patch", "head", "options"]
-    action_perms = {"cancel": "edit", "materials": "view"}
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    action_perms = {"cancel": "edit", "materials": "view", "edit": "edit"}
+
+    def perform_destroy(self, job):
+        """Faqat hali bajarilgan ishi yo'q topshiriq o'chiriladi (ishbay haq, material chiqimi buzilmasin)."""
+        from apps.warehouse.models import StockMove
+
+        if job.tasks.filter(done_qty__gt=0).exists() or StageCompletion.objects.filter(task__job=job).exists():
+            raise serializers.ValidationError({"detail": "Topshiriqda bajarilgan ish bor — o'chirib bo'lmaydi. "
+                                                         "\"Bekor qilish\" tugmasidan foydalaning"})
+        if StockMove.objects.filter(job=job).exists():
+            raise serializers.ValidationError({"detail": "Topshiriq bo'yicha material chiqimi bor — o'chirib bo'lmaydi, bekor qiling"})
+        order, po = job.order, job.production_order
+        with transaction.atomic():
+            job.tasks.all().delete()
+            job.delete()
+            if po is not None and po.status == ProductionOrder.Status.IN_PROGRESS and not po.jobs.exists():
+                po.status = ProductionOrder.Status.NEW  # zayavka — yana boshlanmagan
+                po.save(update_fields=["status", "updated_at"])
+        if order is not None:
+            order.on_task_changed()
+
+    @action(detail=True, methods=["post"])
+    def edit(self, request, pk=None):
+        """Tahrirlash: {plan_start, plan_end, note, stages: [{id, plan_qty, deadline}]}"""
+        job = self.get_object()
+        if job.status in (ProductionJob.Status.DONE, ProductionJob.Status.CANCELLED):
+            raise serializers.ValidationError({"detail": "Yopilgan topshiriqni tahrirlab bo'lmaydi"})
+        d = request.data
+        parse = lambda v: date_cls.fromisoformat(v) if v else None  # noqa: E731
+        with transaction.atomic():
+            for k in ("plan_start", "plan_end"):
+                if k in d:
+                    setattr(job, k, parse(d.get(k)))
+            if "note" in d:
+                job.note = (d.get("note") or "")[:500]
+            job.save()
+            tasks = {t.id: t for t in job.tasks.all()}
+            for st in d.get("stages") or []:
+                t = tasks.get(int(st.get("id") or 0))
+                if t is None:
+                    raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
+                if "plan_qty" in st:
+                    q = Decimal(str(st.get("plan_qty") or 0))
+                    if q <= 0 or q < t.done_qty:
+                        raise serializers.ValidationError({"stages": f"{t.operation.name}: reja {t.done_qty.normalize():f} dan kam "
+                                                                     f"bo'lmasin (bajarilgan) va musbat bo'lsin"})
+                    t.plan_qty = q
+                if "deadline" in st:
+                    t.deadline = parse(st.get("deadline"))
+                t.save()
+                if t.done_qty >= t.plan_qty and t.status != ProductionTask.Status.DONE:
+                    t.status = ProductionTask.Status.DONE
+                    t.save(update_fields=["status", "updated_at"])
+        services.refresh_job_status(job)
+        return Response(self.get_serializer(self.get_queryset().get(pk=job.pk)).data)
 
     def get_queryset(self):
         qs = ProductionJob.objects.select_related(

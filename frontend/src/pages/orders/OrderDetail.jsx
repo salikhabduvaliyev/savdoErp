@@ -343,8 +343,10 @@ function OrderMaterials({ order }) {
           <tbody>
             {data.rows.map((m) => [
               <tr key={m.material} className="clickable" onClick={() => setOpen((o) => ({ ...o, [m.material]: !o[m.material] }))}>
-                <td><Icon name={open[m.material] ? 'chevron-down' : 'chevron-right'} size={13} /> {m.code && <b className="pos-code">{m.code}</b>} {m.name}</td>
-                <td className="num bold">{Number(m.issued) ? `${qty(m.issued)} ${tr(m.unit)}` : '—'}</td>
+                <td><Icon name={open[m.material] ? 'chevron-down' : 'chevron-right'} size={13} /> {m.code && <b className="pos-code">{m.code}</b>} {m.name}
+                  {Number(m.extra) > 0 && <span className="extra-tag">{tr("qo'shimcha")}</span>}</td>
+                <td className="num bold">{Number(m.issued) ? `${qty(m.issued)} ${tr(m.unit)}` : '—'}
+                  {Number(m.extra) > 0 && Number(m.extra) < Number(m.issued) && <div className="small amber">{tr("shundan qo'shimcha")}: {qty(m.extra)}</div>}</td>
                 <td className={'num ' + (Number(m.stock) < 0 ? 'red' : '')}>{qty(m.stock)}</td>
                 <td className="num">{Number(m.stock_reserved) ? qty(m.stock_reserved) : '—'}{Number(m.reserved) > 0 && <div className="small muted">{tr('shu buyurtma')}: {qty(m.reserved)}</div>}</td>
                 <td className={'num bold ' + (Number(m.available) < 0 ? 'red' : Number(m.available) > 0 ? 'green' : 'muted')}>{qty(m.available)}</td>
@@ -361,7 +363,7 @@ function OrderMaterials({ order }) {
                   <td colSpan={6}>
                     {s.kind === 'techcard'
                       ? <>{s.label}: {qty(s.qty)} × {qty(s.norm)} {tr(m.unit)} ({tr("texkarta me'yori")}) = <b>{qty(s.need)} {tr(m.unit)}</b></>
-                      : s.kind === 'extra' ? <>{tr(s.label)}: <b>{qty(m.issued)} {tr(m.unit)}</b></>
+                      : s.kind === 'extra' ? <>{tr(s.label)}: <b>{qty(m.extra)} {tr(m.unit)}</b></>
                         : <>{s.label}: <b>{qty(s.need)} {tr(m.unit)}</b> ({tr('chiqindi bilan')})</>}
                   </td>
                 </tr>

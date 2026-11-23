@@ -882,10 +882,7 @@ class StockDocTests(TestCase):
         self.doc("enter", [{"material": self.m.id, "qty": "4", "price": "100"}])
         plan = self.api.get(f"/api/orders/{o.id}/material_plan/").json()
         self.assertEqual(plan["products"][0]["techcard"], tc.id)
-        row = plan["rows"][0]
-        # me'yor 5 / 2 dona × 3 dona = 7.5; omborda 4 → 3.5 yetishmaydi
-        self.assertEqual((D(row["need"]), D(row["available"]), D(row["shortage"])), (D("7.5"), D("4"), D("3.5")))
-        self.assertEqual(D(row["sources"][0]["norm"]), D("2.5"))
+        self.assertEqual(plan["rows"], [])  # hali ishlatilmagan material ko'rsatilmaydi
         card = self.api.get(f"/api/production/techcards/{tc.id}/").json()
         self.assertEqual(D(card["cost"]["extra"]), D("25"))
         self.assertEqual(D(card["materials"][0]["unit_cost"]), D("100"))

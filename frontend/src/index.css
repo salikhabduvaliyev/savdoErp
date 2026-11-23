@@ -998,3 +998,4 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .tcard.waiting-prev { opacity: .55; filter: grayscale(.4); }
 .amber { color: var(--amber); }
 .est-sync { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--amber-soft); color: var(--amber); font-weight: 500; }
+.extra-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 11px; font-weight: 600; vertical-align: middle; }

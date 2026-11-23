@@ -1582,5 +1582,7 @@
   "Smeta bo'yicha to'g'rilash": "Выровнять по смете",
   "Materiallar smetaga tenglandi": "Материалы выровнены по смете",
   "Smeta: {t} — yana {d} berilishi kerak": "Смета: {t} — нужно выдать ещё {d}",
-  "Smeta: {t} — {d} ortiqcha berilgan": "Смета: {t} — выдано лишнее {d}"
+  "Smeta: {t} — {d} ortiqcha berilgan": "Смета: {t} — выдано лишнее {d}",
+  "shundan qo'shimcha": "из них дополнительно",
+  "qo'shimcha": "дополнительно"
 }

@@ -776,11 +776,20 @@ def order_material_plan(order):
                      "reserved": str(_q(res)), "available": str(_q(avail)), "shortage": str(_q(short)),
                      "stock": str(_q(total.get(mid, ZERO))), "stock_reserved": str(_q(band.get(mid, ZERO))),
                      "sources": r["sources"]})
+    # qo'shimcha: ishlab chiqarishda "qo'shimcha" kiritilgani va buyurtmadan qo'lda berilgani (qaytarilgani ayirilib)
+    extra = {}
+    for mv in order_material_moves(order):
+        sign = 1 if mv.type == StockMove.Type.OUT else -1
+        if mv.job_id is None or "qo'shimcha" in mv.note or (sign < 0 and "smeta" not in mv.note):
+            extra[mv.material_id] = extra.get(mv.material_id, ZERO) + sign * mv.qty
     ediff = estimate_material_diff(order)
     for r in rows:
+        r["extra"] = str(_q(max(ZERO, min(extra.get(r["material"], ZERO), Decimal(r["issued"])))))
         t, g = ediff.get(r["material"], (None, None))
         r["est_target"] = str(_q(t)) if t is not None else None
         r["est_diff"] = str(_q(t - g)) if t is not None else "0"
+    # faqat ishlatilgan (berilgani bor) yoki smeta bo'yicha hali berilishi/qaytarilishi kerak bo'lganlar
+    rows = [r for r in rows if Decimal(r["issued"]) != 0 or Decimal(r["est_diff"]) != 0]
     rows.sort(key=lambda x: x["name"])
     return {"products": products, "rows": rows, "est_progress": str(_q((estimate_progress(order) or ZERO) * 100)),
             "est_out_of_sync": any(Decimal(r["est_diff"]) != 0 for r in rows)}

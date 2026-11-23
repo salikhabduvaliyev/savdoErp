@@ -1577,5 +1577,10 @@
   "Ishlab chiqarish bo'limlari yo'q — Bo'lim ekranida shu bo'limlar ko'rinadi": "Нет производственных отделов — именно они отображаются на экране отдела",
   "Faqat shu bo'limlar ishlab chiqarishning \"Bo'lim ekrani\"da va bosqichlarda ishlatiladi. Bo'lim ustiga bosing — nomi va tartibini o'zgartirish.": "Только эти отделы используются на «Экране отдела» и в этапах производства. Нажмите отдел — изменить название и порядок.",
   "Ishlab chiqarish bo'limi": "Производственный отдел",
-  "Bo'lim ekranida va bosqichlarda ko'rinadi": "отображается на экране отдела и в этапах"
+  "Bo'lim ekranida va bosqichlarda ko'rinadi": "отображается на экране отдела и в этапах",
+  "Smeta materiallari bajarilgan ishga ({p}%) mos berilmagan.": "Материалы сметы выданы не в соответствии с выполненной работой ({p}%).",
+  "Smeta bo'yicha to'g'rilash": "Выровнять по смете",
+  "Materiallar smetaga tenglandi": "Материалы выровнены по смете",
+  "Smeta: {t} — yana {d} berilishi kerak": "Смета: {t} — нужно выдать ещё {d}",
+  "Smeta: {t} — {d} ortiqcha berilgan": "Смета: {t} — выдано лишнее {d}"
 }

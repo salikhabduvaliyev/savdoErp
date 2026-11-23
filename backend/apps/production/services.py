@@ -330,6 +330,84 @@ def _return(material, qty, *, job=None, order=None, warehouse=None, date=None, u
                                note=note or "Omborga qaytarildi"))
 
 
+def _order_jobs(order):
+    return ProductionJob.objects.filter(Q(order=order) | Q(production_order__client_order=order)).exclude(
+        status=ProductionJob.Status.CANCELLED).exclude(techcard__isnull=False).distinct()
+
+
+def estimate_progress(order):
+    """Smetali (texkartasiz) ishlar bo'yicha bajarilgan ulush: birinchi bosqichlar bajarilgani / rejasi."""
+    jobs = list(_order_jobs(order))
+    if not jobs:
+        return None
+    done = plan = ZERO
+    for j in jobs:
+        f = j.tasks.order_by("position", "id").first()
+        if f is None:
+            continue
+        plan += f.plan_qty
+        done += min(f.done_qty, f.plan_qty)
+    if all(j.status == ProductionJob.Status.DONE for j in jobs):
+        return Decimal("1")
+    return (done / plan) if plan else ZERO
+
+
+def _estimate_moves(order):
+    """Smeta bo'yicha berilgan harakatlar: texkartasiz ish chiqimi (qo'shimchasiz) va smeta qaytarishlari."""
+    from apps.warehouse.models import StockMove
+
+    out = []
+    for mv in order_material_moves(order).filter(job__isnull=False, job__techcard__isnull=True):
+        if mv.type == StockMove.Type.OUT and "qo'shimcha" not in mv.note:
+            out.append(mv)
+        elif mv.type == StockMove.Type.IN and "smeta" in mv.note:
+            out.append(mv)
+    return out
+
+
+def estimate_material_diff(order):
+    """{material_id: (target, given)} — smeta bo'yicha shu paytgacha berilishi kerak va berilgani."""
+    from apps.warehouse.models import StockMove
+
+    prog = estimate_progress(order)
+    if prog is None:
+        return {}
+    est = order.active_estimate
+    target = {}
+    if est:
+        for m in est.materials.select_related("material"):
+            if m.material.is_stocked:
+                target[m.material_id] = target.get(m.material_id, ZERO) + _q(m.qty_with_waste * prog)
+    given = {}
+    for mv in _estimate_moves(order):
+        given[mv.material_id] = given.get(mv.material_id, ZERO) + (mv.qty if mv.type == StockMove.Type.OUT else -mv.qty)
+    return {mid: (target.get(mid, ZERO), given.get(mid, ZERO)) for mid in set(target) | set(given)}
+
+
+def sync_estimate_materials(order, *, job=None, date=None, user=None):
+    """Smeta materiallarini bajarilgan ulushga tenglaydi: kam berilgani — chiqim, ortig'i (smeta kamaygan) — qaytarish."""
+    from apps.warehouse.models import Material
+
+    diff = estimate_material_diff(order)
+    if not diff:
+        return 0
+    if job is None:
+        job = _order_jobs(order).order_by("id").first()
+    n = 0
+    for mid, (target, given) in diff.items():
+        d = _q(target - given)
+        if d == 0:
+            continue
+        mat = Material.objects.get(pk=mid)
+        if d > 0:
+            _issue(mat, d, job=job, order=order, warehouse=job.materials_warehouse if job else None, date=date, user=user,
+                   note=f"Buyurtma №{order.number} · smeta bo'yicha")
+        else:
+            _return(mat, -d, job=job, order=order, date=date, user=user, note=f"Buyurtma №{order.number} · smeta bo'yicha qaytarildi")
+        n += 1
+    return n
+
+
 # ------------------------------------------------------------------ bajarish
 
 def _job_cost(job, currency, on_date):
@@ -350,6 +428,7 @@ def _job_cost(job, currency, on_date):
 @transaction.atomic
 def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user=None, note="", extra_materials=None):
     """extra_materials: [(Material, qty)] — texkartadan tashqari sarflangan qo'shimcha materiallar."""
+    sync_est = False
     from apps.hr.models import PieceworkEntry
     from apps.warehouse.models import StockMove
     from apps.warehouse.services import post_move
@@ -386,10 +465,7 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
             first = ProductionTask.objects.filter(order=task.order).order_by("position", "id").first()
             total = task.plan_qty
         if first and first.pk == task.pk and est and total:
-            k = qty / total
-            for m in est.materials.select_related("material"):
-                _issue(m.material, _q(m.qty_with_waste * k), job=job, order=task.order,
-                       warehouse=job.materials_warehouse if job else None, date=date, user=user, note=tag)
+            sync_est = True  # bosqich saqlangach — smeta materiallari bajarilgan ulushgacha to'ldiriladi
 
     for mat, q in extra_materials or []:
         q = _q(q)
@@ -422,6 +498,8 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
         task.status = ProductionTask.Status.IN_PROGRESS
     task.blocked_reason = ""
     task.save()
+    if sync_est:
+        sync_estimate_materials(task.order, job=job, date=date, user=user)
 
     # 4) oxirgi bosqich → mahsulot omborga (texkarta topshiriqlari)
     if job and job.techcard_id:
@@ -698,5 +776,11 @@ def order_material_plan(order):
                      "reserved": str(_q(res)), "available": str(_q(avail)), "shortage": str(_q(short)),
                      "stock": str(_q(total.get(mid, ZERO))), "stock_reserved": str(_q(band.get(mid, ZERO))),
                      "sources": r["sources"]})
+    ediff = estimate_material_diff(order)
+    for r in rows:
+        t, g = ediff.get(r["material"], (None, None))
+        r["est_target"] = str(_q(t)) if t is not None else None
+        r["est_diff"] = str(_q(t - g)) if t is not None else "0"
     rows.sort(key=lambda x: x["name"])
-    return {"products": products, "rows": rows}
+    return {"products": products, "rows": rows, "est_progress": str(_q((estimate_progress(order) or ZERO) * 100)),
+            "est_out_of_sync": any(Decimal(r["est_diff"]) != 0 for r in rows)}

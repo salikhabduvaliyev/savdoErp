@@ -90,7 +90,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     search_fields = ["=number", "client__name", "note"]
     ordering_fields = ["number", "date", "plan_date", "amount"]
     module = "orders"
-    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit"}
+    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit", "sync_materials": "edit"}
 
     def perform_destroy(self, instance):
         from django.core.exceptions import ValidationError as DjValidationError
@@ -381,6 +381,21 @@ class OrderViewSet(viewsets.ModelViewSet):
                 else:
                     _return(mat, -q, order=order, warehouse=wh, user=request.user,
                             note=note or f"Buyurtma №{order.number}: omborga qaytarildi")
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        return Response(order_material_plan(order))
+
+    @action(detail=True, methods=["post"])
+    def sync_materials(self, request, pk=None):
+        """Smeta materiallarini bajarilgan ishga tenglash (kam berilgani chiqim, ortig'i qaytariladi)."""
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        from apps.production.services import order_material_plan, sync_estimate_materials
+
+        order = self.get_object()
+        try:
+            with transaction.atomic():
+                sync_estimate_materials(order, user=request.user)
         except DjValidationError as e:
             raise serializers.ValidationError({"detail": "; ".join(e.messages)})
         return Response(order_material_plan(order))

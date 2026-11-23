@@ -298,6 +298,7 @@ function MaterialAdjust({ order, rows, onDone }) {
 function OrderMaterials({ order }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
+  const [syncing, setSyncing] = useState(false)
   const [tc, setTc] = useState(null)
   const [open, setOpen] = useState({})
   const { data, error } = useFetch(`/orders/${order.id}/material_plan/`, { stamp })
@@ -305,6 +306,10 @@ function OrderMaterials({ order }) {
   if (!data) return <Loading error={error} />
   const minus = data.rows.filter((r) => Number(r.available) < 0).length
   const canAdj = canEdit(user, 'orders') && !['cancelled'].includes(order.status)
+  const sync = async () => {
+    setSyncing(true)
+    try { await api.post(`/orders/${order.id}/sync_materials/`); toast(tr("Materiallar smetaga tenglandi")); setStamp((x) => x + 1) } catch (e) { toast(errorText(e), true) } finally { setSyncing(false) }
+  }
   return (
     <>
       {data.products.length > 0 && (
@@ -322,6 +327,12 @@ function OrderMaterials({ order }) {
         </div>
       )}
       {canAdj && <MaterialAdjust order={order} rows={data.rows} onDone={() => setStamp((s) => s + 1)} />}
+      {data.est_out_of_sync && (
+        <div className="est-sync">
+          <span>{tr("Smeta materiallari bajarilgan ishga ({p}%) mos berilmagan.", { p: qty(data.est_progress) })}</span>
+          {canAdj && <button className="btn small primary" disabled={syncing} onClick={sync}>{tr("Smeta bo'yicha to'g'rilash")}</button>}
+        </div>
+      )}
       <div className="table-wrap">
         <table className="t">
           <thead><tr>
@@ -339,7 +350,11 @@ function OrderMaterials({ order }) {
                 <td className={'num bold ' + (Number(m.available) < 0 ? 'red' : Number(m.available) > 0 ? 'green' : 'muted')}>{qty(m.available)}</td>
                 <td className="small">{Number(m.available) < 0
                   ? <span className="red">{tr('Minusda — kirim qilish kerak')}</span>
-                  : Number(m.available) === 0 ? <span className="muted">{tr("Bo'sh qoldiq yo'q")}</span> : <span className="green">{tr('Omborda bor')}</span>}</td>
+                  : Number(m.available) === 0 ? <span className="muted">{tr("Bo'sh qoldiq yo'q")}</span> : <span className="green">{tr('Omborda bor')}</span>}
+                  {m.est_target !== null && Number(m.est_diff) !== 0 && (
+                    <div className="amber small">{Number(m.est_diff) > 0
+                      ? tr("Smeta: {t} — yana {d} berilishi kerak", { t: qty(m.est_target), d: qty(m.est_diff) })
+                      : tr("Smeta: {t} — {d} ortiqcha berilgan", { t: qty(m.est_target), d: qty(-Number(m.est_diff)) })}</div>)}</td>
               </tr>,
               open[m.material] && m.sources.map((s, i) => (
                 <tr key={`${m.material}-${i}`} className="om-src">

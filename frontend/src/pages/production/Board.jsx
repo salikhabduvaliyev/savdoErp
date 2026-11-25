@@ -14,7 +14,9 @@ import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 function TaskCard({ t, onDone, employees, me }) {
   const ready = Number(t.flow?.ready ?? t.remaining)
   const [done, setDone] = useState('')
-  const myEmp = t.operation_employee ? String(t.operation_employee) : me && employees.some((e) => e.id === me.id) ? String(me.id) : ''
+  const assigned = (t.assigned || []).map((x) => ({ id: x.id, full_name: x.name }))
+  const pool = assigned.length ? assigned : employees
+  const myEmp = assigned.length === 1 ? String(assigned[0].id) : me && pool.some((e) => e.id === me.id) ? String(me.id) : ''
   const [extra, setExtra] = useState([])
   const [emp, setEmp] = useState(myEmp)
   const [busy, setBusy] = useState(false)
@@ -85,11 +87,11 @@ function TaskCard({ t, onDone, employees, me }) {
               <button onClick={() => setDone(String(Math.min(ready, amount + 1)))}>+</button>
               <span className="muted">{unit}</span>
             </div>
-            <select className="emp-select" value={emp} disabled={!!t.operation_employee} onChange={(e) => setEmp(e.target.value)} title={tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
+            <select className="emp-select" value={emp} disabled={assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
               <option value="">{tr('Ijrochi: tanlanmagan')}</option>
-              {employees.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
+              {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
             </select>
-            <button className="btn success huge" disabled={busy || !(amount > 0) || amount > ready}
+            <button className="btn success huge" disabled={busy || !(amount > 0) || amount > ready || (assigned.length > 1 && !emp)}
               onClick={() => { call('complete', { qty: amount, employee: emp || undefined, extra_materials: extraPayload(extra) }); setDone(''); setExtra([]) }}>
               ✓ {tr('Bajarildi')} {qty(amount)} {unit}
             </button>

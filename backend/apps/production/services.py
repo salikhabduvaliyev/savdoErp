@@ -97,14 +97,18 @@ def _job_from_stages(order, process, stages, *, production_order=None, plan_star
                      user=None):
     job = ProductionJob.objects.create(
         order=order, process=process, production_order=production_order,
-        qty=(order.volume if order and order.volume else max(q for _, q in stages)),
+        qty=(order.volume if order and order.volume else max(st[1] for st in stages)),
         plan_start=plan_start or (order.production_date if order else None),
         plan_end=plan_end or (order.plan_date if order else None),
         branch_id=branch_id, note=note or "", created_by=user)
-    for pos, (op, q) in enumerate(stages):
-        ProductionTask.objects.create(job=job, order=order, position=pos, operation=op, plan_qty=q,
-                                      deadline=plan_end or (order.plan_date if order else None),
-                                      planned_date=plan_start or (order.production_date if order else None))
+    for pos, st in enumerate(stages):
+        op, q = st[0], st[1]
+        t = ProductionTask(job=job, order=order, position=pos, operation=op, plan_qty=q,
+                           deadline=plan_end or (order.plan_date if order else None),
+                           planned_date=plan_start or (order.production_date if order else None))
+        if len(st) > 2 and st[2] is not None:
+            t._employees = st[2]
+        t.save()
     return job
 
 
@@ -477,7 +481,13 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
                     warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qaytarildi")
 
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
-    if task.operation.employee_id:
+    assigned = list(task.employees.all())
+    if assigned and employee not in assigned:
+        if len(assigned) == 1:
+            employee = assigned[0]
+        else:
+            raise ValidationError("Ijrochini tanlang: " + ", ".join(e.full_name for e in assigned))
+    elif not assigned and task.operation.employee_id:
         employee = task.operation.employee
     rate = task.operation.piece_rate or ZERO
     amount = ZERO
@@ -645,7 +655,8 @@ def start_production_items(po, rows, *, materials_warehouse=None, products_wareh
                                            products_warehouse=products_warehouse, plan_end=po.plan_date, production_order=po,
                                            branch_id=po.branch_id, user=user, allow_negative=allow_negative)
         else:
-            stages = [(op, _q(q)) for op, q in (r.get("stages") or []) if q and Decimal(q) > 0]
+            stages = [(st[0], _q(st[1]), st[2] if len(st) > 2 else None) for st in (r.get("stages") or [])
+                      if st[1] and Decimal(st[1]) > 0]
             if not stages:
                 raise ValidationError(f"{label}: texkarta yo'q — texjarayonni tanlang va bosqichlarga kv/miqdor kiriting")
             job = _job_from_stages(order, r.get("process"), stages, production_order=po, plan_end=po.plan_date,

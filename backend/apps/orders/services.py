@@ -175,8 +175,32 @@ def order_costing(order: Order) -> dict:
             row.update({"amount": str(q2(share)), "unit_cost": str(q2(share / Decimal(row["qty"]))) if Decimal(row["qty"]) else "0",
                         "basis": "smeta (A–C bloklar)", "in_total": False})
 
-    total_bag = a_bag + b_bag + c_bag + d_bag + p_bag
-    cost = a_conv + b_conv + c_conv + d_conv + p_conv
+    # A+ — ishlab chiqarishda qo'shimcha sarflangan / buyurtmadan qo'lda berilgan materiallar (qaytarilgani ayirilib)
+    x_rows, x_bag, x_conv = [], MoneyBag(), ZERO
+    from apps.production.services import order_material_moves
+    from apps.warehouse.models import StockMove
+
+    xm = {}
+    for mv in order_material_moves(order).select_related("material", "job"):
+        if mv.job_id and mv.job.techcard_id:
+            continue  # texkarta topshirig'i — mahsulot tannarxida (P)
+        sign = 1 if mv.type == StockMove.Type.OUT else -1
+        if mv.job_id is None or "qo'shimcha" in mv.note or (sign < 0 and "smeta" not in mv.note):
+            r = xm.setdefault(mv.material_id, {"name": mv.material.name, "unit": mv.material.get_unit_display(),
+                                                "qty": ZERO, "amount": ZERO, "currency": mv.currency})
+            r["qty"] += sign * mv.qty
+            r["amount"] += sign * mv.qty * mv.price
+    for mid, r in xm.items():
+        if r["qty"] <= 0:
+            continue
+        amt = max(ZERO, r["amount"])
+        x_bag.add(amt, r["currency"])
+        x_conv += conv(amt, r["currency"], order.date)
+        x_rows.append({"id": mid, "name": r["name"], "unit": r["unit"], "qty": str(r["qty"].normalize()),
+                       "currency": r["currency"], "amount": str(q2(amt))})
+
+    total_bag = a_bag + x_bag + b_bag + c_bag + d_bag + p_bag
+    cost = a_conv + x_conv + b_conv + c_conv + d_conv + p_conv
     profit = order.amount - cost
     margin = (profit / order.amount * 100) if order.amount else ZERO
     try:
@@ -197,7 +221,10 @@ def order_costing(order: Order) -> dict:
             "C": {"rows": c_rows, "total": c_bag.as_dict(), "converted": str(q2(c_conv))},
             "D": {"rows": d_rows, "total": d_bag.as_dict(), "converted": str(q2(d_conv))},
             "P": {"rows": p_rows, "total": p_bag.as_dict(), "converted": str(q2(p_conv))},
+            "X": {"rows": x_rows, "total": x_bag.as_dict(), "converted": str(q2(x_conv))},
         },
+        "summary": {"materials": str(q2(a_conv + x_conv)), "services": str(q2(b_conv)), "labor": str(q2(d_conv)),
+                    "expenses": str(q2(c_conv)), "goods": str(q2(p_conv))},
         "total": total_bag.as_dict(),
         "cost": str(q2(cost)),
         "amount": str(q2(order.amount)),

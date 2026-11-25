@@ -999,3 +999,17 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .amber { color: var(--amber); }
 .est-sync { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: var(--amber-soft); color: var(--amber); font-weight: 500; }
 .extra-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 11px; font-weight: 600; vertical-align: middle; }
+.cost-sum { max-width: 620px; }
+.cost-sum td { padding: 7px 10px; }
+.cost-sum tr.bold td { border-top: 1px solid var(--border); }
+.cost-sum tr.big td { font-size: 16px; }
+input.cell.changed { border-color: var(--amber); background: var(--amber-soft); }
+.job-group td { background: var(--surface-2, #f6f8fb); }
+.job-child td:first-child { padding-left: 28px; }
+.job-child td { font-size: 13px; }
+.prog-bar { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.prog-bar span { display: block; height: 100%; background: var(--primary); }
+.chip-picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 38px; }
+.chip-picker .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--primary-soft, #e8f0fe); color: var(--primary); font-size: 13px; font-weight: 500; }
+.chip-picker .chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+.chip-picker select { width: auto; min-width: 150px; }

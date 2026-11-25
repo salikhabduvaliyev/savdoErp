@@ -58,6 +58,8 @@ class Operation(TenantModel):
     piece_rate = money_field(help_text="Ishbay to'lov stavkasi, so'm / birlik")
     employee = models.ForeignKey("hr.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="operations",
                                  help_text="Mas'ul xodim: ijrochi ko'rsatilmasa ishbay haq shu xodimga yoziladi")
+    employees = models.ManyToManyField("hr.Employee", blank=True, related_name="assigned_operations",
+                                       help_text="Bosqichni bajaradigan xodimlar (topshiriqda avtomatik tanlanadi)")
     description = models.CharField(max_length=300, blank=True)
 
     class Meta:
@@ -301,13 +303,22 @@ class ProductionTask(TenantModel, TimeStamped):
     blocked_reason = models.CharField(max_length=300, blank=True)
     drawing = models.FileField(upload_to="drawings/", null=True, blank=True)
     note = models.CharField(max_length=300, blank=True)
+    employees = models.ManyToManyField("hr.Employee", blank=True, related_name="assigned_tasks",
+                                       help_text="Shu bosqichni bajaradigan xodimlar (ishbay haq ulardan biriga yoziladi)")
 
     class Meta:
         ordering = ["deadline", "position", "id"]
 
     def save(self, *args, **kwargs):
         self.department_id = self.operation.department_id
+        new = self.pk is None
         super().save(*args, **kwargs)
+        if new:  # bosqichga biriktirilgan xodimlar (start oynasida boshqacha tanlangan bo'lsa — o'sha)
+            emps = getattr(self, "_employees", None)
+            if emps is None:
+                emps = list(self.operation.employees.all()) or ([self.operation.employee] if self.operation.employee_id else [])
+            if emps:
+                self.employees.set(emps)
 
     @property
     def unit(self):

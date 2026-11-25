@@ -75,6 +75,25 @@ class NewFeatureRules(Base):
         pw = PieceworkEntry.objects.get(task=t1)
         self.assertEqual((pw.employee_id, pw.amount), (usta.id, D("10000")))  # bosqichning mas'ul xodimi
 
+    def test_stage_multiple_employees(self):
+        from apps.hr.models import Employee, PieceworkEntry
+        from apps.production.models import TechProcess
+        from apps.production.services import _job_from_stages, complete_stage
+
+        a, b = Employee.objects.create(full_name="A"), Employee.objects.create(full_name="B")
+        self.op_cut.piece_rate = 1000
+        self.op_cut.save()
+        self.op_cut.employees.set([a, b])
+        job = _job_from_stages(self.order, TechProcess.objects.create(name="P"), [(self.op_cut, D("5"))])
+        t = job.tasks.get()
+        self.assertEqual(set(t.employees.all()), {a, b})  # bosqich xodimlari topshiriqqa o'tdi
+        with self.assertRaises(ValidationError):
+            complete_stage(t, 1)  # bir nechta — ijrochini tanlash shart
+        complete_stage(t, 2, employee=b)
+        self.assertEqual(PieceworkEntry.objects.get(task=t).employee_id, b.id)
+        job2 = _job_from_stages(self.order, None, [(self.op_cut, D("1"), [a])])  # start oynasida tanlangan
+        self.assertEqual(list(job2.tasks.get().employees.all()), [a])
+
     def test_order_material_issue_and_return(self):
         from apps.production.services import _issue, _return, order_material_plan
 

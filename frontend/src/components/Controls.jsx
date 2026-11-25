@@ -167,3 +167,25 @@ export function DropMenu({ label, icon, items, align = 'left' }) {
     </div>
   )
 }
+
+/** Bir nechta qiymat tanlash (chiplar): value — [id], options — [[id, label]] */
+export function ChipPicker({ value = [], options = [], onChange, placeholder = '+ qo\'shish', disabled }) {
+  const sel = (value || []).map(String)
+  const label = (id) => options.find(([v]) => String(v) === String(id))?.[1] || id
+  return (
+    <div className="chip-picker">
+      {sel.map((id) => (
+        <span key={id} className="chip">
+          {label(id)}
+          {!disabled && <button type="button" className="chip-x" title="×" onClick={() => onChange(sel.filter((x) => x !== id).map(Number))}>×</button>}
+        </span>
+      ))}
+      {!disabled && (
+        <select value="" onChange={(e) => e.target.value && onChange([...sel, e.target.value].map(Number))}>
+          <option value="">{placeholder}</option>
+          {options.filter(([v]) => !sel.includes(String(v))).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      )}
+    </div>
+  )
+}

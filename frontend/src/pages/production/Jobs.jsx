@@ -18,7 +18,8 @@ const JOB_BADGE = { new: 'new', in_progress: 'in_production', done: 'done', canc
 /* ------------------------------------------------------------ bosqichni bajarish */
 export function CompleteStageModal({ task, onClose, onSaved }) {
   const emps = useFetch('/hr/employees/', { is_active: true })
-  const [v, setV] = useState({ qty: String(Number(task.remaining ?? (task.plan_qty - task.done_qty))), defect_qty: '0', employee: task.operation_employee ? String(task.operation_employee) : '', date: todayISO(), note: '' })
+  const assigned = task.assigned || []
+  const [v, setV] = useState({ qty: String(Number(task.remaining ?? (task.plan_qty - task.done_qty))), defect_qty: '0', employee: assigned.length === 1 ? String(assigned[0].id) : '', date: todayISO(), note: '' })
   const [extra, setExtra] = useState([])
   const [error, setError] = useState(null)
   const submit = async (e) => {
@@ -36,9 +37,9 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         <Field label={`Bajarildi, ${task.unit || ''}`}><NumInput step="any" min="0" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} required autoFocus /></Field>
         <Field label={tr("Brak")}><NumInput step="any" min="0" value={v.defect_qty} onChange={(e) => setV({ ...v, defect_qty: e.target.value })} /></Field>
         <Field label={tr("Ijrochi (ishbay haq hisoblanadi)")}>
-          <select value={v.employee} disabled={!!task.operation_employee} title={task.operation_employee ? tr('Bosqichga biriktirilgan xodim') : ''} onChange={(e) => setV({ ...v, employee: e.target.value })}>
-            <option value="">{tr("— men —")}</option>
-            {(emps.data || []).map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
+          <select value={v.employee} disabled={assigned.length === 1} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
+            <option value="">{assigned.length > 1 ? tr('— bajaruvchini tanlang —') : tr("— men —")}</option>
+            {(assigned.length ? assigned.map((x) => ({ id: x.id, full_name: x.name })) : (emps.data?.results || emps.data || [])).map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
           </select>
         </Field>
         <Field label={tr("Sana")}><DateInput value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
@@ -151,6 +152,30 @@ function JobEditModal({ job, tasks, onClose, onSaved }) {
 }
 const cleanQty = (x) => String(Number(x || 0))
 
+/* Topshiriqlar ro'yxati qatori (buyurtma ichida — "child": ish nomi bilan) */
+function JobRow({ j, onOpen, child }) {
+  return (
+    <tr className={'clickable' + (child ? ' job-child' : '')} onClick={() => onOpen(j.id)}>
+      <td className="bold">{child ? <span className="muted small">№{j.number}</span> : j.number}</td>
+      <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
+      <td>{child ? <b>{j.work_name || j.title}</b> : j.title}{!child && j.production_order_number && <div className="small muted">{tr('Ishlab chiqarish buyurtmasi №{n}', { n: j.production_order_number })}</div>}</td>
+      <td className="num">{qty(j.qty)} {j.product_unit}</td>
+      <td className="num">{j.techcard ? qty(j.produced_qty) : '—'}</td>
+      <td style={{ minWidth: 200 }}>
+        <div style={{ display: 'flex', gap: 3 }}>
+          {j.stages.map((s) => (
+            <span key={s.id} title={`${s.operation}: ${qty(s.done_qty)}/${qty(s.plan_qty)}`}
+              style={{ flex: 1, height: 8, borderRadius: 4, background: s.status === 'done' ? '#12a05c' : s.progress > 0 ? 'var(--primary)' : 'var(--surface-3)' }} />
+          ))}
+        </div>
+        <div className="small muted">{Math.round(j.progress * 100)}%{child && (() => { const c = j.stages.find((s) => s.status !== 'done'); return c ? ` · ${tr('hozir')}: ${c.operation}` : '' })()}</div>
+      </td>
+      <td className={j.plan_end && j.plan_end < todayISO() && !['done', 'cancelled'].includes(j.status) ? 'red' : ''}>{date(j.plan_end)}</td>
+      <td><Badge kind={JOB_BADGE[j.status]}>{j.status_display}</Badge></td>
+    </tr>
+  )
+}
+
 /* ------------------------------------------------------------ topshiriq kartasi */
 export function JobCard({ id, onClose, onChanged }) {
   const { user } = useAuth()
@@ -251,7 +276,16 @@ export function JobsTab() {
   const { data, error } = useFetch('/production/jobs/', params)
   const [form, setForm] = useState(false)
   const [open, setOpen] = useState(null)
+  const [exp, setExp] = useState({})
   const rows = data || []
+  // bitta buyurtma — bitta qator; ichida har bir ish (ПВХ, ТЕРМО…)
+  const groups = []
+  const byOrder = {}
+  for (const j of rows) {
+    if (!j.order) { groups.push({ key: 'j' + j.id, jobs: [j] }); continue }
+    if (!byOrder[j.order]) { byOrder[j.order] = { key: 'o' + j.order, order: j.order, order_number: j.order_number, client: j.client_name, jobs: [] }; groups.push(byOrder[j.order]) }
+    byOrder[j.order].jobs.push(j)
+  }
   return (
     <>
       <div className="stats">
@@ -278,26 +312,36 @@ export function JobsTab() {
           <table className="t">
             <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Ishlab chiqarildi")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
-              {rows.map((j) => (
-                <tr key={j.id} className="clickable" onClick={() => setOpen(j.id)}>
-                  <td className="bold">{j.number}</td>
-                  <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
-                  <td>{j.title}{j.production_order_number && <div className="small muted">Ishlab chiqarish buyurtmasi №{j.production_order_number}</div>}</td>
-                  <td className="num">{qty(j.qty)} {j.product_unit}</td>
-                  <td className="num">{j.techcard ? qty(j.produced_qty) : '—'}</td>
-                  <td style={{ minWidth: 200 }}>
-                    <div style={{ display: 'flex', gap: 3 }}>
-                      {j.stages.map((s) => (
-                        <span key={s.id} title={`${s.operation}: ${qty(s.done_qty)}/${qty(s.plan_qty)}`}
-                          style={{ flex: 1, height: 8, borderRadius: 4, background: s.status === 'done' ? '#12a05c' : s.progress > 0 ? 'var(--primary)' : 'var(--surface-3)' }} />
-                      ))}
-                    </div>
-                    <div className="small muted">{Math.round(j.progress * 100)}%</div>
-                  </td>
-                  <td className={j.plan_end && j.plan_end < todayISO() && !['done', 'cancelled'].includes(j.status) ? 'red' : ''}>{date(j.plan_end)}</td>
-                  <td><Badge kind={JOB_BADGE[j.status]}>{j.status_display}</Badge></td>
-                </tr>
-              ))}
+              {groups.map((g) => {
+                if (!g.order) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
+                const isOpen = !!exp[g.key]
+                const act = g.jobs.filter((j) => j.status !== 'cancelled')
+                const base = act.length ? act : g.jobs
+                const prog = base.reduce((a, j) => a + j.progress, 0) / base.length
+                const st = base.every((j) => j.status === 'done') ? 'done' : base.some((j) => ['in_progress', 'done'].includes(j.status)) ? 'in_progress' : base.every((j) => j.status === 'cancelled') ? 'cancelled' : 'new'
+                const ends = base.map((j) => j.plan_end).filter(Boolean).sort()
+                const end = ends[ends.length - 1]
+                const late = end && end < todayISO() && !['done', 'cancelled'].includes(st)
+                return [
+                  <tr key={g.key} className="clickable job-group" onClick={() => setExp((e) => ({ ...e, [g.key]: !e[g.key] }))}>
+                    <td className="bold"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} /> {g.order_number}</td>
+                    <td className="dt-cell">{dateTime(g.jobs[0].date, g.jobs[0].created_at)}</td>
+                    <td>
+                      <b>{tr('Buyurtma №{n}', { n: g.order_number })}</b>{g.client && <span className="muted"> · {g.client}</span>}
+                      <div className="small muted">{g.jobs.map((j) => `${j.work_name || '—'} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
+                    </td>
+                    <td className="num">{tr('{n} ta ish', { n: g.jobs.length })}</td>
+                    <td className="num">—</td>
+                    <td style={{ minWidth: 200 }}>
+                      <div className="prog-bar"><span style={{ width: `${Math.round(prog * 100)}%` }} /></div>
+                      <div className="small muted">{Math.round(prog * 100)}%</div>
+                    </td>
+                    <td className={late ? 'red' : ''}>{date(end)}</td>
+                    <td><Badge kind={JOB_BADGE[st]}>{JOB_STATUSES.find(([k]) => k === st)?.[1]}</Badge></td>
+                  </tr>,
+                  ...(isOpen ? g.jobs.map((j) => <JobRow key={j.id} j={j} onOpen={setOpen} child />) : []),
+                ]
+              })}
               {!rows.length && <tr><td colSpan={8} className="empty">{tr("Topshiriqlar yo'q")}</td></tr>}
             </tbody>
           </table>

@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from apps.accounts.permissions import module_perm
 from apps.core.money import q2
 from apps.core.tenancy import current_branch_id
+from apps.hr.models import Employee
 
 from . import services
 from .models import (
@@ -58,8 +59,15 @@ class OperationSerializer(serializers.ModelSerializer):
     unit_display = serializers.CharField(source="get_unit_display", read_only=True)
     employee_name = serializers.CharField(source="employee.full_name", read_only=True, default=None)
     department = serializers.PrimaryKeyRelatedField(queryset=Department.objects, required=False)
+    employees = serializers.PrimaryKeyRelatedField(many=True, required=False, queryset=Employee.objects)
+    employees_names = serializers.SerializerMethodField()
+
+    def get_employees_names(self, obj):
+        return [e.full_name for e in obj.employees.all()]
 
     def validate(self, attrs):
+        if "employees" in attrs:  # birinchisi — asosiy (eski maydon bilan moslik)
+            attrs["employee"] = attrs["employees"][0] if attrs["employees"] else None
         # bo'lim ko'rsatilmasa — umumiy "Ishlab chiqarish" bo'limi (topshiriqlar va bo'lim ekrani uchun ichki kerak)
         if not attrs.get("department") and not getattr(self.instance, "department_id", None):
             attrs["department"], _ = Department.objects.get_or_create(name="Ishlab chiqarish", defaults={"sequence": 100})
@@ -68,7 +76,8 @@ class OperationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Operation
         fields = ["id", "name", "department", "department_name", "unit", "unit_display",
-                  "default_rate", "rate_currency", "piece_rate", "employee", "employee_name", "description"]
+                  "default_rate", "rate_currency", "piece_rate", "employee", "employee_name", "employees", "employees_names",
+                  "description"]
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
@@ -407,7 +416,8 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
     def get_stages(self, obj):
         return [{"id": s.id, "operation": s.operation_id, "operation_name": s.operation.name,
                  "department": s.operation.department.name if s.operation.department_id else None,
-                 "employee": s.operation.employee.full_name if s.operation.employee_id else None,
+                 "employee": ", ".join(e.full_name for e in s.operation.employees.all())
+                 or (s.operation.employee.full_name if s.operation.employee_id else None),
                  "unit": s.operation.get_unit_display(), "qty": str(s.qty)}
                 for s in obj.stages.select_related("operation__department", "operation__employee")]
 
@@ -512,7 +522,10 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
                 op = Operation.objects.filter(pk=st.get("operation")).first()
                 if op is None:
                     raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
-                stages.append((op, Decimal(str(st.get("qty") or 0))))
+                emps = None
+                if isinstance(st.get("employees"), list):
+                    emps = list(Employee.objects.filter(pk__in=[int(x) for x in st["employees"] if str(x).isdigit()]))
+                stages.append((op, Decimal(str(st.get("qty") or 0)), emps))
             rows.append({"item": item, "qty": qty, "stages": stages,
                          "process": TechProcess.objects.filter(pk=r.get("process")).first() if r.get("process") else None})
         allow = bool(d.get("allow_negative")) or SystemSettings.load().production_without_stock
@@ -576,6 +589,10 @@ class TaskSerializer(serializers.ModelSerializer):
     job_title = serializers.SerializerMethodField()
     operation_name = serializers.CharField(source="operation.name", read_only=True)
     operation_employee = serializers.IntegerField(source="operation.employee_id", read_only=True, default=None)
+    assigned = serializers.SerializerMethodField()
+
+    def get_assigned(self, obj):
+        return [{"id": e.id, "name": e.full_name} for e in obj.employees.all()]
     department_name = serializers.CharField(source="department.name", read_only=True)
     unit = serializers.CharField(source="operation.get_unit_display", read_only=True)
     piece_rate = serializers.DecimalField(source="operation.piece_rate", max_digits=18, decimal_places=2, read_only=True)
@@ -595,7 +612,7 @@ class TaskSerializer(serializers.ModelSerializer):
         model = ProductionTask
         fields = ["flow",
             "id", "job", "job_number", "job_title", "position", "order", "order_number", "client_name", "operation",
-            "operation_name", "operation_employee", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
+            "operation_name", "operation_employee", "assigned", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
             "remaining", "defect_qty", "status", "status_display", "progress", "deadline", "planned_date",
             "is_overdue", "overdue_days", "started_at", "finished_at", "blocked_reason", "drawing", "note", "materials",
             "order_files",
@@ -646,6 +663,8 @@ class JobSerializer(serializers.ModelSerializer):
     product_unit = serializers.SerializerMethodField()
     progress = serializers.SerializerMethodField()
     order_number = serializers.IntegerField(source="order.number", read_only=True, default=None)
+    client_name = serializers.CharField(source="order.client.name", read_only=True, default=None)
+    work_name = serializers.SerializerMethodField()
     production_order_number = serializers.IntegerField(source="production_order.number", read_only=True, default=None)
     techcard_name = serializers.CharField(source="techcard.name", read_only=True, default=None)
     process_name = serializers.CharField(source="process.name", read_only=True, default=None)
@@ -658,7 +677,7 @@ class JobSerializer(serializers.ModelSerializer):
         model = ProductionJob
         fields = ["id", "number", "date", "created_at", "title", "po_item", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
                   "order_files", "order",
-                  "order_number", "production_order", "production_order_number", "qty", "produced_qty", "product_unit",
+                  "order_number", "client_name", "work_name", "production_order", "production_order_number", "qty", "produced_qty", "product_unit",
                   "materials_warehouse", "materials_warehouse_name", "products_warehouse", "products_warehouse_name",
                   "plan_start", "plan_end", "started_at", "finished_at", "capitalized", "progress", "note", "stages"]
         read_only_fields = ["status", "produced_qty", "started_at", "finished_at", "capitalized", "order", "production_order"]
@@ -668,6 +687,15 @@ class JobSerializer(serializers.ModelSerializer):
 
     def get_order_files(self, obj):
         return _order_files(obj.order, self.context.get("request"))
+
+    def get_work_name(self, obj):
+        """Buyurtma ichidagi ish nomi: ПВХ, ТЕРМО… yoki mahsulot / texjarayon."""
+        if obj.po_item_id:
+            it = obj.po_item
+            return it.name or (it.product.name if it.product_id else (it.techcard.product.name if it.techcard_id else None))
+        if obj.techcard_id:
+            return obj.techcard.product.name
+        return obj.process.name if obj.process_id else None
 
     def get_progress(self, obj):
         return float(round(obj.progress, 3))
@@ -820,11 +848,13 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def _employee(self, task=None):
         """Ijrochi: bosqichga biriktirilgan xodim (har doim) → so'rovda ko'rsatilgan → joriy foydalanuvchi."""
-        from apps.hr.models import Employee
-
-        if task is not None and task.operation.employee_id:
-            return task.operation.employee
         emp_id = self.request.data.get("employee")
+        if task is not None and not emp_id:
+            assigned = list(task.employees.all())
+            if len(assigned) == 1:
+                return assigned[0]
+            if not assigned and task.operation.employee_id:
+                return task.operation.employee
         if emp_id:
             return Employee.objects.filter(pk=emp_id).first()
         return getattr(self.request.user, "employee", None)

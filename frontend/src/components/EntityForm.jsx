@@ -1,3 +1,4 @@
+import { ChipPicker } from './Controls'
 import { useState } from 'react'
 import api, { errorText } from '../api'
 import { Field, FullPage, Modal, toast } from './ui'
@@ -13,7 +14,7 @@ import { DateInput, NumInput } from './Inputs'
 export default function EntityForm({ title, url, item, fields, defaults = {}, onClose, onSaved, wide, extra, dialog, deletable = true }) {
   const [values, setValues] = useState(() => {
     const v = { ...defaults, ...(item || {}) }
-    fields.forEach((f) => { if (v[f.name] === undefined || v[f.name] === null) v[f.name] = f.type === 'checkbox' ? false : '' })
+    fields.forEach((f) => { if (v[f.name] === undefined || v[f.name] === null) v[f.name] = f.type === 'checkbox' ? false : f.type === 'multi' ? [] : '' })
     return v
   })
   const [error, setError] = useState(null)
@@ -73,6 +74,8 @@ ${t(title)}` : ''))) return
                 {(f.options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             )
+          } else if (f.type === 'multi') {
+            input = <ChipPicker value={values[f.name] || []} options={f.options || []} onChange={(v) => set(f.name, v)} disabled={f.readOnly} placeholder={f.placeholder || t("+ qo'shish")} />
           } else if (f.type === 'textarea') {
             input = <textarea rows={2} value={values[f.name] ?? ''} onChange={(e) => set(f.name, e.target.value)} {...common} />
           } else if (f.type === 'checkbox') {

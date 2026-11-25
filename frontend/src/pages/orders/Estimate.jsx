@@ -28,12 +28,11 @@ function MaterialAdder({ estimateId, onAdded }) {
   )
 }
 
-/* Qatordagi qiymatni o'zgartirish (blur/Enter da saqlanadi) */
-function CellNum({ value, onSave, width = 100 }) {
-  const [v, setV] = useState(String(Number(value)))
-  const save = () => { if (String(Number(value)) !== String(Number(v || 0))) onSave(v || 0) }
-  return <NumInput className="cell num" style={{ width }} value={v} onChange={(e) => setV(e.target.value)} onBlur={save}
-    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+/* Qatordagi qiymat — qoralama; "Saqlash" bosilganda hammasi birga saqlanadi */
+function CellNum({ value, draft, onChange, width = 100 }) {
+  const v = draft !== undefined ? draft : String(Number(value))
+  return <NumInput className={'cell num' + (draft !== undefined ? ' changed' : '')} style={{ width }} value={v}
+    onChange={(e) => onChange(String(Number(value)) === String(Number(e.target.value || 0)) ? undefined : e.target.value)} />
 }
 
 function AddServiceRow({ estimateId, operations, employees, onAdded }) {
@@ -81,15 +80,35 @@ export default function Estimate({ order }) {
   const operations = useFetch('/production/operations/')
   const employees = useFetch('/hr/employees/', { is_active: true })
   const empList = employees.data?.results || employees.data || []
-  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState({})   // { "materials:5": { qty: "2" } }
+  const [saving, setSaving] = useState(false)
+  const editing = true
 
   if (!data) return <Loading error={error} />
   const est = data.estimate
   const A = data.blocks.A, B = data.blocks.B, C = data.blocks.C, Dd = data.blocks.D
   const profit = Number(data.profit)
+  const sm = data.summary || {}
 
-  const patch = async (kind, id, body) => {
-    try { await api.patch(`/orders/estimate-${kind}/${id}/`, body); reload() } catch (e) { toast(errorText(e), true) }
+  const dv = (kind, id, f) => draft[`${kind}:${id}`]?.[f]
+  const setD = (kind, id, f, v) => setDraft((d) => {
+    const k = `${kind}:${id}`
+    const row = { ...(d[k] || {}) }
+    if (v === undefined) delete row[f]; else row[f] = v
+    const out = { ...d }
+    if (Object.keys(row).length) out[k] = row; else delete out[k]
+    return out
+  })
+  const dirty = Object.keys(draft).length > 0
+  const saveAll = async () => {
+    setSaving(true)
+    try {
+      for (const [k, body] of Object.entries(draft)) {
+        const [kind, id] = k.split(':')
+        await api.patch(`/orders/estimate-${kind}/${id}/`, Object.fromEntries(Object.entries(body).map(([f, v]) => [f, v === '' ? (f === 'employee' ? null : 0) : v])))
+      }
+      setDraft({}); toast(t('Saqlandi')); reload()
+    } catch (e) { toast(errorText(e), true) } finally { setSaving(false) }
   }
   const del = async (kind, id) => {
     try {
@@ -104,9 +123,10 @@ export default function Estimate({ order }) {
   return (
     <>
       <div className="est-head">
-        <button className={'btn' + (editing ? ' primary' : '')} onClick={() => setEditing((e) => !e)}>
-          <Icon name={editing ? 'check' : 'edit'} size={15} /> {editing ? t('Tayyor') : t('Tahrirlash')}
+        <button className="btn primary" disabled={!dirty || saving} onClick={saveAll} title={dirty ? '' : t("O'zgarish yo'q")}>
+          <Icon name="save" size={15} /> {t('Saqlash')}
         </button>
+        {dirty && <button className="btn" disabled={saving} onClick={() => setDraft({})}>{t('Bekor')}</button>}
         <div>
           <h2 style={{ display: 'inline', marginRight: 8 }}>{t('Smeta')}</h2>
           <span className="muted small">{t('Buyurtma valyutasi')}: {cur(data.currency)} · {t('Kurs')}: {data.rate ? `1 USD = ${qty(data.rate)} ${t("so'm")} (${date(order.date)})` : t('kiritilmagan')}</span>
@@ -124,15 +144,15 @@ export default function Estimate({ order }) {
               <tr key={r.id}>
                 <td>{r.material_name}</td>
                 <td className={'num ' + (Number(r.stock) < Number(r.qty_with_waste) ? 'red' : 'muted')} title={t('Ombordagi qoldiq')}>{qty(r.stock || 0)} {t(r.unit)}</td>
-                <td className="num">{editing ? <><CellNum value={r.qty} width={90} onSave={(x) => patch('materials', r.id, { qty: x })} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
-                <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} onSave={(x) => patch('materials', r.id, { waste_pct: x })} /> : `${qty(r.waste_pct)}%`}</td>
-                <td className="num">{editing ? <CellNum value={r.price} width={120} onSave={(x) => patch('materials', r.id, { price: x })} /> : money(r.price, r.currency)}</td>
+                <td className="num">{editing ? <><CellNum value={r.qty} width={90} draft={dv('materials', r.id, 'qty')} onChange={(x) => setD('materials', r.id, 'qty', x)} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
+                <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setD('materials', r.id, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
+                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : money(r.price, r.currency)}</td>
                 <td>{cur(r.currency)}</td>
                 <td className="num">{money(r.amount, r.currency)}</td>
                 <td className="num">{editing && <IconBtn icon="delete" danger title="O'chirish" onClick={() => del('materials', r.id)} />}</td>
               </tr>
             ))}
-            {!A.rows.length && <tr><td colSpan={8} className="muted small">{t("Materiallar yo'q")}{editing ? '' : ` — ${t("«Tahrirlash» bosib qo'shing")}`}</td></tr>}
+            {!A.rows.length && <tr><td colSpan={8} className="muted small">{t("Materiallar yo'q")}</td></tr>}
           </tbody>
         </table>
         {editing && est && <MaterialAdder estimateId={est.id} onAdded={reload} />}
@@ -148,14 +168,14 @@ export default function Estimate({ order }) {
                 <td>{r.operation_name}</td>
                 <td className="small">{r.department}</td>
                 <td>{editing ? (
-                  <select className="cell" value={r.employee || ''} onChange={(e) => patch('services', r.id, { employee: e.target.value || null })}>
+                  <select className="cell" value={dv('services', r.id, 'employee') ?? (r.employee || '')} onChange={(e) => setD('services', r.id, 'employee', String(e.target.value) === String(r.employee || '') ? undefined : e.target.value)}>
                     <option value="">{t('— xodim —')}</option>
                     {empList.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
                   </select>
                 ) : (r.employee_name || <span className="muted">—</span>)}</td>
-                <td className="num">{editing ? <CellNum value={r.qty} width={90} onSave={(x) => patch('services', r.id, { qty: x })} /> : qty(r.qty)}</td>
+                <td className="num">{editing ? <CellNum value={r.qty} width={90} draft={dv('services', r.id, 'qty')} onChange={(x) => setD('services', r.id, 'qty', x)} /> : qty(r.qty)}</td>
                 <td>{t(r.unit)}</td>
-                <td className="num">{editing ? <CellNum value={r.rate} width={110} onSave={(x) => patch('services', r.id, { rate: x })} /> : money(r.rate, r.currency)}</td>
+                <td className="num">{editing ? <CellNum value={r.rate} width={110} draft={dv('services', r.id, 'rate')} onChange={(x) => setD('services', r.id, 'rate', x)} /> : money(r.rate, r.currency)}</td>
                 <td>{cur(r.currency)}</td>
                 <td className="num">{money(r.amount, r.currency)}</td>
                 <td className="num">{editing && <IconBtn icon="delete" danger title="O'chirish" onClick={() => del('services', r.id)} />}</td>
@@ -220,18 +240,36 @@ export default function Estimate({ order }) {
         </div>
       )}
 
+      {data.blocks.X?.rows.length > 0 && (
+        <div className="card">
+          <div className="card-head"><h3>{t("A+. Qo'shimcha materiallar (ishlab chiqarishda sarflangan)")}</h3>{blockTotal(data.blocks.X)}</div>
+          <table className="t">
+            <thead><tr><th>{t('Material')}</th><th className="num">{t('Miqdor')}</th><th>{t('Valyuta')}</th><th className="num">{t('Summa')}</th></tr></thead>
+            <tbody>
+              {data.blocks.X.rows.map((r) => (
+                <tr key={r.id}><td>{r.name} <span className="extra-tag">{t("qo'shimcha")}</span></td><td className="num">{qty(r.qty)} {t(r.unit)}</td><td>{cur(r.currency)}</td><td className="num">{money(r.amount, r.currency)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="card" style={{ borderColor: profit < 0 ? 'var(--red)' : 'var(--border)' }}>
         <h3 style={{ marginBottom: 10 }}>{t("Jami tannarx va foyda")}</h3>
-        <div className="stats" style={{ marginBottom: 0 }}>
-          <div><div className="muted small">{t("Tannarx (valyuta bo'yicha)")}</div><div className="bold"><MoneyBag bag={data.total} /></div></div>
-          <div><div className="muted small">Tannarx ({cur(data.currency)}ga keltirilgan)</div><div className="bold">{money(data.cost, data.currency)}</div></div>
-          <div><div className="muted small">{t("Buyurtma summasi")}</div><div className="bold">{money(data.amount, data.currency)}</div></div>
-          <div>
-            <div className="muted small">{t("Foyda · rentabellik")}</div>
-            <div className={'bold ' + (profit < 0 ? 'red' : 'green')}>{money(data.profit, data.currency)} · {data.margin_pct}%</div>
-          </div>
-        </div>
-        <div className="hint">{t("A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs; P — jo'natilgani sotuvdagi haqiqiy tannarx, qolgani ombordagi o'rtacha tannarx. Rentabellik = foyda / buyurtma summasi.")}</div>
+        <table className="t cost-sum">
+          <tbody>
+            <tr><td>{t("Materiallar (smeta A + qo'shimcha)")}</td><td className="num">{money(sm.materials, data.currency)}</td></tr>
+            {Number(sm.services) > 0 && <tr><td>{t('Xizmatlar (smeta B)')}</td><td className="num">{money(sm.services, data.currency)}</td></tr>}
+            <tr><td>{t('Ish haqi (ishbay, D)')}</td><td className="num">{money(sm.labor, data.currency)}</td></tr>
+            <tr><td>{t('Xarajatlar (C)')}</td><td className="num">{money(sm.expenses, data.currency)}</td></tr>
+            {Number(sm.goods) > 0 && <tr><td>{t('Tovar va mahsulotlar (P)')}</td><td className="num">{money(sm.goods, data.currency)}</td></tr>}
+            <tr className="bold"><td>{t('Jami tannarx')}</td><td className="num">{money(data.cost, data.currency)}</td></tr>
+            <tr><td>{t('Shartnoma summasi')}</td><td className="num">{money(data.amount, data.currency)}</td></tr>
+            <tr className={'bold big ' + (profit < 0 ? 'red' : 'green')}><td>{t('Sof foyda')} · {t('rentabellik')} {data.margin_pct}%</td><td className="num">{money(data.profit, data.currency)}</td></tr>
+          </tbody>
+        </table>
+        {Object.keys(data.total).length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{t("Tannarx (valyuta bo'yicha)")}: <MoneyBag bag={data.total} inline /></div>}
+        <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Xizmatlar + Ish haqi + Xarajatlar + Tovarlar). A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>
     </>
   )

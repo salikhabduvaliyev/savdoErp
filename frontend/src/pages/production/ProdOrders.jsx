@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { SearchSelect, usePager } from '../../components/Controls'
+import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../components/ui'
@@ -116,6 +116,9 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const ops = useFetch('/production/operations/')
   const opList = ops.data?.results || ops.data || []
   const procList = procs.data?.results || procs.data || []
+  const emps = useFetch('/hr/employees/', { is_active: true })
+  const empOpts = (emps.data?.results || emps.data || []).map((x) => [x.id, x.full_name])
+  const opEmps = (opId) => { const op = opList.find((o) => String(o.id) === String(opId)); return op ? (op.employees?.length ? op.employees : op.employee ? [op.employee] : []) : [] }
   const def = whs.data?.[0]?.id || ''
   const [w, setW] = useState({ materials_warehouse: '', products_warehouse: '' })
   const mw = w.materials_warehouse || def
@@ -155,7 +158,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       const { data } = await api.post(`/production/orders/${po.id}/start/`, {
         materials_warehouse: needWh ? mw : null, products_warehouse: needWh ? pw : null,
         items: chosen.map((i) => ({ item: i.id, qty: rows[i.id].qty, process: rows[i.id].process || null,
-          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0 })) })),
+          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, employees: st.employees ?? opEmps(st.operation) })) })),
       })
       toast(tr('Ish boshlandi: {n} ta topshiriq', { n: data.created }))
       onStarted()
@@ -199,12 +202,14 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                         {r.stages.map((st, k) => {
                           const op = opList.find((o) => String(o.id) === String(st.operation))
                           return (
-                            <label key={k} className="po-stage-cell">
+                            <div key={k} className="po-stage-cell">
                               <span className="small">{k + 1}. {op?.name || '—'} <span className="muted">· {op?.department_name || ''}</span></span>
                               <span className="po-stage-in"><NumInput className="cell num" value={st.qty}
                                 onChange={(e) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />
                                 <span className="small muted">{tr(op?.unit_display || '')}</span></span>
-                            </label>
+                              <ChipPicker value={st.employees ?? opEmps(st.operation)} options={empOpts} placeholder={tr('+ xodim')}
+                                onChange={(v) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, employees: v } : x)) })} />
+                            </div>
                           )
                         })}
                       </div>

@@ -306,12 +306,12 @@ export function StagesTab() {
           {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Bosqich")}</button>}
         </div>
         <table className="t">
-          <thead><tr><th>{t("Bosqich")}</th><th>{t("Mas'ul xodim (haq shu xodimga)")}</th><th>{t("Birlik")}</th><th className="num">{t("Ishbay stavka")}</th><th className="num">{t("Xizmat narxi (smeta)")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Bosqich")}</th><th>{t("Bajaruvchi xodimlar")}</th><th>{t("Birlik")}</th><th className="num">{t("Ishbay stavka")}</th><th className="num">{t("Xizmat narxi (smeta)")}</th><th /></tr></thead>
           <tbody>
             {data.map((o) => (
               <tr key={o.id} className="clickable" onClick={() => canEdit(user, 'production') && setForm({ item: o })}>
                 <td className="bold">{o.name}{o.description && <div className="small muted">{o.description}</div>}</td>
-                <td>{o.employee_name || <span className="red small">{t('biriktirilmagan')}</span>}</td>
+                <td>{(o.employees_names || []).length ? o.employees_names.join(', ') : <span className="red small">{t('biriktirilmagan')}</span>}</td>
                 <td>{t(o.unit_display)}</td>
                 <td className="num">{money(o.piece_rate, 'UZS')}</td>
                 <td className="num">{money(o.default_rate, o.rate_currency)}</td>
@@ -323,12 +323,12 @@ export function StagesTab() {
       </div>
       <div className="legend"><span>{t("Bosqich — ishlab chiqarishning bitta qadami. Ishbay stavka × bajarilgan miqdor bosqichga biriktirilgan xodimning oyligi va KPI'siga yoziladi.")}</span></div>
       {form && (
-        <EntityForm title={form.item ? form.item.name : 'Yangi bosqich'} url="/production/operations/" item={form.item}
+        <EntityForm title={form.item ? form.item.name : 'Yangi bosqich'} url="/production/operations/" item={form.item ? { ...form.item, employees: form.item.employees?.length ? form.item.employees : (form.item.employee ? [form.item.employee] : []) } : null}
           fields={[
             { name: 'name', label: t("Nomi"), required: true },
             { name: 'unit', label: t("O'lchov birligi"), type: 'select', options: UNITS, noEmpty: true },
             { name: 'piece_rate', label: t("Ishbay stavka, so'm / birlik"), type: 'number' },
-            { name: 'employee', label: t("Mas'ul xodim (ishbay haq shu xodimga yoziladi)"), type: 'select', options: (emps.data || []).map((x) => [x.id, x.full_name]) },
+            { name: 'employees', label: t("Bajaruvchi xodimlar (topshiriqda avtomatik tanlanadi, ishbay haq bajargan xodimga)"), type: 'multi', full: true, placeholder: t("+ xodim qo'shish"), options: (emps.data?.results || emps.data || []).map((x) => [x.id, x.full_name]) },
             { name: 'default_rate', label: t("Xizmat narxi (smeta B blok)"), type: 'number' },
             { name: 'rate_currency', label: t("Xizmat narxi valyutasi"), type: 'select', options: CUR, noEmpty: true },
             { name: 'description', label: t("Tavsif"), full: true },

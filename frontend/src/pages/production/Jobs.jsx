@@ -37,8 +37,8 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         <Field label={`Bajarildi, ${task.unit || ''}`}><NumInput step="any" min="0" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} required autoFocus /></Field>
         <Field label={tr("Brak")}><NumInput step="any" min="0" value={v.defect_qty} onChange={(e) => setV({ ...v, defect_qty: e.target.value })} /></Field>
         <Field label={tr("Ijrochi (ishbay haq hisoblanadi)")}>
-          <select value={v.employee} disabled={assigned.length === 1} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
-            <option value="">{assigned.length > 1 ? tr('— bajaruvchini tanlang —') : tr("— men —")}</option>
+          <select value={v.employee} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
+            <option value="">{assigned.length ? tr('— bajaruvchini tanlang —') : tr("— men —")}</option>
             {(assigned.length ? assigned.map((x) => ({ id: x.id, full_name: x.name })) : (emps.data?.results || emps.data || [])).map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
           </select>
         </Field>

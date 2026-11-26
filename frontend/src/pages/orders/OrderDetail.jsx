@@ -346,6 +346,7 @@ function OrderMaterials({ order }) {
                 <td><Icon name={open[m.material] ? 'chevron-down' : 'chevron-right'} size={13} /> {m.code && <b className="pos-code">{m.code}</b>} {m.name}
                   {Number(m.extra) > 0 && <span className="extra-tag">{tr("qo'shimcha")}</span>}</td>
                 <td className="num bold">{Number(m.issued) ? `${qty(m.issued)} ${tr(m.unit)}` : '—'}
+                  {Number(m.need) > 0 && <div className="small muted">{tr('reja')}: {qty(m.need)}</div>}
                   {Number(m.extra) > 0 && Number(m.extra) < Number(m.issued) && <div className="small amber">{tr("shundan qo'shimcha")}: {qty(m.extra)}</div>}</td>
                 <td className={'num ' + (Number(m.stock) < 0 ? 'red' : '')}>{qty(m.stock)}</td>
                 <td className="num">{Number(m.stock_reserved) ? qty(m.stock_reserved) : '—'}{Number(m.reserved) > 0 && <div className="small muted">{tr('shu buyurtma')}: {qty(m.reserved)}</div>}</td>

@@ -481,14 +481,15 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
                     warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qaytarildi")
 
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
-    assigned = list(task.employees.all())
-    if assigned and employee not in assigned:
+    # ijrochi: ko'rsatilgan xodim (rahbar istalgan biriktirilganni tanlaydi); ko'rsatilmasa — yagona biriktirilgan
+    if employee is None:
+        assigned = list(task.employees.all()) or list(task.operation.employees.all())
         if len(assigned) == 1:
             employee = assigned[0]
-        else:
+        elif len(assigned) > 1:
             raise ValidationError("Ijrochini tanlang: " + ", ".join(e.full_name for e in assigned))
-    elif not assigned and task.operation.employee_id:
-        employee = task.operation.employee
+        elif task.operation.employee_id:
+            employee = task.operation.employee
     rate = task.operation.piece_rate or ZERO
     amount = ZERO
     if employee is not None and rate:
@@ -799,8 +800,9 @@ def order_material_plan(order):
         t, g = ediff.get(r["material"], (None, None))
         r["est_target"] = str(_q(t)) if t is not None else None
         r["est_diff"] = str(_q(t - g)) if t is not None else "0"
-    # faqat ishlatilgan (berilgani bor) yoki smeta bo'yicha hali berilishi/qaytarilishi kerak bo'lganlar
-    rows = [r for r in rows if Decimal(r["issued"]) != 0 or Decimal(r["est_diff"]) != 0]
+    # buyurtmaning umumiy materiallari: rejada (smeta / texkarta) borlari + berilganlari (qo'shimchalar ham);
+    # smetadan olib tashlangan va berilmagani ko'rinmaydi
+    rows = [r for r in rows if Decimal(r["need"]) > 0 or Decimal(r["issued"]) != 0 or Decimal(r["est_diff"]) != 0]
     rows.sort(key=lambda x: x["name"])
     return {"products": products, "rows": rows, "est_progress": str(_q((estimate_progress(order) or ZERO) * 100)),
             "est_out_of_sync": any(Decimal(r["est_diff"]) != 0 for r in rows)}

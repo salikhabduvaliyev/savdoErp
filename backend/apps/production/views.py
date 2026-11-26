@@ -592,7 +592,13 @@ class TaskSerializer(serializers.ModelSerializer):
     assigned = serializers.SerializerMethodField()
 
     def get_assigned(self, obj):
-        return [{"id": e.id, "name": e.full_name} for e in obj.employees.all()]
+        """Topshiriqqa biriktirilganlar + bosqichning hozirgi xodimlari (keyin qo'shilganlar ham)."""
+        out, seen = [], set()
+        for e in list(obj.employees.all()) + list(obj.operation.employees.all()):
+            if e.id not in seen:
+                seen.add(e.id)
+                out.append({"id": e.id, "name": e.full_name})
+        return out
     department_name = serializers.CharField(source="department.name", read_only=True)
     unit = serializers.CharField(source="operation.get_unit_display", read_only=True)
     piece_rate = serializers.DecimalField(source="operation.piece_rate", max_digits=18, decimal_places=2, read_only=True)
@@ -847,13 +853,16 @@ class TaskViewSet(viewsets.ModelViewSet):
         return qs
 
     def _employee(self, task=None):
-        """Ijrochi: bosqichga biriktirilgan xodim (har doim) → so'rovda ko'rsatilgan → joriy foydalanuvchi."""
+        """Ijrochi: so'rovda ko'rsatilgan → yagona biriktirilgan → bo'lim ekranida o'zi (biriktirilganlar ichida bo'lsa)."""
         emp_id = self.request.data.get("employee")
         if task is not None and not emp_id:
-            assigned = list(task.employees.all())
+            assigned = list(task.employees.all()) or list(task.operation.employees.all())
             if len(assigned) == 1:
                 return assigned[0]
-            if not assigned and task.operation.employee_id:
+            if len(assigned) > 1:
+                me = getattr(self.request.user, "employee", None)
+                return me if me in assigned else None  # bo'lim ekrani: o'zi bosgan ishchi
+            if task.operation.employee_id:
                 return task.operation.employee
         if emp_id:
             return Employee.objects.filter(pk=emp_id).first()

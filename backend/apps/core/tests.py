@@ -93,6 +93,9 @@ class NewFeatureRules(Base):
         self.assertEqual(PieceworkEntry.objects.get(task=t).employee_id, b.id)
         job2 = _job_from_stages(self.order, None, [(self.op_cut, D("1"), [a])])  # start oynasida tanlangan
         self.assertEqual(list(job2.tasks.get().employees.all()), [a])
+        t2 = job2.tasks.get()
+        complete_stage(t2, 1, employee=b)  # rahbar boshqa bajaruvchini tanladi — o'shanga yoziladi
+        self.assertEqual(PieceworkEntry.objects.get(task=t2).employee_id, b.id)
 
     def test_order_material_issue_and_return(self):
         from apps.production.services import _issue, _return, order_material_plan
@@ -901,7 +904,10 @@ class StockDocTests(TestCase):
         self.doc("enter", [{"material": self.m.id, "qty": "4", "price": "100"}])
         plan = self.api.get(f"/api/orders/{o.id}/material_plan/").json()
         self.assertEqual(plan["products"][0]["techcard"], tc.id)
-        self.assertEqual(plan["rows"], [])  # hali ishlatilmagan material ko'rsatilmaydi
+        row = plan["rows"][0]
+        # me'yor 5 / 2 dona × 3 dona = 7.5; omborda 4 → 3.5 yetishmaydi
+        self.assertEqual((D(row["need"]), D(row["available"]), D(row["shortage"])), (D("7.5"), D("4"), D("3.5")))
+        self.assertEqual(D(row["sources"][0]["norm"]), D("2.5"))
         card = self.api.get(f"/api/production/techcards/{tc.id}/").json()
         self.assertEqual(D(card["cost"]["extra"]), D("25"))
         self.assertEqual(D(card["materials"][0]["unit_cost"]), D("100"))

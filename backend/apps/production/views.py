@@ -206,7 +206,7 @@ class TechCardSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TechCard
-        fields = ["id", "name", "group", "group_name", "product", "product_name", "product_code", "product_unit", "product_currency", "output_qty",
+        fields = ["id", "name", "group", "group_name", "product", "product_name", "product_code", "product_unit", "product_currency", "output_qty", "area",
                   "process", "process_name", "note", "instructions", "extra_cost", "is_active", "materials", "cost",
                   "created_at", "updated_at"]
 

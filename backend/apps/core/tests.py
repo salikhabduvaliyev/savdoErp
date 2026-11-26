@@ -1230,6 +1230,61 @@ class OrderSalePresetTests(Base):
             self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("6"))  # qayta chiqim yo'q
 
 
+class SaleServiceTariffKpiTests(Base):
+    def test_service_auto_kv_and_montaj_tariff(self):
+        """Sotuvda: Ishlab chiqarish xizmati = kv × ((shartnoma − materiallar) / kv); montaj tarifi × kv xodimlarga teng."""
+        from apps.core.models import CustomField, FieldTariff
+        from apps.hr.models import Employee, PieceworkEntry
+        from apps.hr.services import payroll
+        from apps.warehouse.services import production_service
+
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", main=True, production=True)
+        montaj = CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True)
+        FieldTariff.objects.create(field=montaj, rate=D("10000"))
+        a = Employee.objects.create(full_name="Montajchi A", base_salary=0)
+        b = Employee.objects.create(full_name="Montajchi B", pay_system="piece")
+        self.order.extra = {"pvx": "20", "montaj": [a.id, b.id]}
+        self.order.amount = D("1000000")
+        self.order.currency = "UZS"
+        self.order.save()
+        svc = production_service()
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        pre = api.get(f"/api/orders/{self.order.id}/sale_preset/").json()
+        self.assertEqual((pre["service"]["product"], D(pre["service"]["qty"]), D(pre["service"]["price"])), (svc.id, D("20"), D("50000")))
+        r = api.post("/api/sales/from_order/", {"order": self.order.id, "warehouse": self.wh.id,
+                                                "items": [{"product": svc.id, "qty": "20", "price": "50000"}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        with tenant_context(self.company):
+            rows = {p.employee_id: p.amount for p in PieceworkEntry.objects.filter(order=self.order)}
+            self.assertEqual(rows, {a.id: D("100000.00"), b.id: D("100000.00")})  # 10 000 × 20 kv, teng bo'lingan
+            pr = {r["employee"]: D(r["accrued"]) for r in payroll(T.replace(day=1))["rows"]}
+            self.assertEqual((pr[a.id], pr[b.id]), (D("100000.00"), D("100000.00")))  # okladli va ishbay ikkalasiga ham
+
+    def test_kpi_assign_sales_percent_bonus(self):
+        from apps.hr.models import Employee, KpiResult
+
+        emp = Employee.objects.get(user=self.owner)  # ro'yxatdan o'tishda yaratilgan
+        s = Sale.objects.create(client=self.client_obj, warehouse=self.wh, currency="UZS", seller=self.owner)
+        svc = Material.objects.create(name="Xizmat", type="service", currency="UZS")
+        SaleItem.objects.create(sale=s, product=svc, qty=1, price=11_000_000)
+        sales.complete_sale(s)
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        r = api.post("/api/hr/kpi-results/assign/", {"month": str(T.replace(day=1)), "name": "Sotuv rejasi", "source": "sales_amount",
+                                                     "rows": [{"employee": emp.id, "plan": "10000000"}],
+                                                     "scale": [{"min_pct": 0, "rate_pct": 0}, {"min_pct": 100, "rate_pct": 2},
+                                                               {"min_pct": 110, "rate_pct": 2.5}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        row = r.json()[0]
+        self.assertEqual((D(row["fact"]), D(row["achievement_pct"]), D(row["bonus_rate_pct"]), D(row["bonus_amount"])),
+                         (D("11000000"), D("110.0"), D("2.5"), D("275000")))
+        with tenant_context(self.company):
+            self.assertIsNone(KpiResult.objects.get(pk=row["id"]).template_id)
+
+
 class EstimateServicePieceworkTests(Base):
     def test_service_employee_gets_piecework(self):
         from apps.hr.models import Employee, PieceworkEntry

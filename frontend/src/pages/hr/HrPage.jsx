@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import api, { errorText } from '../../api'
-import { Loading, Stat, toast, useFetch } from '../../components/ui'
+import { Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
+import { ChipPicker } from '../../components/Controls'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
 import { IconBtn } from '../../components/Icon'
@@ -29,6 +30,92 @@ const SOURCES = [
   ['defect_pct', 'Brak ulushi, %'],
 ]
 
+const KPI_SOURCES = [['sales_amount', tr('Sotuvlar summasi (sotuvchi)')], ['operator_sales', tr('Sotuvlar summasi (operator)')],
+  ['orders_amount', tr('Buyurtmalar summasi (menejer)')], ['manual', tr("Qo'lda kiritiladi")]]
+const DEFAULT_SCALE = [{ min_pct: '0', rate_pct: '0' }, { min_pct: '80', rate_pct: '1' }, { min_pct: '100', rate_pct: '2' }, { min_pct: '120', rate_pct: '2.5' }]
+
+/* KPI berish: bir nechta xodim, umumiy reja (teng bo'linadi), bajarilish % → bonus % shkalasi. Bonus = fakt × foiz; oklad alohida. */
+function KpiAssignForm({ month, item, onClose, onSaved }) {
+  const emps = useFetch('/hr/employees/', { is_active: true })
+  const empList = emps.data?.results || emps.data || []
+  const [name, setName] = useState(item?.name || item?.template_name || tr('Sotuv rejasi'))
+  const [source, setSource] = useState(item?.source_code || 'sales_amount')
+  const [rows, setRows] = useState(item ? [{ id: item.id, employee: item.employee, plan: String(Number(item.plan)) }] : [])
+  const [total, setTotal] = useState('')
+  const [scale, setScale] = useState(item?.rate_scale?.length ? item.rate_scale.map((r) => ({ min_pct: String(r.min_pct), rate_pct: String(r.rate_pct) })) : DEFAULT_SCALE)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const setEmployees = (ids) => {
+    const keep = rows.filter((r) => ids.includes(Number(r.employee)))
+    const added = ids.filter((id) => !rows.some((r) => Number(r.employee) === id)).map((id) => ({ employee: id, plan: '' }))
+    const next = [...keep, ...added]
+    setRows(total ? split(next, total) : next)
+  }
+  const split = (rs, sum) => rs.map((r) => ({ ...r, plan: rs.length ? String(Math.round((Number(sum || 0) / rs.length) * 100) / 100) : '' }))
+  const name0 = (id) => empList.find((e) => e.id === Number(id))?.full_name || '…'
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.post('/hr/kpi-results/assign/', { month, name, source, rows, scale: scale.filter((r) => r.min_pct !== '' && r.rate_pct !== '') })
+      onSaved()
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  const sorted = [...scale].sort((a, b) => Number(a.min_pct) - Number(b.min_pct))
+  return (
+    <Modal title={item ? tr('KPI') : tr('KPI berish')} onClose={onClose} dialog wide>
+      {error && <div className="error">{error}</div>}
+      <div className="form">
+        <Field label={tr("Ko'rsatkich nomi")}><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={tr('Fakt manbai')}>
+          <select value={source} onChange={(e) => setSource(e.target.value)}>{KPI_SOURCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </Field>
+        {!item && <Field label={tr('Xodimlar')} full>
+          <ChipPicker value={rows.map((r) => Number(r.employee))} options={empList.map((e) => [e.id, e.full_name])} onChange={setEmployees} placeholder={tr("+ xodim qo'shish")} />
+        </Field>}
+        {!item && <Field label={tr("Umumiy reja summasi, so'm (xodimlarga teng bo'linadi)")}>
+          <div className="qty-quick">
+            <NumInput value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0" />
+            <button type="button" className="btn small ghost" disabled={!rows.length || !Number(total)} onClick={() => setRows(split(rows, total))}>{tr("Teng bo'lish")}</button>
+          </div>
+        </Field>}
+      </div>
+      {rows.length > 0 && (
+        <div className="table-wrap" style={{ marginTop: 6 }}>
+          <table className="t">
+            <thead><tr><th>{tr('Xodim')}</th><th className="num">{tr("Reja, so'm")}</th></tr></thead>
+            <tbody>{rows.map((r, i) => (
+              <tr key={r.employee}><td className="bold">{name0(r.employee)}</td>
+                <td className="num"><NumInput className="cell num" style={{ width: 180 }} value={r.plan} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, plan: e.target.value } : x)))} /></td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <h3 style={{ margin: '14px 0 6px' }}>{tr('Bonus shkalasi')}</h3>
+      <div className="table-wrap">
+        <table className="t">
+          <thead><tr><th>{tr('Reja bajarilishi, ≥ %')}</th><th>{tr('Bonus, sotuvdan %')}</th><th /></tr></thead>
+          <tbody>
+            {scale.map((r, i) => (
+              <tr key={i}>
+                <td><NumInput className="cell num" style={{ width: 120 }} value={r.min_pct} onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, min_pct: e.target.value } : x)))} /></td>
+                <td><NumInput className="cell num" style={{ width: 120 }} value={r.rate_pct} onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, rate_pct: e.target.value } : x)))} /></td>
+                <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => setScale(scale.filter((_, j) => j !== i))} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="link-btn small" style={{ marginTop: 6 }} onClick={() => setScale([...scale, { min_pct: '', rate_pct: '' }])}>{tr("+ qator qo'shish")}</button>
+      <p className="hint">{tr('Masalan')}: {sorted.filter((r) => r.min_pct !== '').map((r) => `≥${r.min_pct}% → ${r.rate_pct}%`).join(' · ')}. {tr("Bonus = fakt (sotuv summasi) × shkaladagi foiz; oklad alohida to'lanadi. Bonus oylik vedomostga qo'shiladi.")}</p>
+      <div className="form-actions">
+        <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
+        <button className="btn primary" disabled={busy || !rows.length} onClick={submit}>{busy ? tr('Saqlanmoqda…') : tr('Saqlash')}</button>
+      </div>
+    </Modal>
+  )
+}
+
 function KpiResults({ month, give = false }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
@@ -50,7 +137,7 @@ function KpiResults({ month, give = false }) {
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {give && canCreate(user, 'hr') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{tr('+ KPI berish')}</button>}
+          {give && canCreate(user, 'hr') && <button className="btn primary small" onClick={() => setForm({ item: null, assign: true })}>{tr('+ KPI berish')}</button>}
           <select value={f.employee} onChange={(e) => setF({ ...f, employee: e.target.value })}>
             <option value="">{tr('Xodim: hammasi')}</option>
             {empList.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
@@ -66,16 +153,16 @@ function KpiResults({ month, give = false }) {
           <span className="muted small">{tr('Oy')}: {tr(MONTHS[Number(month.slice(5, 7)) - 1])} {month.slice(0, 4)}</span>
         </div>
         <table className="t">
-          <thead><tr><th>{tr("Xodim / bo'lim")}</th><th>{tr("Ko'rsatkich")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Fakt")}</th><th className="num">{tr("Bajarilish")}</th><th className="num">{tr("Bonus koeff.")}</th><th /></tr></thead>
+          <thead><tr><th>{tr("Xodim / bo'lim")}</th><th>{tr("Ko'rsatkich")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Fakt")}</th><th className="num">{tr("Bajarilish")}</th><th className="num">{tr("Bonus")}</th><th /></tr></thead>
           <tbody>
             {list.map((r) => (
-              <tr key={r.id} className={canEdit(user, 'hr') ? 'clickable' : ''} onClick={() => canEdit(user, 'hr') && setForm({ item: r })}>
+              <tr key={r.id} className={canEdit(user, 'hr') ? 'clickable' : ''} onClick={() => canEdit(user, 'hr') && setForm({ item: r, assign: !r.template })}>
                 <td>{r.subject}</td>
                 <td>{r.template_name}</td>
                 <td className="num">{qty(r.plan)} {r.unit}</td>
-                <td className="num">{qty(r.fact)} {r.unit}{r.source !== 'manual' && <span className="kpi-auto" title={tr('Avtomatik hisoblanadi')}>{tr('avto')}</span>}</td>
+                <td className="num">{qty(r.fact)} {r.unit}{r.source_code !== 'manual' && <span className="kpi-auto" title={tr('Avtomatik hisoblanadi')}>{tr('avto')}</span>}</td>
                 <td className={'num ' + (Number(r.achievement_pct) < 90 ? 'red' : Number(r.achievement_pct) >= 110 ? 'green' : '')}>{num(r.achievement_pct, 1)}%</td>
-                <td className="num bold">×{num(r.coefficient, 1)}</td>
+                <td className="num bold">{r.template ? `×${num(r.coefficient, 1)}` : <>{money(r.bonus_amount, 'UZS')}<div className="small muted">{num(r.bonus_rate_pct ?? 0, 2)}%</div></>}</td>
                 <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'hr') && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(r)} />}</td>
               </tr>
             ))}
@@ -89,8 +176,9 @@ function KpiResults({ month, give = false }) {
           </tbody>
         </table>
       </div>
-      <div className="legend"><span>{tr("Fakt «avto» belgili ko'rsatkichlarda sotuv, ishbay haq, bajarilgan ish va brakdan o'zi hisoblanadi; qolganlarida qo'lda kiritiladi. Bajarilish va koeffitsiyent shkala bo'yicha; oylik vedomostda KPI bonusiga qo'shiladi.")}</span></div>
-      {form && (
+      <div className="legend"><span>{tr("Fakt «avto» belgilida sotuvlardan o'zi hisoblanadi. Bonus = fakt × reja bajarilishiga mos foiz (KPI berishdagi shkala); oklad alohida. Bonus oylik vedomostga qo'shiladi.")}</span></div>
+      {form?.assign && <KpiAssignForm month={month} item={form.item} onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((x) => x + 1); toast(tr('Saqlandi')) }} />}
+      {form && !form.assign && (
         <EntityForm title={form.item ? tr('KPI') : tr('KPI berish')} url="/hr/kpi-results/" item={form.item}
           fields={[
             { name: 'template', label: tr("Ko'rsatkich (shablon)"), type: 'select', required: true, options: (tpls.data || []).map((x) => [x.id, `${x.name}${x.unit ? ` (${x.unit})` : ''}${x.source !== 'manual' ? ' · ' + tr('avto') : ''}`]) },
@@ -311,7 +399,10 @@ export default function HrPage() {
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'kpi' && <KpiResults month={month} />}
-      {tab === 'give' && <><KpiResults month={month} give /><div style={{ height: 16 }} /><KpiTemplates /></>}
+      {tab === 'give' && <><KpiResults month={month} give /><details className="kpi-old" style={{ marginTop: 16 }}>
+        <summary className="muted small">{tr("Shablonli KPI (koeffitsiyent bo'yicha, ixtiyoriy)")}</summary>
+        <div style={{ marginTop: 10 }}><KpiTemplates /></div>
+      </details></>}
       {tab === 'payroll' && <Payroll month={month} onMonth={setMonth} />}
       {tab === 'tabel' && <Timesheets month={month} />}
     </>

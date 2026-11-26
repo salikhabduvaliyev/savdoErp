@@ -34,6 +34,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
     name: item?.name || '', product: item?.product || presetProduct || '', output_qty: item ? String(Number(item.output_qty)) : '1',
     process: item?.process || '', group: item?.group || defaultGroup || '', note: item?.note || '', instructions: item?.instructions || '',
     extra_cost: item ? String(Number(item.extra_cost || 0)) : '0', is_active: item?.is_active ?? true,
+    area: item ? String(Number(item.area || 0)) : '0',
   })
   const [v, setV] = useState(init)
   const [rows, setRows] = useState(() => (item?.materials || []).map(toRow))
@@ -94,7 +95,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
   const canSave = editable && !busy && v.product && Number(v.output_qty) > 0
   const save = async (close) => {
     setBusy(true)
-    const payload = { ...v, process: v.process || null, group: v.group || null, name: v.name || prod?.name || '', extra_cost: v.extra_cost || '0',
+    const payload = { ...v, process: v.process || null, group: v.group || null, name: v.name || prod?.name || '', extra_cost: v.extra_cost || '0', area: v.area || '0',
       materials: rows.filter((r) => r.material && Number(r.qty) > 0).map((r) => ({ material: r.material, qty: r.qty, operation: r.operation || null })) }
     try {
       const { data } = id ? await api.patch(`/production/techcards/${id}/`, payload) : await api.post('/production/techcards/', payload)
@@ -183,7 +184,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
       {tab === 'product' && (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th style={{ width: '55%' }}>{t('Mahsulot')}</th><th className="num">{t("Texkarta bo'yicha me'yor")}</th><th>{t('Birlik')}</th><th className="num">{t('Rejaviy tannarx / birlik')}</th></tr></thead>
+            <thead><tr><th style={{ width: '55%' }}>{t('Mahsulot')}</th><th className="num">{t("Texkarta bo'yicha me'yor")}</th><th>{t('Birlik')}</th><th className="num" title={t("1 birlik mahsulot necha m² — buyurtmada jami kv'ga qo'shiladi")}>{t('Hajm (1 birlik), m²')}</th><th className="num">{t('Rejaviy tannarx / birlik')}</th></tr></thead>
             <tbody>
               <tr>
                 <td>
@@ -192,11 +193,12 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
                 </td>
                 <td className="num"><NumInput className="cell num" step="any" min="0" value={v.output_qty} disabled={!editable} onChange={(e) => set('output_qty', e.target.value)} /></td>
                 <td>{t(prod?.unit_display || item?.product_unit || '')}</td>
+                <td className="num"><NumInput className="cell num" step="any" min="0" value={v.area} disabled={!editable} onChange={(e) => set('area', e.target.value)} /></td>
                 <td className="num bold">{money((matSum + Number(cost?.labor || 0) * out + Number(v.extra_cost || 0)) / out, pcur)}</td>
               </tr>
             </tbody>
           </table>
-          <p className="hint" style={{ padding: '0 12px 10px' }}>{t("Me'yor — materiallar shu miqdordagi mahsulot uchun yoziladi. Buyurtmada miqdorga mutanosib hisoblanadi.")}</p>
+          <p className="hint" style={{ padding: '0 12px 10px' }}>{t("Me'yor — materiallar shu miqdordagi mahsulot uchun yoziladi. Buyurtmada miqdorga mutanosib hisoblanadi. Hajm — 1 birlik necha m²: buyurtmada pozitsiya miqdori × hajm jami kv'ga qo'shiladi (ishlab chiqarish xizmati va montaj tarifi shu kv bo'yicha).")}</p>
         </div>
       )}
 

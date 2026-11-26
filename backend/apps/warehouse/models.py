@@ -97,6 +97,8 @@ class Material(TenantModel, TimeStamped):
     min_qty = qty_field(help_text="Minimal qoldiq (barcha omborlar bo'yicha)")
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    system_code = models.CharField(max_length=30, blank=True, editable=False,
+                                   help_text="Tizim tovari (production_service — Ishlab chiqarish xizmati)")
 
     class Meta:
         ordering = ["name"]

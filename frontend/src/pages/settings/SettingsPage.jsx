@@ -16,7 +16,7 @@ import { Avatar, MyProfile, UserModal } from './Profile'
 const SECTIONS = [
   { grp: 'Shaxsiy', items: [['profile', t("Mening profilim"), 'user']] },
   { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'user'], ['roles', t("Rollar va huquqlar"), 'roles']] },
-  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
+  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'currency'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
 ]
 const ACTIONS = [['view', t("Ko'rish")], ['create', t("Yaratish")], ['edit', t("Tahrirlash")], ['delete', t("O'chirish")]]
 
@@ -662,10 +662,64 @@ export default function SettingsPage() {
         {tab === 'roles' && <Roles editable={editable} onChanged={() => setStamp((s) => s + 1)} />}
         {tab === 'general' && <General editable={editable} />}
         {tab === 'fields' && <FieldsSection editable={editable} />}
+        {tab === 'tariffs' && <TariffsSection editable={editable} />}
         {tab === 'rates' && <Currencies editable={editable || canEdit(user, 'finance')} />}
         {tab === 'refs' && <References user={user} />}
       </div>
     </div>
     </DialogMode.Provider>
+  )
+}
+
+/* Tariflar: buyurtmaning "Xodimlar" maydonlari (Montaj komandasi ...) — so'm / m²; buyurtma sotilganda oylikka */
+function TariffsSection({ editable }) {
+  const [stamp, setStamp] = useState(0)
+  const fields = useFetch('/core/custom-fields/', { entity: 'order', stamp })
+  const tariffs = useFetch('/core/field-tariffs/', { stamp })
+  const [draft, setDraft] = useState({})
+  const [busy, setBusy] = useState(false)
+  if (!fields.data || !tariffs.data) return <Loading error={fields.error || tariffs.error} />
+  const list = (fields.data.results || fields.data).filter((f) => f.type === 'employees')
+  const tl = tariffs.data.results || tariffs.data
+  const tOf = (f) => tl.find((x) => x.field === f.id)
+  const save = async () => {
+    setBusy(true)
+    try {
+      for (const [fid, d] of Object.entries(draft)) {
+        const cur = tl.find((x) => String(x.field) === String(fid))
+        const body = { field: Number(fid), rate: d.rate ?? cur?.rate ?? 0, is_active: d.is_active ?? cur?.is_active ?? true }
+        if (cur) await api.patch(`/core/field-tariffs/${cur.id}/`, body)
+        else await api.post('/core/field-tariffs/', body)
+      }
+      setDraft({}); setStamp((x) => x + 1); toast(t('Saqlandi'))
+    } catch (e) { toast(errorText(e), true) } finally { setBusy(false) }
+  }
+  const setD = (fid, k, val) => setDraft((d) => ({ ...d, [fid]: { ...(d[fid] || {}), [k]: val } }))
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>{t('Tariflar')}</h3>
+      <p className="hint">{t("Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda tarif × jami kv maydondagi xodimlarga teng bo'linib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Yangi maydon: Maydonlar → turi \"Xodimlar\".")}</p>
+      <div className="table-wrap">
+        <table className="t">
+          <thead><tr><th>{t('Maydon')}</th><th className="num">{t("Tarif, so'm / m²")}</th><th>{t('Faol')}</th></tr></thead>
+          <tbody>
+            {list.map((f) => {
+              const cur = tOf(f)
+              const d = draft[f.id] || {}
+              return (
+                <tr key={f.id}>
+                  <td className="bold">{f.name}</td>
+                  <td className="num"><NumInput className={'cell num' + (d.rate !== undefined ? ' changed' : '')} style={{ width: 160 }} disabled={!editable}
+                    value={d.rate ?? (cur ? String(Number(cur.rate)) : '')} placeholder="0" onChange={(e) => setD(f.id, 'rate', e.target.value)} /></td>
+                  <td><input type="checkbox" disabled={!editable} checked={d.is_active ?? cur?.is_active ?? true} onChange={(e) => setD(f.id, 'is_active', e.target.checked)} /></td>
+                </tr>
+              )
+            })}
+            {!list.length && <tr><td colSpan={3} className="empty">{t("\"Xodimlar\" turidagi buyurtma maydoni yo'q — Maydonlar bo'limida yarating (masalan, Montaj komandasi)")}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {editable && list.length > 0 && <div className="form-actions"><button className="btn primary" disabled={busy || !Object.keys(draft).length} onClick={save}>{busy ? t('Saqlanmoqda…') : t('Saqlash')}</button></div>}
+    </div>
   )
 }

@@ -211,3 +211,14 @@ def release_order(order):
 
 def default_warehouse():
     return Warehouse.objects.order_by("id").first()
+
+
+def production_service():
+    """Standart "Ishlab chiqarish xizmati" (har kompaniyada bitta; kirim narxini kompaniya o'zi qo'yadi)."""
+    from .models import Material
+
+    m = Material.objects.filter(system_code="production_service").first()
+    if m is None:
+        m = Material.objects.create(name="Ishlab chiqarish xizmati", type=Material.Type.SERVICE, unit="m2",
+                                    currency="UZS", system_code="production_service")
+    return m

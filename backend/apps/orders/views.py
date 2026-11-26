@@ -342,7 +342,17 @@ class OrderViewSet(viewsets.ModelViewSet):
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
             total += price * q
-        return Response({"currency": cur, "contract": str(order.amount), "materials": rows,
+        from apps.warehouse.services import production_service
+
+        from .services import order_kv
+
+        svc = production_service()
+        kv = order_kv(order)["total"]
+        rest = max(Decimal("0"), Decimal(order.amount) - total)
+        sq = kv if kv > 0 else Decimal("1")
+        service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
+                   "qty": str(sq.normalize()), "price": str((rest / sq).quantize(Decimal("0.01"))), "kv": str(kv.normalize())}
+        return Response({"currency": cur, "contract": str(order.amount), "materials": rows, "service": service,
                          "materials_total": str(total.quantize(Decimal("0.01"))),
                          "service_amount": str(max(Decimal("0"), Decimal(order.amount) - total).quantize(Decimal("0.01")))})
 

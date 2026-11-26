@@ -16,7 +16,7 @@ import Icon from '../../components/Icon'
 import { TechCardForm } from '../production/TechCardForm'
 import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
-import { useCustomFields } from '../../components/CustomFields'
+import { EmployeeNames, useCustomFields } from '../../components/CustomFields'
 import { SearchSelect } from '../../components/Controls'
 
 export default function OrderDetail() {
@@ -145,11 +145,12 @@ export default function OrderDetail() {
         return (
           <div className="card" style={{ marginBottom: 12 }}>
             {other.length > 0 && <div className="stage-flow" style={{ marginBottom: kv.length ? 8 : 0 }}>
-              {other.map((f) => <span key={f.id} className="stage-chip">{f.name}: <b>{f.type === 'number' ? qty(o.extra[f.key]) : String(o.extra[f.key])}</b></span>)}
+              {other.map((f) => <span key={f.id} className="stage-chip">{f.name}: <b>{f.type === 'number' ? qty(o.extra[f.key]) : f.type === 'employees' ? <EmployeeNames ids={o.extra[f.key]} /> : String(o.extra[f.key])}</b></span>)}
             </div>}
             {kv.length > 0 && <div className="stage-flow">
               {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')}><b>{f.name}</b> = {qty(q)} m²</span>)}
-              <span className="small muted">{tr('Jami')}: {qty(kv.reduce((a, [, q]) => a + q, 0))} m²</span>
+              <span className="small muted">{tr('Jami')}: {qty(o.kv?.total ?? kv.reduce((a, [, q]) => a + q, 0))} m²
+                {Number(o.kv?.positions) > 0 && <> ({tr('pozitsiyalar')}: {qty(o.kv.positions)})</>}</span>
             </div>}
           </div>
         )

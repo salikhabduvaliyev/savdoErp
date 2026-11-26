@@ -33,6 +33,9 @@ def bootstrap_company(company):
             Account.objects.create(name="Kassa (USD)", kind="cash", currency="USD", branch=main)
         if not Warehouse.objects.exists():
             Warehouse.objects.create(name="Asosiy ombor", branch=main)
+        from apps.warehouse.services import production_service
+
+        production_service()
         if not PriceType.objects.exists():
             PriceType.objects.create(name="Chakana", currency="UZS", is_default=True)
             PriceType.objects.create(name="Ulgurji", currency="UZS")
@@ -70,6 +73,8 @@ def ensure_akfa_order_fields(company):
         for i, (key, name) in enumerate([("pvx", "ПВХ"), ("termo", "ТЕРМО"), ("chempion", "Чемпион"), ("aldox", "АЛДОХ")]):
             CustomField.objects.create(entity="order", key=key, name=name, type="number", main=True, production=True,
                                        filterable=False, position=10 + i)
+        CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True,
+                                   filterable=False, position=20)
         s = SystemSettings.load()
         cfg = dict(s.field_config or {})
         cfg.setdefault("order", {})["volume"] = {"hidden": True}  # hajm — kv maydonlari yig'indisi

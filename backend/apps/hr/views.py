@@ -139,18 +139,23 @@ class KpiTemplateSerializer(serializers.ModelSerializer):
 
 
 class KpiResultSerializer(serializers.ModelSerializer):
-    template_name = serializers.CharField(source="template.name", read_only=True)
-    unit = serializers.CharField(source="template.unit", read_only=True)
-    source = serializers.CharField(source="template.source", read_only=True)
+    template_name = serializers.CharField(source="title", read_only=True)
+    unit = serializers.SerializerMethodField()
+    source_code = serializers.CharField(source="fact_source", read_only=True)
     subject = serializers.SerializerMethodField()
-    achievement_pct = serializers.DecimalField(max_digits=6, decimal_places=1, read_only=True)
+    achievement_pct = serializers.DecimalField(max_digits=7, decimal_places=1, read_only=True)
     coefficient = serializers.DecimalField(max_digits=5, decimal_places=2, read_only=True)
+    bonus_rate_pct = serializers.DecimalField(max_digits=6, decimal_places=2, read_only=True, allow_null=True)
+    bonus_amount = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+
+    def get_unit(self, obj):
+        return obj.template.unit if obj.template_id else "so'm"
 
     class Meta:
         model = KpiResult
-        fields = ["id", "template", "template_name", "unit", "source", "month", "employee", "department", "subject",
-                  "plan", "fact", "achievement_pct", "coefficient"]
-        extra_kwargs = {"fact": {"required": False}}
+        fields = ["id", "template", "template_name", "name", "unit", "source", "source_code", "month", "employee", "department",
+                  "subject", "plan", "fact", "achievement_pct", "coefficient", "rate_scale", "bonus_rate_pct", "bonus_amount"]
+        extra_kwargs = {"fact": {"required": False}, "template": {"required": False}}
 
     def get_subject(self, obj):
         return obj.employee.full_name if obj.employee_id else (obj.department.name if obj.department_id else "—")
@@ -158,6 +163,8 @@ class KpiResultSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if not attrs.get("employee") and not attrs.get("department"):
             raise serializers.ValidationError("Xodim yoki bo'limni tanlang")
+        if not attrs.get("template") and not attrs.get("name") and not getattr(self.instance, "pk", None):
+            raise serializers.ValidationError({"template": "Ko'rsatkichni tanlang"})
         return attrs
 
 
@@ -316,6 +323,8 @@ class KpiResultViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return KpiResult.objects.select_related("template", "employee", "department").prefetch_related("template__scale")
 
+    action_perms = {"assign": "create"}
+
     def list(self, request, *args, **kwargs):
         # avtomatik faktlar (sotuv, ishbay, bajarilgan ish...) har ochilganda yangilanadi
         m = request.query_params.get("month")
@@ -335,10 +344,60 @@ class KpiResultViewSet(viewsets.ModelViewSet):
     def _fill(r):
         from .kpi_auto import compute_fact
 
-        fact = compute_fact(r.template, r.month, employee=r.employee, department=r.department_id if not r.employee_id else None)
+        fact = compute_fact(r.template or r, r.month, employee=r.employee, department=r.department_id if not r.employee_id else None)
         if fact is not None:
             r.fact = fact
             r.save(update_fields=["fact", "updated_at"])
+
+    @action(detail=False, methods=["post"])
+    def assign(self, request):
+        """KPI berish (shablonsiz): {month, name, source, rows: [{employee, plan}], scale: [{min_pct, rate_pct}]}.
+        Bonus = fakt (sotuv summasi) × bajarilishga mos foiz; oklad alohida."""
+        from django.db import transaction
+
+        d = request.data
+        try:
+            month = date.fromisoformat(str(d.get("month") or ""))
+        except ValueError:
+            raise serializers.ValidationError({"month": "Oyni tanlang"})
+        month = month.replace(day=1)
+        name = (d.get("name") or "Sotuv rejasi").strip()[:100]
+        source = d.get("source") or "sales_amount"
+        from .kpi_auto import SOURCES
+
+        if source not in dict(SOURCES):
+            raise serializers.ValidationError({"source": "Noma'lum manba"})
+        scale = []
+        for r in d.get("scale") or []:
+            try:
+                scale.append({"min_pct": float(r.get("min_pct") or 0), "rate_pct": float(r.get("rate_pct") or 0)})
+            except (TypeError, ValueError):
+                raise serializers.ValidationError({"scale": "Shkala qiymatlari son bo'lsin"})
+        if not scale:
+            raise serializers.ValidationError({"scale": "Kamida bitta shkala qatori kiriting (bajarilish % → bonus %)"})
+        rows = d.get("rows") or []
+        if not rows:
+            raise serializers.ValidationError({"rows": "Xodimlarni tanlang"})
+        out = []
+        with transaction.atomic():
+            for r in rows:
+                emp = Employee.objects.filter(pk=r.get("employee")).first()
+                if emp is None:
+                    raise serializers.ValidationError({"rows": "Xodim topilmadi"})
+                try:
+                    plan = Decimal(str(r.get("plan") or 0))
+                except Exception:
+                    raise serializers.ValidationError({"rows": f"{emp.full_name}: reja noto'g'ri"})
+                obj = KpiResult.objects.filter(pk=r.get("id")).first() if r.get("id") else None
+                if obj is None:
+                    obj = KpiResult.objects.filter(month=month, employee=emp, template__isnull=True, name=name).first() \
+                        or KpiResult(month=month, employee=emp, template=None)
+                obj.name, obj.source, obj.plan, obj.rate_scale, obj.month = name, source, plan, scale, month
+                obj.save()
+                self._fill(obj)
+                out.append(obj.pk)
+        qs = self.get_queryset().filter(pk__in=out)
+        return Response(KpiResultSerializer(qs, many=True).data)
 
     serializer_class = KpiResultSerializer
     filterset_fields = ["month", "employee", "department", "template"]

@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from apps.accounts.permissions import TenantUser, module_perm
 
-from .models import BASE_CURRENCY, Branch, Company, Currency, CurrencyDef, CustomField, ExchangeRate, SystemSettings
+from .models import BASE_CURRENCY, Branch, Company, Currency, CurrencyDef, CustomField, ExchangeRate, FieldTariff, SystemSettings
 from .money import RateNotFound, get_rate
 
 
@@ -359,3 +359,27 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         if p.get("search"):
             qs = qs.filter(title__icontains=p["search"])
         return qs[:2000]
+
+
+class FieldTariffSerializer(serializers.ModelSerializer):
+    field_name = serializers.CharField(source="field.name", read_only=True)
+
+    class Meta:
+        model = FieldTariff
+        fields = ["id", "field", "field_name", "rate", "is_active"]
+
+    def validate_field(self, f):
+        if f.entity != CustomField.Entity.ORDER or f.type != CustomField.Type.EMPLOYEES:
+            raise serializers.ValidationError("Tarif faqat buyurtmaning \"Xodimlar\" turidagi maydoniga qo'yiladi")
+        return f
+
+
+class FieldTariffViewSet(viewsets.ModelViewSet):
+    """Sozlamalar → Tariflar: buyurtma "Xodimlar" maydonlari (Montaj komandasi ...) uchun so'm / m²."""
+
+    serializer_class = FieldTariffSerializer
+    module = "settings"
+    public_read = True
+
+    def get_queryset(self):
+        return FieldTariff.objects.select_related("field")

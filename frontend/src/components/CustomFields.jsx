@@ -1,3 +1,4 @@
+import { ChipPicker } from './Controls'
 import { useState } from 'react'
 import api, { errorText } from '../api'
 import { t } from '../i18n'
@@ -8,7 +9,7 @@ import { confirmDialog } from './Confirm'
 import { DateInput, NumInput } from './Inputs'
 
 export const FIELD_TYPES = [
-  ['text', t("Matn")], ['number', t("Son")], ['date', t("Sana")], ['bool', t("Ha/Yo'q")], ['select', t("Ro'yxatdan tanlash")], ['user', t("Xodim")],
+  ['text', t("Matn")], ['number', t("Son")], ['date', t("Sana")], ['bool', t("Ha/Yo'q")], ['select', t("Ro'yxatdan tanlash")], ['user', t("Xodim")], ['employees', t("Xodimlar (bir yoki bir nechta)")],
 ]
 const ENTITY_LABEL = { order: 'Buyurtma', counterparty: 'Kontragent', sale: 'Sotuv' }
 
@@ -27,11 +28,28 @@ export function formatExtra(field, value, users = []) {
     case 'date': return date(value)
     case 'number': return num(value, String(value).includes('.') ? 2 : 0)
     case 'user': return users.find((u) => String(u.id) === String(value))?.full_name || '—'
+    case 'employees': return <EmployeeNames ids={value} />
     default: return String(value)
   }
 }
 
 export function CustomFieldInput(props) { return <Input {...props} /> }
+
+/** "Xodimlar" maydoni qiymati: xodim nomlari */
+export function EmployeeNames({ ids }) {
+  const emps = useFetch('/hr/employees/')
+  const list = Array.isArray(ids) ? ids : ids ? [ids] : []
+  if (!list.length) return <span className="muted">—</span>
+  const all = emps.data?.results || emps.data || []
+  return list.map((id) => all.find((e) => String(e.id) === String(id))?.full_name || '…').join(', ')
+}
+
+function EmployeesInput({ value, onChange }) {
+  const emps = useFetch('/hr/employees/', { is_active: true })
+  const opts = (emps.data?.results || emps.data || []).map((e) => [e.id, e.full_name])
+  const v = Array.isArray(value) ? value : value ? [value] : []
+  return <ChipPicker value={v} options={opts} onChange={onChange} placeholder={t("+ xodim")} />
+}
 
 function Input({ f, value, onChange, users, compact }) {
   const cls = compact ? undefined : undefined
@@ -49,6 +67,8 @@ function Input({ f, value, onChange, users, compact }) {
           {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       )
+    case 'employees':
+      return <EmployeesInput value={value} onChange={onChange} />
     case 'user':
       return (
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={f.required}>

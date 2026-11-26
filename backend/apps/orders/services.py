@@ -99,9 +99,15 @@ def order_costing(order: Order) -> dict:
             "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "task",
             "operation": p.task.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)), "currency": "UZS", "amount": str(q2(p.amount)),
         })
-    if estimate:
-        from apps.hr.models import PieceworkEntry
+    from apps.hr.models import PieceworkEntry
 
+    for p in PieceworkEntry.objects.filter(order=order, task__isnull=True, estimate_service__isnull=True).select_related("employee"):
+        d_bag.add(p.amount, "UZS")
+        d_conv += conv(p.amount, "UZS", p.date)
+        d_rows.append({"id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "tariff",
+                       "operation": p.note.split(":")[0] if p.note else "Tarif", "qty": str(p.qty), "rate": str(q2(p.rate)),
+                       "currency": "UZS", "amount": str(q2(p.amount))})
+    if estimate:
         for p in PieceworkEntry.objects.filter(estimate_service__estimate=estimate).select_related("employee", "estimate_service__operation"):
             d_rows.append({
                 "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "estimate",
@@ -276,3 +282,18 @@ def order_production_fields(order, all_fields=False):
         if q > 0 or all_fields:
             out.append((f, q))
     return out
+
+
+def order_kv(order):
+    """Jami kv: ishlab chiqarish kv maydonlari + pozitsiyalar (miqdor × texkarta hajmi)."""
+    from apps.production.models import TechCard
+
+    fields = sum((q for _, q in (order_production_fields(order) or [])), ZERO)
+    pos = ZERO
+    for it in order.items.select_related("product"):
+        if not it.product_id:
+            continue
+        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first()
+        if tc is not None and tc.area:
+            pos += Decimal(it.qty) * tc.area
+    return {"fields": fields, "positions": pos, "total": fields + pos}

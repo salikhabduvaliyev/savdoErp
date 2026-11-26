@@ -19,7 +19,7 @@ import { OrderFiles } from './OrderJobs'
 
 const toLines = (items) => (items || []).map((i) => ({
   key: newKey(), product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: cleanNum(i.qty),
-  price: cleanNum(i.price), discount_pct: cleanNum(i.discount_pct), stock: null,
+  price: cleanNum(i.price), discount_pct: cleanNum(i.discount_pct), stock: null, tc_area: i.tc_area,
 }))
 
 export default function OrderForm({ refs, order: initial, fields: fieldsProp, onClose, onSaved, onCreated }) {
@@ -39,7 +39,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const [lines, setLines] = useState(() => toLines(initial?.items))
   // ishlab chiqarish hajmi (Akfa): tur — texjarayon (Termo, PVX, Aldox ...), kv
   const setExtra = (key, val) => { setV((s) => ({ ...s, extra: { ...(s.extra || {}), [key]: val } })); setDirty(true) }
-  const kvTotal = kvFields.reduce((a, f) => a + Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '') || 0), 0)
+  const kvFieldsSum = kvFields.reduce((a, f) => a + Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '') || 0), 0)
   const [pendingFiles, setPendingFiles] = useState([])
   const [newClient, setNewClient] = useState(null) // null — tanlash rejimi
   const [showMore, setShowMore] = useState(false)
@@ -48,6 +48,9 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
   const total = useLinesTotal(lines)
+  // pozitsiyalar kv: miqdor × texkarta hajmi (m²) — jami kv'ga qo'shiladi
+  const kvPositions = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.tc_area || 0), 0)
+  const kvTotal = kvFieldsSum + kvPositions
 
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setDirty(true) }
   const setL = (fn) => { setLines(fn); setDirty(true) }
@@ -195,7 +198,8 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
               <NumInput step="0.001" min="0" placeholder="0" value={v.extra?.[f.key] ?? ''} onChange={(e) => setExtra(f.key, e.target.value)} />
             </DocField>
           ))}
-          <DocField label={t('Jami, m²')}><input value={kvTotal ? kvTotal.toLocaleString('ru-RU') : '0'} readOnly className="muted-input" /></DocField>
+          <DocField label={t('Jami, m²')}><input value={kvTotal ? kvTotal.toLocaleString('ru-RU') : '0'} readOnly className="muted-input"
+            title={kvPositions ? `${t('maydonlar')}: ${kvFieldsSum.toLocaleString('ru-RU')} + ${t('pozitsiyalar')}: ${kvPositions.toLocaleString('ru-RU')}` : ''} /></DocField>
         </div>
       )}
       </div>

@@ -18,6 +18,7 @@ ZERO = Decimal("0")
 SOURCES = [
     ("manual", "Qo'lda kiritiladi"),
     ("sales_amount", "Sotuvlar summasi (sotuvchi)"),
+    ("operator_sales", "Sotuvlar summasi (operator)"),
     ("orders_amount", "Buyurtmalar summasi (menejer)"),
     ("piece_amount", "Ishbay haq summasi"),
     ("done_qty", "Bajarilgan ish hajmi (bosqichlar)"),
@@ -52,7 +53,7 @@ def compute_fact(template, month, employee=None, department=None):
     from .models import PieceworkEntry
     from .services import month_range
 
-    src = getattr(template, "source", "manual") or "manual"
+    src = getattr(template, "fact_source", None) or getattr(template, "source", "manual") or "manual"
     if src == "manual":
         return None
     start, end = month_range(month)
@@ -63,6 +64,9 @@ def compute_fact(template, month, employee=None, department=None):
 
     if src == "sales_amount":
         for s in Sale.objects.filter(status=Sale.Status.COMPLETED, date__gte=start, date__lt=end, seller_id__in=users).prefetch_related("items"):
+            val += _to_uzs(s.total, s.currency, s.date)
+    elif src == "operator_sales":
+        for s in Sale.objects.filter(status=Sale.Status.COMPLETED, date__gte=start, date__lt=end, order__operator_id__in=users):
             val += _to_uzs(s.total, s.currency, s.date)
     elif src == "orders_amount":
         for o in Order.objects.filter(date__gte=start, date__lt=end, manager_id__in=users).exclude(status=Order.Status.CANCELLED):
@@ -87,7 +91,8 @@ def compute_fact(template, month, employee=None, department=None):
         agg = qs.aggregate(d=Sum("defect_qty"), q=Sum("qty"))
         val = (Decimal(agg["d"] or 0) * 100 / Decimal(agg["q"])) if agg["q"] else ZERO
 
-    if src in ("sales_amount", "orders_amount", "piece_amount") and (template.unit or "").lower().startswith("mln"):
+    if src in ("sales_amount", "operator_sales", "orders_amount", "piece_amount") and \
+            (getattr(template, "unit", "") or "").lower().startswith("mln"):
         val = val / Decimal("1000000")
     return Decimal(val).quantize(Decimal("0.001"))
 
@@ -98,7 +103,7 @@ def refresh_month(month):
 
     n = 0
     for r in KpiResult.objects.filter(month=month).select_related("template", "employee"):
-        fact = compute_fact(r.template, month, employee=r.employee, department=r.department_id if not r.employee_id else None)
+        fact = compute_fact(r.template or r, month, employee=r.employee, department=r.department_id if not r.employee_id else None)
         if fact is not None and fact != r.fact:
             r.fact = fact
             r.save(update_fields=["fact", "updated_at"])

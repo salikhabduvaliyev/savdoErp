@@ -122,6 +122,7 @@ class TechCard(TenantModel, TimeStamped):
     group = models.ForeignKey(TechCardGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="techcards")
     product = models.ForeignKey("warehouse.Material", on_delete=models.PROTECT, related_name="techcards")
     output_qty = qty_field(default=Decimal("1"))
+    area = qty_field(help_text="Hajm: 1 birlik mahsulot necha m² (buyurtmada jami kv'ga qo'shiladi)")
     process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.PROTECT, related_name="techcards")
     note = models.CharField(max_length=300, blank=True)
     instructions = models.TextField(blank=True, help_text="Ishlab chiqarish ko'rsatmasi (MoySklad: Инструкции)")

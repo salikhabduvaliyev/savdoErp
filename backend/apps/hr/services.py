@@ -22,10 +22,11 @@ def month_range(month):
 
 def employee_kpi_coefficient(employee, month):
     """Xodimning shaxsiy KPI'lari, bo'lmasa bo'lim KPI'lari koeffitsiyentlari o'rtachasi."""
-    results = list(KpiResult.objects.filter(month=month, employee=employee).select_related("template"))
+    results = list(KpiResult.objects.filter(month=month, employee=employee, template__isnull=False).select_related("template"))
     if not results and employee.department_id:
         results = list(
-            KpiResult.objects.filter(month=month, employee__isnull=True, department=employee.department_id).select_related("template")
+            KpiResult.objects.filter(month=month, employee__isnull=True, department=employee.department_id,
+                                     template__isnull=False).select_related("template")
         )
     if not results:
         return None
@@ -46,11 +47,18 @@ def payroll(month):
             accrued = piece
         else:
             accrued = (emp.base_salary * days / norm) if norm else ZERO
+            # tarif bo'yicha (montaj ...) — oklad xodimiga ham qo'shiladi
+            accrued += PieceworkEntry.objects.filter(employee=emp, order__isnull=False, task__isnull=True, date__gte=start,
+                                                     date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
 
         coef = employee_kpi_coefficient(emp, start)
-        kpis = [{"name": r.template.name, "plan": str(r.plan), "fact": str(r.fact), "unit": r.template.unit,
-                 "pct": str(r.achievement_pct)} for r in KpiResult.objects.filter(month=start, employee=emp).select_related("template")]
+        res = list(KpiResult.objects.filter(month=start, employee=emp).select_related("template"))
+        kpis = [{"name": r.title, "plan": str(r.plan), "fact": str(r.fact), "unit": r.template.unit if r.template_id else "so'm",
+                 "pct": str(r.achievement_pct),
+                 "bonus_rate_pct": str(r.bonus_rate_pct) if r.bonus_rate_pct is not None else None,
+                 "bonus": str(r.bonus_amount)} for r in res]
         bonus = emp.kpi_bonus_base * coef if coef is not None else ZERO
+        bonus += sum((r.bonus_amount for r in res if r.rate_scale), ZERO)  # sotuv × foiz (shablonsiz KPI)
         adj = {
             k: PayrollAdjustment.objects.filter(employee=emp, month=start, kind=k).aggregate(s=Sum("amount"))["s"] or ZERO
             for k in PayrollAdjustment.Kind.values
@@ -81,3 +89,26 @@ def payroll(month):
         "totals": {k: str(q2(v)) for k, v in totals.items()},
         "currency": "UZS",
     }
+
+
+def accrue_order_tariffs(order, sale):
+    """Buyurtma sotilganda: tarifli "Xodimlar" maydonlaridagi xodimlarga tarif × jami kv (teng bo'lib)."""
+    from apps.core.models import FieldTariff
+    from apps.orders.services import order_kv
+
+    kv = order_kv(order)["total"]
+    if kv <= 0:
+        return 0
+    n = 0
+    for t in FieldTariff.objects.filter(is_active=True, rate__gt=0, field__entity="order", field__type="employees").select_related("field"):
+        raw = (order.extra or {}).get(t.field.key) or []
+        ids = raw if isinstance(raw, list) else [raw]
+        emps = list(Employee.objects.filter(pk__in=[int(x) for x in ids if str(x).isdigit()]))
+        tag = f"{t.field.name}: buyurtma №{order.number}"
+        if not emps or PieceworkEntry.objects.filter(order=order, note=tag).exists():
+            continue
+        share = (kv / len(emps)).quantize(Decimal("0.001"))
+        for e in emps:
+            PieceworkEntry.objects.create(employee=e, order=order, sale=sale, date=sale.date, qty=share, rate=t.rate, note=tag)
+            n += 1
+    return n

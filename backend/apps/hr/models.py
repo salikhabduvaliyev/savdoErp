@@ -57,6 +57,10 @@ class PieceworkEntry(TenantModel, TimeStamped):
     task = models.ForeignKey("production.ProductionTask", null=True, blank=True, on_delete=models.PROTECT, related_name="piecework")
     estimate_service = models.OneToOneField("orders.EstimateService", null=True, blank=True, on_delete=models.CASCADE,
                                             related_name="piecework", help_text="Texkartasiz buyurtma: smetaning B blokidagi xizmat")
+    order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="tariff_entries",
+                              help_text="Tarif bo'yicha (montaj va h.k.): buyurtma sotilganda")
+    sale = models.ForeignKey("sales.Sale", null=True, blank=True, on_delete=models.CASCADE, related_name="tariff_entries")
+    note = models.CharField(max_length=200, blank=True)
     date = models.DateField(default=timezone.localdate)
     qty = qty_field()
     rate = money_field(help_text="so'm / birlik")
@@ -125,7 +129,13 @@ class KpiScale(TenantModel):
 
 
 class KpiResult(TenantModel, TimeStamped):
-    template = models.ForeignKey(KpiTemplate, on_delete=models.PROTECT, related_name="results")
+    """KPI: shablon bo'yicha (koeffitsiyent) yoki shablonsiz — sotuv summasi × bajarilishga qarab foiz (rate_scale)."""
+
+    template = models.ForeignKey(KpiTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="results")
+    name = models.CharField(max_length=100, blank=True, help_text="Shablonsiz KPI nomi (Sotuv rejasi ...)")
+    source = models.CharField(max_length=16, blank=True, help_text="Shablonsiz KPI fakt manbai (kpi_auto.SOURCES)")
+    rate_scale = models.JSONField(default=list, blank=True,
+                                  help_text="[{min_pct, rate_pct}] — bajarilish ≥ min_pct bo'lsa bonus = fakt × rate_pct%")
     month = models.DateField()
     employee = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.CASCADE, related_name="kpi_results")
     department = models.ForeignKey("production.Department", null=True, blank=True, on_delete=models.CASCADE)
@@ -136,15 +146,45 @@ class KpiResult(TenantModel, TimeStamped):
         ordering = ["-month", "id"]
 
     @property
+    def title(self):
+        return self.template.name if self.template_id else (self.name or "KPI")
+
+    @property
+    def fact_source(self):
+        return self.template.source if self.template_id else (self.source or "manual")
+
+    @property
     def achievement_pct(self) -> Decimal:
-        if self.template.direction == KpiTemplate.Direction.HIGHER:
+        t = self.template
+        if t is None or t.direction == KpiTemplate.Direction.HIGHER:
             pct = (self.fact / self.plan * 100) if self.plan else ZERO
         else:
             pct = (self.plan / self.fact * 100) if self.fact else Decimal("100")
-        return min(Decimal(pct), Decimal(str(self.template.cap_pct))).quantize(Decimal("0.1"))
+        cap = Decimal(str(t.cap_pct)) if t is not None else Decimal("1000")
+        return min(Decimal(pct), cap).quantize(Decimal("0.1"))
+
+    @property
+    def bonus_rate_pct(self):
+        """Shablonsiz KPI: bajarilishga mos bonus foizi (shkala bo'yicha)."""
+        if not self.rate_scale:
+            return None
+        pct = self.achievement_pct
+        for row in sorted(self.rate_scale, key=lambda r: Decimal(str(r.get("min_pct") or 0)), reverse=True):
+            if pct >= Decimal(str(row.get("min_pct") or 0)):
+                return Decimal(str(row.get("rate_pct") or 0))
+        return ZERO
+
+    @property
+    def bonus_amount(self) -> Decimal:
+        rate = self.bonus_rate_pct
+        if rate is None:
+            return ZERO
+        return (Decimal(self.fact) * rate / 100).quantize(Decimal("0.01"))
 
     @property
     def coefficient(self) -> Decimal:
+        if self.template is None:
+            return ZERO
         pct = self.achievement_pct
         scale = list(self.template.scale.all()) or list(KpiScale.objects.filter(template__isnull=True))
         for row in sorted(scale, key=lambda r: r.min_pct, reverse=True):

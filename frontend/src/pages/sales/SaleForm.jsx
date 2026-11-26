@@ -47,16 +47,20 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     api.get(`/orders/${order.id}/sale_preset/`).then(({ data }) => {
       setPreset(data)
       // buyurtma materiallari — har material bitta qatorda; qayta yuklansa takrorlanmaydi
+      const s = data.service
       setLines((ls) => [...ls.filter((l) => !l.preset), ...data.materials.map((m) => ({
         key: newKey(), product: m.product, name: m.name, code: '', unit: m.unit, qty: cleanNum(m.qty), price: cleanNum(m.price),
         discount_pct: '0', stock: null, preset: true,
-      }))])
+      })), ...(s && Number(s.price) > 0 ? [{
+        key: newKey(), product: s.product, name: s.name, code: '', unit: s.unit, qty: cleanNum(s.qty), price: cleanNum(s.price),
+        discount_pct: '0', stock: null, preset: true, service: true,
+      }] : [])])
     }).catch(() => {})
   }, [order?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const addBalancingService = () => {
     const p = (services.data?.results || services.data || []).find((x) => String(x.id) === String(svc))
     if (!p || !preset) return
-    const others = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100), 0)
+    const others = lines.filter((l) => !l.service).reduce((a, l) => a + Number(l.qty || 0) * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100), 0)
     const price = Math.max(0, Number(preset.contract) - others)
     setL((ls) => [...ls, { key: newKey(), product: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1', price: String(Math.round(price * 100) / 100), discount_pct: '0', stock: null }])
     setSvc('')
@@ -183,12 +187,15 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
           <div className="filters">
             <span className="small">{tr('Shartnoma summasi')}: <b>{money(preset.contract, preset.currency)}</b></span>
             <span className="small muted">· {tr('materiallar')}: {money(preset.materials_total, preset.currency)}</span>
+            {preset.service && <span className="small muted">· {preset.service.name}: {qty(preset.service.qty)} {tr(preset.service.unit || '')} × {money(preset.service.price, preset.currency)}</span>}
             <span className="grow" />
-            <SearchSelect value={svc} onChange={setSvc} placeholder={tr('Xizmat tanlang…')}
-              options={(services.data?.results || services.data || []).map((p) => ({ value: p.id, label: p.name, sub: p.code }))} />
-            <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
+            {!lines.some((l) => l.service) && <>
+              <SearchSelect value={svc} onChange={setSvc} placeholder={tr('Xizmat tanlang…')}
+                options={(services.data?.results || services.data || []).map((p) => ({ value: p.id, label: p.name, sub: p.code }))} />
+              <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
+            </>}
           </div>
-          <div className="hint" style={{ marginTop: 6 }}>{tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). Bitta xizmat tanlang — narxi jami shartnoma summasiga teng bo'ladigan qilib qo'yiladi.")}</div>
+          <div className="hint" style={{ marginTop: 6 }}>{tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" avtomatik: miqdori — jami kv, narxi — (shartnoma summasi − materiallar) ÷ kv.")}</div>
         </div>
       )}
       <div className="doc-tabs"><span className="active">{tr('Pozitsiyalar')}</span></div>

@@ -257,6 +257,7 @@ class CustomField(TenantModel):
         BOOL = "bool", "Ha/Yo'q"
         SELECT = "select", "Ro'yxatdan tanlash"
         USER = "user", "Xodim"
+        EMPLOYEES = "employees", "Xodimlar (bir yoki bir nechta)"
 
     entity = models.CharField(max_length=20, choices=Entity.choices)
     key = models.SlugField(max_length=50)
@@ -305,3 +306,15 @@ class AuditLog(TenantModel):
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["company", "entity", "entity_id"])]
+
+
+class FieldTariff(TenantModel, TimeStamped):
+    """Buyurtma "Xodimlar" maydoni uchun tarif (masalan, Montaj komandasi): so'm / m².
+    Buyurtma sotilganda tarif × jami kv maydondagi xodimlarga teng bo'lib oylikka yoziladi."""
+
+    field = models.OneToOneField(CustomField, on_delete=models.CASCADE, related_name="tariff")
+    rate = money_field(help_text="so'm / m²")
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.field.name}: {self.rate}"

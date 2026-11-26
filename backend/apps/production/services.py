@@ -340,20 +340,9 @@ def _order_jobs(order):
 
 
 def estimate_progress(order):
-    """Smetali (texkartasiz) ishlar bo'yicha bajarilgan ulush: birinchi bosqichlar bajarilgani / rejasi."""
-    jobs = list(_order_jobs(order))
-    if not jobs:
-        return None
-    done = plan = ZERO
-    for j in jobs:
-        f = j.tasks.order_by("position", "id").first()
-        if f is None:
-            continue
-        plan += f.plan_qty
-        done += min(f.done_qty, f.plan_qty)
-    if all(j.status == ProductionJob.Status.DONE for j in jobs):
-        return Decimal("1")
-    return (done / plan) if plan else ZERO
+    """Smeta materiallari qancha berilishi kerak: ish (texkartasiz topshiriq) boshlangan bo'lsa — to'liq (1).
+    Material "berildi" bosqich bajarilishiga bog'lanmaydi; boshlanmagan bo'lsa — None."""
+    return Decimal("1") if _order_jobs(order).exists() else None
 
 
 def _estimate_moves(order):
@@ -675,6 +664,13 @@ def start_production_items(po, rows, *, materials_warehouse=None, products_wareh
         if not apply_order_event(order, "production_started"):
             order.status = order.Status.IN_PRODUCTION
             order.save()
+    order = po.client_order
+    if order is not None and jobs:
+        try:  # smeta materiallari darhol to'liq beriladi; omborda yetmasa — birinchi bosqichda qayta uriniladi
+            with transaction.atomic():
+                sync_estimate_materials(order, job=jobs[0], user=user)
+        except ValidationError:
+            pass
     return jobs
 
 

@@ -212,7 +212,7 @@ export default function Estimate({ order }) {
             {Dd.rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.employee}</td><td>{r.operation}</td>
-                <td className="small muted">{r.source === 'estimate' ? t('smeta xizmati (tannarx B blokida)') : t('ishlab chiqarish topshirig\'i')}</td>
+                <td className="small muted">{r.source === 'estimate' ? t('smeta xizmati (tannarx B blokida)') : r.source === 'tariff' ? t('tarif (sotuvda)') : t('ishlab chiqarish topshirig\'i')}</td>
                 <td>{shortDate(r.date)}</td><td className="num">{qty(r.qty)}</td>
                 <td className="num">{money(r.rate, 'UZS')}</td><td className="num">{money(r.amount, 'UZS')}</td>
               </tr>

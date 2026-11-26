@@ -26,10 +26,19 @@ class OrderVolumeSerializer(serializers.ModelSerializer):
 
 class OrderItemSerializer(serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.sku", read_only=True, default=None)
+    tc_area = serializers.SerializerMethodField()
+
+    def get_tc_area(self, obj):
+        from apps.production.models import TechCard
+
+        if not obj.product_id:
+            return None
+        tc = TechCard.objects.filter(product_id=obj.product_id, is_active=True).order_by("id").first()
+        return str(tc.area) if tc is not None and tc.area else None
 
     class Meta:
         model = OrderItem
-        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount"]
+        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount", "tc_area"]
         read_only_fields = ["amount"]
         extra_kwargs = {"name": {"required": False, "allow_blank": True}, "unit": {"required": False}}
 
@@ -65,7 +74,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",
-            "items", "volumes", "can_produce", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
+            "items", "volumes", "kv", "can_produce", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
         ]
         read_only_fields = ["number", "delivered_at", "state"]
         extra_kwargs = {"amount": {"required": False}}
@@ -74,6 +83,13 @@ class OrderSerializer(serializers.ModelSerializer):
     volumes = OrderVolumeSerializer(many=True, required=False)
     reserved = serializers.SerializerMethodField()
     can_produce = serializers.SerializerMethodField()
+    kv = serializers.SerializerMethodField()
+
+    def get_kv(self, obj):
+        from .services import order_kv
+
+        r = order_kv(obj)
+        return {k: str(v.normalize()) for k, v in r.items()}
     production_orders = serializers.SerializerMethodField()
     production_pending = serializers.SerializerMethodField()
     has_techcard = serializers.SerializerMethodField()

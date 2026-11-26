@@ -159,6 +159,9 @@ def complete_sale(sale):
     sale.completed_at = timezone.now()
     sale.save(update_fields=["status", "completed_at", "updated_at"])
     if sale.order_id:
+        from apps.hr.services import accrue_order_tariffs
+
+        accrue_order_tariffs(sale.order, sale)  # montaj komandasi va h.k. — tarif × kv
         from apps.orders.models import apply_order_event
 
         # "Sotuv o'tkazilganda" statusiga bog'langan bo'lsa — o'sha, bo'lmasa "Topshirildi" turi
@@ -191,6 +194,7 @@ def cancel_sale(sale):
             sale.order.save()
     sale.status = Sale.Status.CANCELLED
     sale.save(update_fields=["status", "updated_at"])
+    sale.tariff_entries.all().delete()
     return sale
 
 
@@ -260,6 +264,7 @@ def unpost_sale(sale):
     for mv in StockMove.objects.filter(sale=sale).select_related("material", "warehouse").order_by("-id"):
         _reverse(mv, allow)
     sale.items.update(cost_amount=ZERO)
+    sale.tariff_entries.all().delete()
     sale.status = Sale.Status.DRAFT
     sale.completed_at = None
     sale.save(update_fields=["status", "completed_at", "updated_at"])

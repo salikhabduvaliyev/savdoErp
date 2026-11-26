@@ -25,16 +25,19 @@ function PayForm({ sale, onClose, onSaved }) {
   const accounts = useFetch('/finance/accounts/')
   const [v, setV] = useState({ account: '', amount: String(Number(sale.debt) || ''), date: todayISO(), description: '' })
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
   const acc = (accounts.data || []).find((a) => String(a.id) === String(v.account))
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     try {
       await api.post(`/sales/${sale.id}/pay/`, v)
       onSaved()
-    } catch (err) { setError(errorText(err)) }
+    } catch (err) { setError(errorText(err)); setBusy(false) }
   }
   return (
-    <Modal title={`Sotuv №${sale.number}: to'lov qabul qilish`} onClose={onClose}>
+    <Modal title={`Sotuv №${sale.number}: to'lov qabul qilish`} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
       <p className="muted" style={{ marginTop: 0 }}>{tr("Qarz:")} <b className="red">{money(sale.debt, sale.currency)}</b></p>
       <form className="form" onSubmit={submit}>
@@ -50,7 +53,7 @@ function PayForm({ sale, onClose, onSaved }) {
         {acc && acc.currency !== sale.currency && <p className="hint full">{tr("Hisob valyutasi sotuv valyutasidan farq qiladi — summa to'lov sanasidagi kurs bo'yicha aylantiriladi.")}</p>}
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{tr("Bekor")}</button>
-          <button className="btn primary">{tr("Qabul qilish")}</button>
+          <button className="btn primary" disabled={busy}>{busy ? tr("Saqlanmoqda…") : tr("Qabul qilish")}</button>
         </div>
       </form>
     </Modal>

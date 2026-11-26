@@ -82,7 +82,7 @@ function GrantAccess({ roles, branches, employee, onClose, onSaved }) {
     } catch (err) { setError(errorText(err)) }
   }
   return (
-    <Modal title={employee ? `${employee.full_name}: tizimga kirish` : 'Xodimga tizimga kirish berish'} onClose={onClose}>
+    <Modal title={employee ? `${employee.full_name}: tizimga kirish` : 'Xodimga tizimga kirish berish'} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
       <form className="form" onSubmit={submit}>
         {!employee && (
@@ -202,7 +202,7 @@ function BranchPicker({ user, branches, onClose, onSave }) {
   const [sel, setSel] = useState(() => user.branches || [])
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   return (
-    <Modal title={`${user.username}: filiallar`} onClose={onClose}>
+    <Modal title={`${user.username}: filiallar`} onClose={onClose} dialog>
       <p className="muted" style={{ marginTop: 0 }}>{t("Hech biri belgilanmasa — foydalanuvchi barcha filiallarni ko'radi.")}</p>
       <div style={{ display: 'grid', gap: 8 }}>
         {branches.map((b) => (

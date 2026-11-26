@@ -1013,3 +1013,5 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
 .chip-picker .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--primary-soft, #e8f0fe); color: var(--primary); font-size: 13px; font-weight: 500; }
 .chip-picker .chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
 .chip-picker select { width: auto; min-width: 150px; }
+.qty-quick { display: flex; gap: 8px; align-items: center; }
+.qty-quick > :first-child { flex: 1; }

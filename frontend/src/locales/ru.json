@@ -1603,5 +1603,8 @@
   "+ qo'shish": "+ добавить",
   "+ xodim": "+ сотрудник",
   "— bajaruvchini tanlang —": "— выберите исполнителя —",
-  "reja": "план"
+  "reja": "план",
+  "Qolganini": "Остаток",
+  "Qolgandan ko'p — {n} {u}": "Больше остатка — {n} {u}",
+  "Bajarilgan": "Выполнено"
 }

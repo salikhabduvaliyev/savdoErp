@@ -22,19 +22,31 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
   const [v, setV] = useState({ qty: String(Number(task.remaining ?? (task.plan_qty - task.done_qty))), defect_qty: '0', employee: assigned.length === 1 ? String(assigned[0].id) : '', date: todayISO(), note: '' })
   const [extra, setExtra] = useState([])
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const remaining = Number(task.remaining ?? (task.plan_qty - task.done_qty))
+  const over = Number(v.qty) > remaining
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(null)
     try {
       await api.post(`/production/tasks/${task.id}/complete/`, { ...v, employee: v.employee || undefined, extra_materials: extraPayload(extra) })
       onSaved()
-    } catch (err) { setError(errorText(err)) }
+    } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
   }
   return (
-    <Modal title={`Bosqichni bajarish: ${task.operation_name || task.operation}`} onClose={onClose}>
+    <Modal title={`${tr('Bosqichni bajarish')}: ${task.operation_name || task.operation}`} onClose={onClose} dialog wide>
       {error && <div className="error">{error}</div>}
-      <p className="muted" style={{ marginTop: 0 }}>Reja: {qty(task.plan_qty)} · Bajarilgan: {qty(task.done_qty)} · Qolgan: <b>{qty(task.remaining ?? task.plan_qty - task.done_qty)}</b> {task.unit}</p>
+      <p className="muted" style={{ marginTop: 0 }}>{tr('Reja')}: {qty(task.plan_qty)} · {tr('Bajarilgan')}: {qty(task.done_qty)} · {tr('Qolgan')}: <b>{qty(remaining)}</b> {task.unit}</p>
       <form className="form" onSubmit={submit}>
-        <Field label={`Bajarildi, ${task.unit || ''}`}><NumInput step="any" min="0" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} required autoFocus /></Field>
+        <Field label={`${tr('Bajarildi')}, ${task.unit || ''}`}>
+          <div className="qty-quick">
+            <NumInput step="any" min="0" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} required autoFocus />
+            {remaining > 0 && String(Number(v.qty)) !== String(remaining) && <button type="button" className="btn small ghost" onClick={() => setV({ ...v, qty: String(remaining) })}>{tr('Qolganini')} ({qty(remaining)})</button>}
+          </div>
+          {over && <div className="small red">{tr("Qolgandan ko'p — {n} {u}", { n: qty(remaining), u: task.unit || '' })}</div>}
+        </Field>
         <Field label={tr("Brak")}><NumInput step="any" min="0" value={v.defect_qty} onChange={(e) => setV({ ...v, defect_qty: e.target.value })} /></Field>
         <Field label={tr("Ijrochi (ishbay haq hisoblanadi)")}>
           <select value={v.employee} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
@@ -48,7 +60,7 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         <p className="hint full" style={{ margin: 0 }}>{tr("Bajarilganda: shu bosqich materiallari ombordan chiqim qilinadi; oxirgi bosqichda tayyor mahsulot omborga kirim qilinadi.")}</p>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{tr("Bekor")}</button>
-          <button className="btn primary">{tr("Bajarildi")}</button>
+          <button className="btn primary" disabled={busy || !(Number(v.qty) > 0) || over}>{busy ? tr('Saqlanmoqda…') : tr("Bajarildi")}</button>
         </div>
       </form>
     </Modal>
@@ -62,13 +74,16 @@ function JobForm({ onClose, onSaved, preset }) {
   const [v, setV] = useState({ techcard: preset?.techcard || '', qty: preset?.qty || '1', materials_warehouse: '', products_warehouse: '',
     plan_start: todayISO(), plan_end: '', note: '' })
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
   const tc = (tcs.data || []).find((x) => String(x.id) === String(v.techcard))
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     try {
       const { data } = await api.post('/production/jobs/', v)
       onSaved(data)
-    } catch (err) { setError(errorText(err)) }
+    } catch (err) { setError(errorText(err)); setBusy(false) }
   }
   return (
     <Modal title={tr("Yangi ishlab chiqarish topshirig'i")} onClose={onClose}>
@@ -98,7 +113,7 @@ function JobForm({ onClose, onSaved, preset }) {
         {tc?.cost && <p className="hint full" style={{ margin: 0 }}>Rejaviy tannarx: {money(tc.cost.total, tc.cost.currency)} / {tc.product_unit} (material {money(tc.cost.materials, tc.cost.currency)} + ish haqi {money(tc.cost.labor, tc.cost.currency)})</p>}
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{tr("Bekor")}</button>
-          <button className="btn primary">{tr("Yaratish")}</button>
+          <button className="btn primary" disabled={busy}>{busy ? tr('Saqlanmoqda…') : tr("Yaratish")}</button>
         </div>
       </form>
     </Modal>
@@ -254,7 +269,7 @@ export function JobCard({ id, onClose, onChanged }) {
                 <td className="num">{qty(m.spent)}</td>
                 <td className="num">{qty(m.remaining)}</td>
                 <td className="num">{qty(m.available)}</td>
-                <td className={'num ' + (Number(m.shortage) > 0 ? 'red bold' : 'green')}>{Number(m.shortage) > 0 ? qty(m.shortage) : 'Yetarli'}</td>
+                <td className={'num ' + (Number(m.shortage) > 0 ? 'red bold' : 'green')}>{Number(m.shortage) > 0 ? qty(m.shortage) : tr('Yetarli')}</td>
               </tr>
             ))}
             {mats.data && !mats.data.length && <tr><td colSpan={6} className="empty">{tr("Materiallar yo'q")}</td></tr>}
@@ -313,7 +328,7 @@ export function JobsTab() {
             <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Ishlab chiqarildi")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
               {groups.map((g) => {
-                if (!g.order) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
+                if (!g.order || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
                 const isOpen = !!exp[g.key]
                 const act = g.jobs.filter((j) => j.status !== 'cancelled')
                 const base = act.length ? act : g.jobs
@@ -328,7 +343,7 @@ export function JobsTab() {
                     <td className="dt-cell">{dateTime(g.jobs[0].date, g.jobs[0].created_at)}</td>
                     <td>
                       <b>{tr('Buyurtma №{n}', { n: g.order_number })}</b>{g.client && <span className="muted"> · {g.client}</span>}
-                      <div className="small muted">{g.jobs.map((j) => `${j.work_name || '—'} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
+                      <div className="small muted">{g.jobs.map((j) => `${j.work_name || j.title} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
                     </td>
                     <td className="num">{tr('{n} ta ish', { n: g.jobs.length })}</td>
                     <td className="num">—</td>

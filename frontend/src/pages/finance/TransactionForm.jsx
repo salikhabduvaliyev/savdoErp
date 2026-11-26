@@ -21,6 +21,7 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
     supplier: '', category: '', description: '', order_amount: '',
   })
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
   const accounts = useFetch('/finance/accounts/')
   const categories = useFetch('/finance/categories/')
   const suppliers = useFetch('/crm/counterparties/', { role: 'supplier', is_active: true })
@@ -34,6 +35,8 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     setError(null)
     const payload = { ...values }
     for (const key of ['order', 'client', 'supplier', 'category', 'order_amount']) if (!payload[key]) payload[key] = null
@@ -45,11 +48,12 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
       onSaved()
     } catch (err) {
       setError(errorText(err))
+      setBusy(false)
     }
   }
 
   return (
-    <Modal title={order ? `Buyurtma ${order.number}: ${KINDS.find((x) => x[0] === k)?.[1]}` : 'Yangi pul harakati'} onClose={onClose}>
+    <Modal title={order ? `Buyurtma ${order.number}: ${KINDS.find((x) => x[0] === k)?.[1]}` : 'Yangi pul harakati'} onClose={onClose} dialog={!!order}>
       {error && <div className="error">{error}</div>}
       <form className="form" onSubmit={submit}>
         {!order && (
@@ -103,7 +107,7 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
         <Field label={t("Izoh")} full><input {...bind('description')} /></Field>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
-          <button className="btn primary">{t("Saqlash")}</button>
+          <button className="btn primary" disabled={busy}>{busy ? t("Saqlanmoqda…") : t("Saqlash")}</button>
         </div>
       </form>
     </Modal>

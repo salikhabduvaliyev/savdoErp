@@ -161,6 +161,8 @@ class ProductionOrder(TenantModel, TimeStamped):
         CANCELLED = "cancelled", "Bekor qilindi"
 
     number = models.PositiveIntegerField(editable=False)
+    manual_number = models.PositiveIntegerField(null=True, blank=True, editable=False,
+                                                help_text="Qo'lda (buyurtmasiz) topshiriq raqami: T-1, T-2 ...")
     date = models.DateField(default=timezone.localdate)
     time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     branch = models.ForeignKey("core.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
@@ -174,7 +176,12 @@ class ProductionOrder(TenantModel, TimeStamped):
 
     class Meta:
         ordering = ["-date", "-number"]
-        constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_prod_order_number")]
+        constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_prod_order_number"),
+                       models.UniqueConstraint(fields=["company", "manual_number"], name="uniq_prod_order_manual")]
+
+    @property
+    def code(self):
+        return f"T-{self.manual_number}" if self.manual_number else str(self.number)
 
     def save(self, *args, **kwargs):
         if not self.number:
@@ -201,6 +208,7 @@ class ProductionOrderItem(TenantModel):
     techcard = models.ForeignKey(TechCard, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     product = models.ForeignKey("warehouse.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     name = models.CharField(max_length=255, blank=True)
+    field_key = models.CharField(max_length=50, blank=True, help_text="Ishlab chiqarish maydoni kaliti (ПВХ, ТЕРМО ...)")
     order_item = models.ForeignKey("orders.OrderItem", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                 help_text="Hajm qatoridan (Termo, PVX ...) — ish boshlanganda shu texjarayon taklif qilinadi")
@@ -261,11 +269,12 @@ class ProductionJob(TenantModel, TimeStamped):
         """Ishchilar uchun oson: buyurtma raqami — maydon (ПВХ, ТЕРМО ...) — kv."""
         if self.techcard_id:
             return self.techcard.product.name
-        if self.order_id and self.po_item_id:
+        if self.po_item_id and (self.order_id or (self.production_order_id and self.production_order.manual_number)):
             it = self.po_item
+            head = f"Buyurtma №{self.order.number}" if self.order_id else self.production_order.code
             q = f"{Decimal(self.qty).normalize():f}"
             unit = "m²" if (it.process_id or not it.order_item_id) else (it.order_item.unit or "")
-            return f"Buyurtma №{self.order.number} · {it.name} · {q} {unit}".strip()
+            return f"{head} · {it.name} · {q} {unit}".strip()
         if self.order_id:
             return f"Buyurtma №{self.order.number} · {self.order.client.name}"
         return "—"

@@ -166,12 +166,12 @@ class OrderSerializer(serializers.ModelSerializer):
         return order
 
     def get_can_produce(self, obj):
-        """Ishlab chiqarishga berish mumkin: pozitsiya bor yoki kv maydonlarida (ПВХ, ТЕРМО ...) qiymat bor."""
+        """Ishlab chiqarishga berish mumkin: kv maydonlarida (ПВХ, ТЕРМО ...) qiymat bor."""
         if self.context.get("view") is not None and getattr(self.context["view"], "action", None) == "list":
             return None
         from .services import order_production_fields
 
-        return obj.items.exists() or obj.volumes.exists() or bool(order_production_fields(obj))
+        return obj.volumes.exists() or bool(order_production_fields(obj))
 
     def _sync_volume(self, order):
         from .services import order_production_fields

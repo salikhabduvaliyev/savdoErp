@@ -732,32 +732,69 @@ def sync_stage_employees(operation, before):
             t.employees.remove(*removed)
 
 
+@transaction.atomic
+def save_manual_order(po, values, *, user=None, **attrs):
+    """Qo'lda topshiriq (T-1, T-2 ...): buyurtmasiz, faqat ishlab chiqarish maydonlari. values: {maydon kaliti: kv}.
+    po=None — yangi; aks holda boshlanmagan topshiriqni tahrirlash."""
+    from django.db.models import Max
+
+    from apps.core.models import CustomField
+
+    fields = list(CustomField.objects.filter(entity=CustomField.Entity.ORDER, production=True).order_by("position", "id"))
+    known = {f.key for f in fields}
+    if not isinstance(values, dict) or set(values) - known:
+        raise ValidationError("Noma'lum ishlab chiqarish maydoni")
+    rows = []
+    for f in fields:
+        raw = str(values.get(f.key) or "0").replace(" ", "").replace(",", ".")
+        try:
+            q = Decimal(raw)
+            if not q.is_finite() or q < 0 or q >= Decimal("1e8"):
+                raise ValueError
+        except (ArithmeticError, ValueError):
+            raise ValidationError(f"{f.name}: miqdor noto'g'ri")
+        q = _q(q)
+        if q > 0:
+            rows.append((f, q))
+    if po is None:
+        po = ProductionOrder(created_by=user,
+                             manual_number=(ProductionOrder.objects.aggregate(m=Max("manual_number"))["m"] or 0) + 1)
+        kept = False
+    else:
+        if po.manual_number is None:
+            raise ValidationError("Bu zayavka buyurtmadan yaratilgan — maydonlarni buyurtmada o'zgartiring")
+        if po.status != ProductionOrder.Status.NEW or po.jobs.exclude(status=ProductionJob.Status.CANCELLED).exists():
+            raise ValidationError("Ish boshlangan — tahrirlab bo'lmaydi")
+        po.items.filter(field_key__in=known).delete()
+        kept = po.items.exists()  # keyin o'chirilgan maydon qatori saqlanadi
+    if not rows and not kept:
+        raise ValidationError("Kamida bitta maydonga (ПВХ, ТЕРМО ...) kv kiriting")
+    for k, v in attrs.items():
+        setattr(po, k, v)
+    po.save()
+    for f, q in rows:
+        ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name, field_key=f.key)
+    return po
+
+
 def production_order_from_client_order(order, user=None):
-    """Mijoz buyurtmasidan ishlab chiqarish buyurtmasi (zayavka): kv maydonlari (ПВХ, ТЕРМО ...) va pozitsiyalar.
-    Texjarayon ish boshlanganda tanlanadi."""
+    """Mijoz buyurtmasidan ishlab chiqarish buyurtmasi (zayavka): faqat kv maydonlari (ПВХ, ТЕРМО ...).
+    Pozitsiyalar (tovarlar) ishlab chiqarilmaydi — ombordan sotiladi. Texjarayon ish boshlanganda tanlanadi."""
     existing = order.production_orders.exclude(status=ProductionOrder.Status.CANCELLED).first()
     if existing:
         return existing, False
     if order.jobs.exclude(status=ProductionJob.Status.CANCELLED).exists():
         raise ValidationError(f"Buyurtma allaqachon ishlab chiqarishga berilgan ({order_already_in_production(order)})")
-    rows = []
-    for it in order.items.select_related("product"):
-        if it.product_id and it.product.type == it.product.Type.SERVICE:
-            continue  # xizmat ishlab chiqarilmaydi
-        rows.append(it)
     volumes = list(order.volumes.select_related("process"))
     from apps.orders.services import order_production_fields
 
     kv_fields = order_production_fields(order) or []
-    if not rows and not volumes and not kv_fields:
-        raise ValidationError("Buyurtmada pozitsiya ham, ishlab chiqarish kv maydonlarida (ПВХ, ТЕРМО ...) qiymat ham yo'q")
+    if not volumes and not kv_fields:
+        raise ValidationError("Buyurtmaning ishlab chiqarish maydonlarida (ПВХ, ТЕРМО ...) qiymat yo'q")
     po = ProductionOrder.objects.create(client_order=order, plan_date=order.production_date or order.plan_date,
                                         branch_id=order.branch_id, created_by=user, note=f"Buyurtma №{order.number} asosida")
-    for it in rows:
-        ProductionOrderItem.objects.create(production_order=po, product=it.product, name=it.name or "",
-                                           order_item=it, qty=it.qty)
     for f, q in kv_fields:  # kv maydonlari: "ПВХ = 30 m²" — texjarayon ish boshlanganda tanlanadi
-        ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name)
+        ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name, field_key=f.key)
     for v in volumes:  # hajm qatorlari: "Termo — 45 kv"
         ProductionOrderItem.objects.create(production_order=po, process=v.process, qty=v.qty,
                                            name=v.process.name + (f" ({v.note})" if v.note else ""))

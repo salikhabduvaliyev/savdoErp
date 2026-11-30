@@ -20,16 +20,21 @@ def month_range(month):
     return start, end
 
 
-def month_norm(month, week_days=None):
-    """Oydagi ish kunlari soni — kompaniyaning haftalik ish kunlari bo'yicha kalendardan."""
+def month_norm(month, week_days=None, holidays=None):
+    """Oydagi ish kunlari soni: haftalik ish kunlari − shu kunlarga to'g'ri kelgan bayramlar (kalendardan)."""
     from datetime import timedelta
 
-    if week_days is None:
+    if week_days is None or holidays is None:
         from apps.core.models import SystemSettings
 
-        week_days = SystemSettings.load().week_days
+        cfg = SystemSettings.load()
+        week_days = cfg.week_days if week_days is None else week_days
+        holidays = cfg.holidays if holidays is None else holidays
+    once = {h["date"] for h in holidays if not h.get("yearly")}
+    yearly = {h["date"][5:] for h in holidays if h.get("yearly")}
     start, end = month_range(month)
-    return sum(1 for i in range((end - start).days) if (start + timedelta(days=i)).isoweekday() in week_days)
+    days = (start + timedelta(days=i) for i in range((end - start).days))
+    return sum(1 for d in days if d.isoweekday() in week_days and d.isoformat() not in once and d.isoformat()[5:] not in yearly)
 
 
 def employee_kpi_coefficient(employee, month):

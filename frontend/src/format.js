@@ -78,10 +78,17 @@ export function monthLabel(ym) {
   return `${t(MONTHS[Number(m) - 1])} ${y}`
 }
 
-/** Oydagi ish kunlari: month0 — 0..11, weekDays — ISO (1 = dushanba … 7 = yakshanba). Backend: hr.services.month_norm */
-export function workDaysInMonth(year, month0, weekDays) {
+/** Oydagi ish kunlari: month0 — 0..11, weekDays — ISO (1 = dushanba … 7 = yakshanba),
+ *  holidays — [{date, yearly}] (dam olish). Backend bilan bir xil: hr.services.month_norm */
+export function workDaysInMonth(year, month0, weekDays, holidays = []) {
   const total = new Date(year, month0 + 1, 0).getDate()
+  const once = new Set(holidays.filter((h) => !h.yearly).map((h) => h.date))
+  const yearly = new Set(holidays.filter((h) => h.yearly).map((h) => h.date.slice(5)))
+  const p = (x) => String(x).padStart(2, '0')
   let n = 0
-  for (let d = 1; d <= total; d++) if (weekDays.includes(new Date(year, month0, d).getDay() || 7)) n++
+  for (let d = 1; d <= total; d++) {
+    const md = `${p(month0 + 1)}-${p(d)}`
+    if (weekDays.includes(new Date(year, month0, d).getDay() || 7) && !yearly.has(md) && !once.has(`${year}-${md}`)) n++
+  }
   return n
 }

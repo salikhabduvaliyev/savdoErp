@@ -750,15 +750,16 @@ class StockDocTests(TestCase):
         self.doc("enter", [{"material": self.m.id, "qty": "4", "price": "100"}])  # 2 ta uchun 6 kerak — yetmaydi
         order = self.api.post("/api/orders/", {"client": self.cli.id, "currency": "UZS", "plan_date": str(T), "date": str(T),
                                                "items": [{"product": prod.id, "qty": "2", "price": "500"}]}, format="json").json()
-        r = self.api.post(f"/api/orders/{order['id']}/send_to_production/").json()
-        po = r["production_order"]
+        # faqat pozitsiyali buyurtma ishlab chiqarishga yuborilmaydi (pozitsiya ombordan sotiladi)
+        self.assertFalse(self.api.get(f"/api/orders/{order['id']}/").json()["can_produce"])
+        self.assertEqual(self.api.post(f"/api/orders/{order['id']}/send_to_production/").status_code, 400)
         with tenant_context(self.c):
-            from apps.production.models import ProductionOrderItem
+            from apps.production.models import ProductionOrder, ProductionOrderItem
 
-            item = ProductionOrderItem.objects.get(production_order=po)
-            self.assertIsNone(item.techcard_id)  # yangi zayavkada texkarta ishlatilmaydi
-            item.techcard = tc  # oldin texkarta bilan ochilgan zayavka oxirigacha ishlaydi
-            item.save()
+            # oldin texkarta bilan ochilgan zayavka oxirigacha ishlaydi
+            legacy = ProductionOrder.objects.create(client_order_id=order["id"])
+            ProductionOrderItem.objects.create(production_order=legacy, techcard=tc, product=prod, qty=D("2"))
+            po = legacy.id
         req = self.api.get(f"/api/production/orders/{po}/requirements/", {"warehouse": self.w1.id}).json()
         self.assertEqual(D(req[0]["shortage"]), D("2"))
         body = {"materials_warehouse": self.w1.id, "products_warehouse": self.w1.id}
@@ -1070,13 +1071,17 @@ class AllocateTests(TestCase):
 
 
 class ProductionRulesNoTechcard(Base):
-    def test_send_all_items_and_start_partially(self):
-        """Buyurtma → barcha pozitsiyalar zayavkaga; ish boshlanganda qaysidan qancha beriladi (texkartasizga — texjarayon);
-        qolgani keyin beriladi, hammasi berilgach — berib bo'lmaydi; tugamaguncha sotilmaydi."""
+    def test_send_only_fields_and_start_partially(self):
+        """Buyurtma → zayavkaga faqat maydonlar (pozitsiya emas); ish boshlanganda qancha beriladi; qolgani keyin beriladi,
+        hammasi berilgach — berib bo'lmaydi; tugamaguncha sotilmaydi."""
+        from apps.core.models import CustomField
         from apps.orders.models import OrderItem
 
         prod = Material.objects.create(name="Eshik (o'lchamli)", type="product", currency="USD")
-        OrderItem.objects.create(order=self.order, product=prod, name=prod.name, qty=3, price=4200)
+        OrderItem.objects.create(order=self.order, product=prod, name=prod.name, qty=7, price=600)
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", production=True)
+        self.order.extra = {"pvx": "3"}
+        self.order.save()
         set_context(None, None)
         api = APIClient()
         api.force_authenticate(self.owner)
@@ -1086,8 +1091,8 @@ class ProductionRulesNoTechcard(Base):
         # takroriy yuborish — o'sha zayavka
         self.assertEqual(api.post(f"/api/orders/{self.order.id}/send_to_production/").json()["production_order"], po_id)
         po = api.get(f"/api/production/orders/{po_id}/").json()
-        item = [i for i in po["items"] if i["product"] == prod.id][0]
-        self.assertEqual((item["techcard"], D(item["remaining"])), (None, D("3")))
+        self.assertEqual([(i["name"], i["product"], i["techcard"], D(i["remaining"])) for i in po["items"]], [("ПВХ", None, None, D("3"))])
+        item = po["items"][0]
         # texkartasiz — texjarayon/bosqichsiz boshlab bo'lmaydi
         r = api.post(f"/api/production/orders/{po_id}/start/", {"items": [{"item": item["id"], "qty": "1"}]}, format="json")
         self.assertEqual(r.status_code, 400)
@@ -1297,6 +1302,101 @@ class SaleServiceTariffKpiTests(Base):
                          (D("11000000"), D("110.0"), D("2.5"), D("275000")))
         with tenant_context(self.company):
             self.assertIsNone(KpiResult.objects.get(pk=row["id"]).template_id)
+
+
+class ManualTaskAndHolidayTests(Base):
+    def test_manual_task_full_cycle(self):
+        """Qo'lda topshiriq T-1: faqat maydonlar → bosqich → ishbay haq → bajarildi; raqam, tahrir va qidiruv."""
+        from apps.core.models import CustomField
+        from apps.hr.models import Employee, PieceworkEntry
+        from apps.production.models import ProductionOrder
+
+        for key, name, pos in (("pvx", "ПВХ", 1), ("termo", "ТЕРМО", 2)):
+            CustomField.objects.create(entity="order", key=key, name=name, type="number", production=True, position=pos)
+        CustomField.objects.create(entity="order", key="izoh", name="Boshqa", type="text")
+        emp = Employee.objects.create(full_name="Usta", pay_system="piece")
+        self.op_cut.piece_rate = 1000
+        self.op_cut.save()
+        self.op_cut.employees.set([emp])
+        self.order.extra = {"pvx": "4"}
+        self.order.save()
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=10, price=100))
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        url = "/api/production/orders/manual/"
+        new = lambda fields, **kw: api.post(url, {"fields": fields, **kw}, format="json")  # noqa: E731
+        for bad in ({}, {"pvx": "0"}, {"pvx": "-5"}, {"pvx": "abc"}, {"pvx": "NaN"}, {"izoh": "5"}, {"yoq": "5"}, [1]):
+            self.assertEqual(new(bad).status_code, 400, bad)
+        self.assertEqual(new({"pvx": "1"}, plan_date="xato").status_code, 400)
+        r = new({"pvx": "10", "termo": "2,5"}, plan_date=str(T), note="Namuna", time="09:15")
+        self.assertEqual(r.status_code, 201, r.content)
+        po = r.json()
+        self.assertEqual(po["time"], "09:15:00")
+        self.assertEqual(new({"pvx": "1"}, time="25:99").status_code, 400)
+        self.assertEqual((po["code"], po["client_order"], po["note"]), ("T-1", None, "Namuna"))
+        self.assertEqual([(i["name"], D(i["qty"]), i["unit"]) for i in po["items"]], [("ПВХ", D("10"), "m²"), ("ТЕРМО", D("2.5"), "m²")])
+        second = new({"termo": "1"}).json()
+        self.assertEqual(second["code"], "T-2")
+        # buyurtmadan ochilgan zayavka T- raqamini olmaydi va "manual" orqali tahrirlanmaydi
+        from_order = api.post(f"/api/orders/{self.order.id}/send_to_production/").json()["production_order"]
+        self.assertIsNone(api.get(f"/api/production/orders/{from_order}/").json()["manual_number"])
+        self.assertEqual(api.patch(f"/api/production/orders/{from_order}/manual/", {"fields": {"pvx": "9"}}, format="json").status_code, 400)
+        # boshlanmagan topshiriq tahrirlanadi, raqam saqlanadi
+        r = api.patch(f"/api/production/orders/{po['id']}/manual/", {"fields": {"pvx": "12"}}, format="json")
+        self.assertEqual((r.status_code, r.json()["code"], len(r.json()["items"])), (200, "T-1", 1))
+        self.assertEqual(r.json()["note"], "Namuna")  # yuborilmagan maydon o'zgarmaydi
+        item = r.json()["items"][0]
+        r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [
+            {"item": item["id"], "qty": "12", "stages": [{"operation": self.op_cut.id, "qty": "12"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(api.patch(f"/api/production/orders/{po['id']}/manual/", {"fields": {"pvx": "1"}}, format="json").status_code, 400)
+        jobs = lambda **q: api.get("/api/production/jobs/", q).json()  # noqa: E731
+        job = jobs(search="T-1")[0]
+        self.assertEqual((job["title"], job["manual_code"], job["order"]), ("T-1 · ПВХ · 12 m²", "T-1", None))
+        self.assertEqual((len(jobs(search="t1")), len(jobs(search="T-2")), len(jobs(kind="manual")), len(jobs(kind="order"))), (1, 0, 1, 0))
+        self.assertEqual(jobs(search="T-1", status="done"), [])
+        task = api.get("/api/production/tasks/", {"active": 1}).json()[0]
+        self.assertEqual(task["job_title"], "T-1 · ПВХ · 12 m²")
+        extra = [{"material": self.oyna.id, "qty": "3"}]
+        r = api.post(f"/api/production/tasks/{task['id']}/complete/", {"qty": "12", "extra_materials": extra}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(api.get("/api/dashboard/production/").status_code, 200)
+        with tenant_context(self.company):
+            pw = PieceworkEntry.objects.get(task_id=task["id"])
+            self.assertEqual((pw.employee_id, pw.amount), (emp.id, D("12000.00")))
+            self.assertEqual(ProductionOrder.objects.get(pk=po["id"]).status, "done")
+            self.assertEqual(self.oyna.stocks.get().qty, D("7"))
+
+    def test_holidays_reduce_month_norm(self):
+        from datetime import date
+
+        from apps.hr.models import Employee, Timesheet
+        from apps.hr.services import month_norm
+
+        wk = [1, 2, 3, 4, 5]
+        yearly = [{"date": "2026-12-08", "name": "Konstitutsiya kuni", "yearly": True}]
+        self.assertEqual(month_norm(date(2026, 12, 1), wk, []), 23)
+        self.assertEqual(month_norm(date(2026, 12, 1), wk, yearly), 22)
+        self.assertEqual(month_norm(date(2027, 12, 1), wk, yearly), month_norm(date(2027, 12, 1), wk, []) - 1)
+        once = [{"date": "2026-12-09", "name": "x", "yearly": False}, {"date": "2026-12-06", "name": "yakshanba", "yearly": False}]
+        self.assertEqual(month_norm(date(2026, 12, 1), wk, once), 22)  # dam olish kuniga tushgani kamaytirmaydi
+        self.assertEqual(month_norm(date(2027, 12, 1), wk, once), 23)
+        cur = T.replace(day=1)
+        workday = next(cur + timedelta(days=i) for i in range(7) if (cur + timedelta(days=i)).isoweekday() == 3)
+        emp = Employee.objects.create(full_name="Okladli")
+        Timesheet.objects.create(employee=emp, month=cur, days_worked=1, working_days=month_norm(cur, wk, []))
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        patch = lambda h: api.patch("/api/core/work-schedule/", {"holidays": h}, format="json")  # noqa: E731
+        ok = {"date": str(workday), "name": " Hayit ", "yearly": False}
+        for bad in ("x", [1], [{"date": "2026-02-30", "name": "a"}], [{"date": str(T), "name": " "}], [ok, ok]):
+            self.assertEqual(patch(bad).status_code, 400, bad)
+        r = patch([ok])
+        self.assertEqual(r.json(), {"week_days": wk, "holidays": [{**ok, "name": "Hayit"}]})
+        with tenant_context(self.company):
+            self.assertEqual(Timesheet.objects.get(employee=emp).working_days, month_norm(cur, wk, []) - 1)
 
 
 class StageBoardAndScheduleTests(Base):

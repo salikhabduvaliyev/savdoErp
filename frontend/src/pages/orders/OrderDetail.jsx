@@ -98,12 +98,12 @@ export default function OrderDetail() {
         <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>
         {canDelete(user, 'orders') && <button className="icon-act danger" title={tr("Buyurtmani o'chirish")} onClick={removeOrder}><Icon name="delete" size={18} /></button>}
         {(() => {
-          // buyurtmaning barcha pozitsiyalari zayavka bo'lib ishlab chiqarishga tushadi; texjarayon — ish boshlanganda
+          // faqat ishlab chiqarish maydonlari zayavka bo'ladi; texjarayon — ish boshlanganda
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
           return <>
             {active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
             {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && o.can_produce && (
-              <button className="btn primary" onClick={sendToProduction} title={tr("Buyurtmaning barcha pozitsiyalari ishlab chiqarishga zayavka bo'lib tushadi")}>
+              <button className="btn primary" onClick={sendToProduction} title={tr("Ishlab chiqarish maydonlari (ПВХ, ТЕРМО …) zayavka bo'lib tushadi; tovar pozitsiyalari ombordan sotiladi")}>
                 <Icon name="production" size={16} /> {tr('Ishlab chiqarishga yuborish')}
               </button>
             )}
@@ -214,7 +214,7 @@ export default function OrderDetail() {
                   <td><Badge kind={t.status}>{t.status_display}</Badge>{t.blocked_reason && <div className="small red">{t.blocked_reason}</div>}</td>
                 </tr>
               ))}
-              {tasks.data && !tasks.data.length && <tr><td colSpan={8} className="empty">{tr("Topshiriqlar yo'q. \"Ishlab chiqarishga yuborish\" — pozitsiyalardan ishlab chiqarish buyurtmasi (yoki smetaning B blokidan topshiriq) yaratadi.")}</td></tr>}
+              {tasks.data && !tasks.data.length && <tr><td colSpan={8} className="empty">{tr("Topshiriqlar yo'q. «Ishlab chiqarishga yuborish» — maydonlardan (ПВХ, ТЕРМО …) zayavka yaratadi.")}</td></tr>}
             </tbody>
           </table>
         </div>

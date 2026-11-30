@@ -352,7 +352,7 @@ function Timesheets({ month }) {
   const emps = useFetch('/hr/employees/', { is_active: true })
   const ts = useFetch('/hr/timesheets/', { month, stamp })
   const sched = useFetch('/core/work-schedule/')
-  const norm = sched.data ? workDaysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, sched.data.week_days) : '…'
+  const norm = sched.data ? workDaysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, sched.data.week_days, sched.data.holidays) : '…'
   if (!emps.data || !ts.data) return <Loading error={emps.error || ts.error} />
   const byEmp = Object.fromEntries(ts.data.map((t) => [t.employee, t]))
   const save = async (emp, days) => {

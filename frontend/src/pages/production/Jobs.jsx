@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
@@ -9,6 +9,7 @@ import { t as tr } from '../../i18n'
 import Icon, { IconBtn } from '../../components/Icon'
 import { SearchSelect } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
+import ManualTaskForm from './ManualTask'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 import { DateInput, NumInput } from '../../components/Inputs'
 
@@ -120,7 +121,7 @@ function JobRow({ j, onOpen, child }) {
     <tr className={'clickable' + (child ? ' job-child' : '')} onClick={() => onOpen(j.id)}>
       <td className="bold">{child ? <span className="muted small">№{j.number}</span> : j.number}</td>
       <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
-      <td>{child ? <b>{j.work_name || j.title}</b> : j.title}{!child && j.production_order_number && <div className="small muted">{tr('Ishlab chiqarish buyurtmasi №{n}', { n: j.production_order_number })}</div>}</td>
+      <td>{child ? <b>{j.work_name || j.title}</b> : j.title}{!child && !j.manual_code && j.production_order_number && <div className="small muted">{tr('Ishlab chiqarish buyurtmasi №{n}', { n: j.production_order_number })}</div>}</td>
       <td className="num">{qty(j.qty)} {j.product_unit}</td>
       <td style={{ minWidth: 200 }}>
         <div style={{ display: 'flex', gap: 3 }}>
@@ -183,6 +184,9 @@ export function JobCard({ id, onClose, onChanged }) {
         {j.note && <div className="small muted">{j.note}</div>}
         {(j.order_files || []).length > 0 && <div className="small" style={{ marginTop: 6 }}>{j.order_files.map((f) => <a key={f.id} href={f.url} target="_blank" rel="noreferrer" style={{ marginRight: 10 }}>📎 {f.name}</a>)}</div>}
       </div>}
+      {!j.order && j.manual_code && <div className="card" style={{ marginBottom: 12 }}>{tr("Qo'lda topshiriq")}: <b>{j.manual_code}</b>
+        {j.process_name && <> · {tr('texjarayon')}: <b>{j.process_name}</b></>}
+      </div>}
       <h2>{tr("Bosqichlar")}</h2>
       <div className="table-wrap">
         <table className="t">
@@ -229,9 +233,11 @@ export function JobCard({ id, onClose, onChanged }) {
 }
 
 /* ------------------------------------------------------------ ro'yxat */
-export function JobsTab() {
+export function JobsTab({ onManual }) {
+  const { user } = useAuth()
+  const [manual, setManual] = useState(false)
   const [stamp, setStamp] = useState(0)
-  const [f, setF] = useState({ search: '', status: '' })
+  const [f, setF] = useState({ search: '', status: '', kind: '' })
   const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
   const { data, error } = useFetch('/production/jobs/', params)
   const [open, setOpen] = useState(null)
@@ -241,9 +247,13 @@ export function JobsTab() {
   const groups = []
   const byOrder = {}
   for (const j of rows) {
-    if (!j.order) { groups.push({ key: 'j' + j.id, jobs: [j] }); continue }
-    if (!byOrder[j.order]) { byOrder[j.order] = { key: 'o' + j.order, order: j.order, order_number: j.order_number, client: j.client_name, jobs: [] }; groups.push(byOrder[j.order]) }
-    byOrder[j.order].jobs.push(j)
+    const key = j.order ? 'o' + j.order : j.manual_code ? 'm' + j.production_order : null   // m — qo'lda (T-…)
+    if (!key) { groups.push({ key: 'j' + j.id, jobs: [j] }); continue }
+    if (!byOrder[key]) {
+      byOrder[key] = { key, code: j.manual_code || j.order_number, title: j.manual_code || tr('Buyurtma №{n}', { n: j.order_number }), client: j.client_name, jobs: [] }
+      groups.push(byOrder[key])
+    }
+    byOrder[key].jobs.push(j)
   }
   return (
     <>
@@ -254,11 +264,17 @@ export function JobsTab() {
       </div>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          <input placeholder={tr("Raqam, mahsulot, mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
+          {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setManual(true)}>{tr('+ Topshiriq')}</button>}
+          <input placeholder={tr("Raqam (3215, T-1) yoki mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
             <option value="">{tr("Holat: hammasi")}</option>
             <option value="new,in_progress">{tr("Faollar")}</option>
             {JOB_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            <option value="">{tr('Turi: hammasi')}</option>
+            <option value="order">{tr('Buyurtmadan')}</option>
+            <option value="manual">{tr("Qo'lda (T-…)")}</option>
           </select>
         </div>
         {!data ? <Loading error={error} /> : (
@@ -266,7 +282,7 @@ export function JobsTab() {
             <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
               {groups.map((g) => {
-                if (!g.order || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
+                if (!g.code || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
                 const isOpen = !!exp[g.key]
                 const act = g.jobs.filter((j) => j.status !== 'cancelled')
                 const base = act.length ? act : g.jobs
@@ -277,10 +293,10 @@ export function JobsTab() {
                 const late = end && end < todayISO() && !['done', 'cancelled'].includes(st)
                 return [
                   <tr key={g.key} className="clickable job-group" onClick={() => setExp((e) => ({ ...e, [g.key]: !e[g.key] }))}>
-                    <td className="bold"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} /> {g.order_number}</td>
+                    <td className="bold"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} /> {g.code}</td>
                     <td className="dt-cell">{dateTime(g.jobs[0].date, g.jobs[0].created_at)}</td>
                     <td>
-                      <b>{tr('Buyurtma №{n}', { n: g.order_number })}</b>{g.client && <span className="muted"> · {g.client}</span>}
+                      <b>{g.title}</b>{g.client && <span className="muted"> · {g.client}</span>}
                       <div className="small muted">{g.jobs.map((j) => `${j.work_name || j.title} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
                     </td>
                     <td className="num">{tr('{n} ta ish', { n: g.jobs.length })}</td>
@@ -294,12 +310,13 @@ export function JobsTab() {
                   ...(isOpen ? g.jobs.map((j) => <JobRow key={j.id} j={j} onOpen={setOpen} child />) : []),
                 ]
               })}
-              {!rows.length && <tr><td colSpan={7} className="empty">{tr("Topshiriqlar yo'q — buyurtmani ishlab chiqarishga yuboring va zayavkada ishni boshlang")}</td></tr>}
+              {!rows.length && <tr><td colSpan={7} className="empty">{tr("Topshiriqlar yo'q — buyurtmani ishlab chiqarishga yuboring yoki «+ Topshiriq» bosing, so'ng ishni boshlang")}</td></tr>}
             </tbody>
           </table>
         )}
       </div>
       {open && <JobCard id={open} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
+      {manual && <ManualTaskForm onClose={() => setManual(false)} onSaved={(po) => { setManual(false); toast(tr('Topshiriq {n} yaratildi', { n: po.code })); onManual?.(po) }} />}
     </>
   )
 }

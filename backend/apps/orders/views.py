@@ -217,7 +217,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     # --- ishlab chiqarish va ombor ---
     @action(detail=True, methods=["post"])
     def send_to_production(self, request, pk=None):
-        """Ishlab chiqarishga yuborish: kv maydonlari va pozitsiyalardan zayavka; texjarayon ish boshlanganda tanlanadi."""
+        """Ishlab chiqarishga yuborish: faqat kv maydonlaridan zayavka; texjarayon ish boshlanganda tanlanadi."""
         from apps.production.services import production_order_from_client_order
 
         from django.core.exceptions import ValidationError as DjValidationError

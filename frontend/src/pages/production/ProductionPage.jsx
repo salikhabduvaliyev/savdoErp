@@ -21,7 +21,7 @@ const TABS = [
 
 export default function ProductionPage() {
   const { user } = useAuth()
-  const [sp] = useSearchParams()
+  const [sp, setSp] = useSearchParams()
   const [tab, setTab] = useState(() => {
     const v = sp.get('tab') || sessionStorage.getItem('production.tab')
     return TABS.some(([k]) => k === v) ? v : 'jobs'
@@ -42,7 +42,7 @@ export default function ProductionPage() {
       <div className="tabs">
         {TABS.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{t(l)}</button>)}
       </div>
-      {tab === 'jobs' && <JobsTab />}
+      {tab === 'jobs' && <JobsTab onManual={(po) => { pick('orders'); setSp({ po: String(po.id), start: '1' }) }} />}
       {tab === 'orders' && <ProdOrdersTab />}
       {tab === 'completions' && <CompletionsTab />}
       {tab === 'labor' && <LaborTab />}

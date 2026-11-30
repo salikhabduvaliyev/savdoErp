@@ -229,6 +229,8 @@ class SystemSettings(TenantModel):
     working_days = models.PositiveSmallIntegerField(default=22, help_text="Eskirgan: norma endi week_days bo'yicha oyga qarab hisoblanadi")
     week_days = models.JSONField(default=default_week_days,
                                  help_text="Haftaning ish kunlari (1 — dushanba … 7 — yakshanba); oy normasi shundan hisoblanadi")
+    holidays = models.JSONField(default=list, blank=True,
+                                help_text="Bayram (dam olish) kunlari: [{date, name, yearly}]; yearly — har yili shu kun")
     kanban_delivered_days = models.PositiveSmallIntegerField(default=14, help_text="Kanbanda topshirilganlar necha kun ko'rinadi")
     allow_negative_stock = models.BooleanField(default=False, help_text="Sotuvda qoldiqdan ko'p sotishga ruxsat")
     production_without_stock = models.BooleanField(

@@ -1039,3 +1039,11 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
   .ws-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .ws-head .grow { flex: 1; }
+.ws-hols { display: grid; gap: 6px; margin-bottom: 12px; }
+.ws-hol { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.ws-hol-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ws-add { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 10px; }
+.ws-add input:not([type=checkbox]) { width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.ws-add input:not([type=checkbox]):focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.ws-off { color: var(--amber); font-size: 11px; }
+@media (max-width: 560px) { .ws-add { grid-template-columns: minmax(0, 1fr); } }

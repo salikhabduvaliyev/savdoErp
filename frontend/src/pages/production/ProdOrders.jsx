@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
@@ -10,6 +10,7 @@ import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../componen
 import { date, qty, todayISO, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import { JobCard } from './Jobs'
+import ManualTaskForm from './ManualTask'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 
@@ -125,7 +126,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   }
   const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
   return (
-    <Modal title={tr('Ishni boshlash — buyurtma №{n}', { n: po.number })} onClose={onClose} wide dialog>
+    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
       {error && <div className="error">{error}</div>}
       <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Texjarayonni tanlang va bosqichlarga kv / miqdor kiriting.")}</div>
       <div className="table-wrap">
@@ -224,7 +225,7 @@ function StagesStartModal({ po, onClose, onStarted }) {
   const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
   if (byStages) {
     return (
-      <Modal title={tr('Ishni boshlash — buyurtma №{n}', { n: po.number })} onClose={onClose} wide dialog>
+      <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
         <div className="muted small" style={{ marginBottom: 8 }}>
           {po.process_name && <>{tr('Texjarayon')}: <b>{po.process_name}</b> · </>}
           {po.client_order_number && <>{tr('Mijoz buyurtmasi')}: №{po.client_order_number}</>}
@@ -239,7 +240,7 @@ function StagesStartModal({ po, onClose, onStarted }) {
     )
   }
   return (
-    <Modal title={tr('Ishni boshlash — buyurtma №{n}', { n: po.number })} onClose={onClose} wide dialog>
+    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
       <div className="start-grid">
         <div>
           <div className="muted small">{tr('Mahsulotlar')}</div>
@@ -322,13 +323,13 @@ export function HistoryList({ entity, id }) {
 }
 
 /* ------------------------------------------------------------ karta */
-function ProdOrderCard({ id, onClose, onChanged }) {
+function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const { data: po, error } = useFetch(`/production/orders/${id}/`, { stamp })
   const jobs = useFetch('/production/jobs/', { production_order: id, stamp })
   const [edit, setEdit] = useState(false)
-  const [start, setStart] = useState(false)
+  const [start, setStart] = useState(!!autoStart)
   const [openJob, setOpenJob] = useState(null)
   if (!po) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{tr('Yopish')}</button>}><Loading error={error} /></DocPage>
   const refresh = () => { setStamp((s) => s + 1); onChanged() }
@@ -348,7 +349,7 @@ function ProdOrderCard({ id, onClose, onChanged }) {
       {editable && !['done', 'cancelled'].includes(po.status) && (po.items.length ? hasLeft : !started) && (
         <button className="btn success" onClick={() => setStart(true)}><Icon name="check" size={16} /> {started ? tr('Qolganini berish') : tr('Ishni boshlash')}</button>
       )}
-      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && po.items.every((i) => i.techcard) && (
+      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && jobs.data && (po.manual_number || po.items.every((i) => i.techcard)) && (
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>
       )}
       <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
@@ -356,7 +357,7 @@ function ProdOrderCard({ id, onClose, onChanged }) {
       {editable && !['done', 'cancelled'].includes(po.status) && <button className="btn" onClick={cancel}>{tr('Bekor qilish')}</button>}
       {canDelete(user, 'production') && <button className="icon-act danger" title={tr("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
-      <DocTitle label="Ishlab chiqarish buyurtmasi" number={po.number} date={po.date} time={po.time}>
+      <DocTitle label={po.manual_number ? 'Topshiriq' : 'Ishlab chiqarish buyurtmasi'} number={po.code} date={po.date} time={po.time}>
         <Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge>
         {po.client_order && <Link to={`/orders/${po.client_order}`} className="small">{tr('Mijoz buyurtmasi')} №{po.client_order_number}</Link>}
         {po.plan_date && <span className="muted small">{tr('Tayyor bo\'lishi')}: {date(po.plan_date)}</span>}
@@ -420,8 +421,9 @@ function ProdOrderCard({ id, onClose, onChanged }) {
         <HistoryList entity="production_order" id={po.id} key={stamp} />
       </div>
 
-      {edit && <ProdOrderForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
-      {start && <StartModal po={po} onClose={() => setStart(false)} onStarted={() => { setStart(false); refresh() }} />}
+      {edit && po.manual_number && <ManualTaskForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
+      {edit && !po.manual_number && <ProdOrderForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
+      {start && editable && ['new', 'in_progress'].includes(po.status) && hasLeft && <StartModal po={po} onClose={() => setStart(false)} onStarted={() => { setStart(false); refresh() }} />}
       {openJob && <JobCard id={openJob} onClose={() => setOpenJob(null)} onChanged={refresh} />}
     </DocPage>
   )
@@ -432,20 +434,30 @@ export function ProdOrdersTab() {
   const [params, setParams] = useSearchParams()
   const [stamp, setStamp] = useState(0)
   const [status, setStatus] = useState('')
+  const { user } = useAuth()
   const [search, setSearch] = useState('')
+  const [kind, setKind] = useState('')
+  const [manual, setManual] = useState(false)
   const { data, error } = useFetch('/production/orders/', { status: status || undefined, stamp })
   const rows = useMemo(() => {
     const n = search.trim().toLowerCase()
-    return (data || []).filter((po) => !n || String(po.number).includes(n) || po.items.some((i) => i.product_name.toLowerCase().includes(n)) || (po.process_name || '').toLowerCase().includes(n))
-  }, [data, search])
-  const { rows: pageRows, pager } = usePager(rows, 50, status + search)
+    return (data || []).filter((po) => !kind || (kind === 'manual') === !!po.manual_number)
+      .filter((po) => !n || po.code.toLowerCase().includes(n) || String(po.client_order_number || '').includes(n) || po.items.some((i) => i.product_name.toLowerCase().includes(n)) || (po.process_name || '').toLowerCase().includes(n))
+  }, [data, search, kind])
+  const { rows: pageRows, pager } = usePager(rows, 50, status + search + kind)
   const open = params.get('po')
-  const setOpen = (v) => { const p = new URLSearchParams(params); if (v) p.set('po', v); else p.delete('po'); setParams(p) }
+  const setOpen = (v, start) => { const p = new URLSearchParams(params); if (v) p.set('po', v); else p.delete('po'); if (start) p.set('start', '1'); else p.delete('start'); setParams(p) }
   return (
     <>
       <div className="page-head">
         <h2 style={{ margin: 0 }}>{tr('Ishlab chiqarish buyurtmalari')}</h2>
         <span className="grow" />
+        {canCreate(user, 'production') && <button className="btn primary" onClick={() => setManual(true)}><Icon name="plus" size={16} /> {tr('Topshiriq')}</button>}
+        <select className="chip" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">{tr('Turi: hammasi')}</option>
+          <option value="order">{tr('Buyurtmadan')}</option>
+          <option value="manual">{tr("Qo'lda (T-…)")}</option>
+        </select>
         <select className="chip" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{tr('Holat: hammasi')}</option>
           {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -462,9 +474,9 @@ export function ProdOrdersTab() {
             <tbody>
               {pageRows.map((po) => (
                 <tr key={po.id} className="clickable" onClick={() => setOpen(String(po.id))}>
-                  <td><span className="link-like">{po.number}</span></td><td className="dt-cell">{dateTime(po.date, po.time || po.created_at)}</td>
+                  <td><span className="link-like">{po.code}</span></td><td className="dt-cell">{dateTime(po.date, po.time || po.created_at)}</td>
                   <td>{po.items.length ? po.items.map((i) => `${i.product_name} = ${qty(i.qty)} ${tr(i.unit || '')}`).join(' · ') : <>{po.process_name || tr('Texjarayon')} <span className="small muted">({(po.stages || []).length} {tr('bosqich')})</span></>}</td>
-                  <td>{po.client_order_number ? `№${po.client_order_number}` : '—'}</td>
+                  <td>{po.client_order_number ? `№${po.client_order_number}` : po.manual_number ? <span className="muted">{tr("qo'lda")}</span> : '—'}</td>
                   <td>{date(po.plan_date)}</td><td className="num">{po.jobs_count}</td>
                   <td><Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge></td>
                 </tr>
@@ -476,7 +488,8 @@ export function ProdOrdersTab() {
         </div>
       )}
 
-      {open && open !== 'new' && <ProdOrderCard key={open} id={open} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
+      {manual && <ManualTaskForm onClose={() => setManual(false)} onSaved={(po) => { setManual(false); setStamp((s) => s + 1); toast(tr('Topshiriq {n} yaratildi', { n: po.code })); setOpen(String(po.id), true) }} />}
+      {open && open !== 'new' && <ProdOrderCard key={open} id={open} autoStart={params.get('start') === '1'} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
     </>
   )
 }

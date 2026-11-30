@@ -138,7 +138,7 @@ def register_all():
 
     track(Order, "order", lambda o: f"Buyurtma №{o.number}")
     track(Sale, "sale", lambda o: f"Sotuv №{o.number}")
-    track(ProductionOrder, "production_order", lambda o: f"Ishlab chiqarish buyurtmasi №{o.number}")
+    track(ProductionOrder, "production_order", lambda o: f"Topshiriq {o.code}" if o.manual_number else f"Ishlab chiqarish buyurtmasi №{o.number}")
     track(ProductionJob, "production_job", lambda o: f"Ishlab chiqarish topshirig'i №{o.number}")
     track(TechCard, "techcard", lambda o: f"Texkarta: {o.name}")
     track(StockDoc, "stock_doc", lambda o: f"{o.get_type_display()} №{o.number}")

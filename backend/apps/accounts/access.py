@@ -166,7 +166,7 @@ MENU = [
             node("company.branches", "Filiallar", "vced"),
             node("company.employees", "Xodimlar", "vced", [
                 node("company.salary", "Oklad va haq to'lash tizimi", "ve"),
-            ], hint="Login, parol va rolni faqat kompaniya egasi va Administrator beradi"),
+            ], hint="Login, parol va rolni faqat kompaniya egasi va Direktor beradi"),
             node("company.departments", "Bo'limlar", "vced"),
             node("company.schedule", "Ish kunlari", "ve"),
             node("company.warehouses", "Omborlar", "vced"),
@@ -341,43 +341,7 @@ def describe():
     return [{"title": g, "sections": [{"title": t, "pages": [row(p) for p in pages]} for t, pages in sections]} for g, sections in MENU]
 
 
-V = "v"
-W = "vce"  # o'chirmasdan ishlash
-WP = "vcepx"
-A = "vcedpix"  # hammasi
-
-# Yangi kompaniyaga yaratiladigan boshlang'ich rollar (keyin xohlagancha o'zgartiriladi).
-_ALL = [t for _g, sections in MENU for t, _p in sections]
-_NO_PROFIT = {k.replace(".", "__"): "" for k in PROFIT_KEYS}
-
-
 def default_roles():
-    """[(kod, nomi, tavsifi, huquqlar)]"""
-    return [
-        ("admin", "Administrator", "Hamma bo'limlar, foydadan tashqari. Foydalanuvchi va rollarni boshqaradi", build((_ALL, A), **_NO_PROFIT)),
-        ("director", "Direktor", "Hamma bo'limlar, foyda bilan", build((_ALL, A))),
-        ("manager", "Menejer", "Savdo va buyurtmalar, boshqalarni ko'rish",
-         build((["Buyurtmalar", "Sotuvlar", "Kontragentlar"], WP + "i"),
-               (["Dashboard", "Ishlab chiqarish dashboard", "Ishlab chiqarish", "Ombor", "Tovarlar", "Moliya", "Kompaniya"], V),
-               **{**_NO_PROFIT, "orders__states": "", "orders__payments": "v", "orders__files": "vcd", "company__salary": ""})),
-        ("operator", "Sotuv operatori", "Faqat o'z buyurtma va sotuvlari",
-         build((["Kontragentlar"], W), (["Ombor", "Tovarlar"], V), (["Buyurtmalar", "Sotuvlar"], WP + ":own"),
-               **{**_NO_PROFIT, "orders__states": "", "orders__payments": ""})),
-        ("production_manager", "Ishlab chiqarish menejeri", "Ishlab chiqarish va ombor",
-         build((["Buyurtmalar", "Xaridlar", "Tovarlar"], WP), (["Ishlab chiqarish dashboard", "Ishlab chiqarish", "Ombor"], A),
-               (["Dashboard", "Kontragentlar", "Kompaniya"], V),
-               **{**_NO_PROFIT, "orders__payments": "", "company__salary": "", "company__accounts": ""})),
-        ("dept_head", "Bo'lim boshlig'i", "O'z bo'limi ishlari (imkoniyatlarini kengaytirish mumkin)",
-         build(production__board="ve:department", production__extra="e", production__completions="v:department")),
-        ("worker", "Ishchi", "Faqat o'ziga biriktirilgan ishlar va o'z haqi",
-         build(production__board="ve:own", production__extra="e", production__completions="v:own", production__labor="v:own")),
-        ("storekeeper", "Omborchi", "Ombor, xaridlar va buyurtmaga material berish (summalarsiz)",
-         build((["Ombor", "Xaridlar", "Tovarlar"], WP), (["Ishlab chiqarish"], V),
-               **{"orders": "v", "orders__materials": "ve", "counterparties": "v", "production__labor": "", "production__cost": ""})),
-        ("accountant", "Hisobchi", "Moliya, oylik, KPI",
-         build((["Moliya", "KPI va oylik"], A), (["Dashboard", "Buyurtmalar", "Sotuvlar", "Xaridlar", "Kompaniya"], V + "x"), (["Kontragentlar"], W),
-               **{**_NO_PROFIT, "orders__payments": "vc", "company__salary": "ve", "company__accounts": "vced"})),
-        ("cashier", "Kassir", "Sotuv va to'lov qabul qilish",
-         build((["Sotuvlar"], WP), (["Kontragentlar"], W), (["Tovarlar"], V),
-               **{**_NO_PROFIT, "finance__payments": "v", "finance__income": "c", "finance__expense": "c", "finance__transfer": "c"})),
-    ]
+    """Yangi kompaniyada yaratiladigan yagona standart rol: [(kod, nomi, tavsifi, huquqlar)]. Qolganini kompaniya o'zi yaratadi."""
+    everything = [title for _g, sections in MENU for title, _p in sections]
+    return [("director", "Direktor", "Hamma bo'limlar, foyda bilan. Foydalanuvchi va rollarni boshqaradi", build((everything, "vcedpix")))]

@@ -24,8 +24,7 @@ class RoleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Role
         fields = ["id", "code", "name", "description", "permissions", "is_system", "users_count"]
-        read_only_fields = ["is_system"]
-        extra_kwargs = {"code": {"required": False}}
+        read_only_fields = ["code", "is_system"]
 
     def validate_permissions(self, value):
         new = access.normalize({k: v for k, v in value.items() if k in access.NODES} if isinstance(value, dict) else {})
@@ -38,16 +37,10 @@ class RoleSerializer(serializers.ModelSerializer):
         return new
 
     def create(self, data):
-        if not data.get("code"):  # kod — ichki nom, o'zi beriladi
-            n = 1
-            while Role.objects.filter(code=f"role{n}").exists():
-                n += 1
-            data["code"] = f"role{n}"
-        return super().create(data)
-
-    def update(self, instance, data):
-        data.pop("code", None)
-        return super().update(instance, data)
+        n = 1  # kod — ichki nom: o'zi beriladi va o'zgarmaydi (boshqaruv huquqi kodga bog'liq)
+        while Role.objects.filter(code=f"role{n}").exists():
+            n += 1
+        return super().create({**data, "code": f"role{n}"})
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
@@ -184,11 +177,9 @@ def me(request):
 @api_view(["GET"])
 @permission_classes([CompanyAdmin])
 def modules(request):
-    """Rol sozlash oynasi: huquqlar daraxti (menyu bo'yicha) va tayyor andozalar."""
+    """Rol sozlash oynasi: huquqlar daraxti (menyu bo'yicha)."""
     return Response({
         "menu": access.describe(),
-        "templates": [{"code": code, "name": name, "description": desc, "permissions": perms}
-                      for code, name, desc, perms in access.default_roles()],
     })
 
 
@@ -246,7 +237,7 @@ def check_role_change(actor, user, data):
     if user.is_owner:
         raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
     if user.pk and user.pk == actor.pk:
-        raise serializers.ValidationError("O'z rolingizni o'zgartira olmaysiz — buni kompaniya egasi yoki boshqa Administrator qiladi")
+        raise serializers.ValidationError("O'z rolingizni o'zgartira olmaysiz — buni kompaniya egasi yoki boshqa Direktor qiladi")
     for role in Role.objects.filter(pk__in=new - old):
         guard_profit_role(actor, role)
 
@@ -259,8 +250,8 @@ class RoleViewSet(viewsets.ModelViewSet):
         return Role.objects.annotate(users_count=Count("users", distinct=True) + Count("extra_users", distinct=True))
 
     def perform_destroy(self, instance):
-        if instance.code == "admin":
-            raise serializers.ValidationError("Administrator rolini o'chirib bo'lmaydi")
+        if instance.is_system:
+            raise serializers.ValidationError("Standart rolni o'chirib bo'lmaydi")
         if instance.users.exists() or instance.extra_users.exists():
             raise serializers.ValidationError("Bu rolda foydalanuvchilar bor — avval ularni boshqa rolga o'tkazing")
         instance.delete()

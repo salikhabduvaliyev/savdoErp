@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Role, User
+from apps.accounts.sample_roles import create_sample_roles
 from apps.accounts.services import register_company
 from apps.core.models import Branch, Company, ExchangeRate
 from apps.core.money import MoneyBag, convert
@@ -333,7 +334,7 @@ class ApiTests(TestCase):
         self.c2, self.owner2 = register_company(company_name="Ikkinchi", full_name="B", phone="2", username="o2", password="Parol12345!")
         with tenant_context(self.c1):
             Counterparty.objects.create(name="C1 mijozi")
-            self.op = User.objects.create_user("op", password="x", company=self.c1, role=Role.objects.get(code="operator"))
+            self.op = User.objects.create_user("op", password="x", company=self.c1, role=create_sample_roles()["operator"])
         with tenant_context(self.c2):
             Counterparty.objects.create(name="C2 mijozi")
         set_context(None, None)
@@ -2945,6 +2946,11 @@ class ProfitPermissionTests(Base):
 
     def setUp(self):
         super().setUp()
+        # "boshqaruvchi": eski Administrator roli (foydasiz) — xodimga berilgan kompaniyalarda saqlanadi
+        from apps.accounts.access import PROFIT_KEYS, default_roles, empty
+
+        no_profit = {**default_roles()[0][3], **{k: empty() for k in PROFIT_KEYS}}
+        Role.objects.create(code="admin", name="Administrator", permissions=no_profit)
         self.roles = {r.code: r for r in Role.objects.all()}
         mk = lambda name, code: User.objects.create_user(name, password="Parol12345!", company=self.company, role=self.roles[code])  # noqa: E731
         self.admin, self.admin2, self.director = mk("adm", "admin"), mk("adm2", "admin"), mk("dir", "director")
@@ -2986,6 +2992,7 @@ class ProfitPermissionTests(Base):
         self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": perms}, format="json").status_code, 400)
         self.assertEqual(api.post("/api/auth/roles/", {"code": "x1", "name": "X1", "permissions": perms}, format="json").status_code, 400)
         director_role = self.roles["director"]
+        self.assertEqual(api.patch(f"/api/auth/users/{self.admin2.id}/", {"extra_roles": [director_role.id]}, format="json").status_code, 403)
         for target in (self.admin, self.admin2):
             r = api.patch(f"/api/auth/users/{target.id}/", {"role": director_role.id}, format="json")
             self.assertIn(r.status_code, (400, 403), r.content)  # 400 — o'z rolini o'zgartirish ham yopiq
@@ -3008,7 +3015,17 @@ class ProfitPermissionTests(Base):
         # boshqa ishlar ishlaydi; rahbar esa huquqni bera oladi
         self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": own.permissions, "name": "Admin"}, format="json").status_code, 200)
         self.assertEqual(api.post(f"/api/auth/users/{self.admin2.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 200)
-        self.assertEqual(self.api(self.director).get("/api/auth/roles/").status_code, 403)  # rollar — faqat ega va Administrator
+        # Direktor rollarni boshqaradi, lekin egasining hisobiga tega olmaydi
+        d = self.api(self.director)
+        self.assertEqual(d.get("/api/auth/roles/").status_code, 200)
+        self.assertEqual(d.post(f"/api/auth/users/{self.owner.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 403)
+        self.assertEqual(d.patch(f"/api/auth/users/{self.owner.id}/", {"phone": "1"}, format="json").status_code, 403)
+        self.assertEqual(self.api(self.owner).patch(f"/api/auth/users/{self.owner.id}/", {"phone": "1"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            own_emp = Employee.objects.get(user=self.owner)
+        body = {"username": "owner", "password": "Yangi12345!", "role": director_role.id, "is_active": True}
+        self.assertEqual(d.post(f"/api/hr/employees/{own_emp.id}/access/", body, format="json").status_code, 403)
+        self.assertTrue(User.objects.get(pk=self.owner.pk).check_password("Parol12345!"))
         r = self.api(self.owner).patch(f"/api/auth/roles/{own.id}/", {"permissions": {**perms, "orders.profit": {"view": True, "edit": True}}},
                                        format="json")
         self.assertEqual((r.status_code, r.json()["permissions"]["orders.profit"]["view"], r.json()["permissions"]["orders.profit"]["edit"]),
@@ -3671,7 +3688,8 @@ class AccessTreeTests(Base):
         self.assertGreater(len(found), 40)
 
     def test_normalize_and_merge(self):
-        from apps.accounts.access import PROFIT_KEYS, default_roles, letters, merge, normalize
+        from apps.accounts.access import PROFIT_KEYS, letters, merge, normalize
+        from apps.accounts.sample_roles import sample_roles
 
         p = normalize({"orders": letters("e"), "orders.materials": letters("ve"), "yoq": letters("v"), "sales": letters("vcx:branch"),
                        "production.start": letters("e"), "production.orders": letters("v"), "settings.refs": letters("ve")})
@@ -3684,8 +3702,7 @@ class AccessTreeTests(Base):
         m = merge([a, b])
         self.assertEqual((m["orders"]["edit"], m["orders"]["scope"], m["orders.files"]["view"]), (True, "department", True))
         self.assertEqual(merge([a, normalize({})])["orders"]["scope"], "own")  # sahifani ko'rsatmaydigan rol doirani kengaytirmaydi
-        roles = {code: perms for code, _n, _d, perms in default_roles()}
-        self.assertEqual({c for c, x in roles.items() if any(x[k]["view"] for k in PROFIT_KEYS)}, {"director"})
+        self.assertFalse([c for c, _n, _d, x in sample_roles() if any(x[k]["view"] for k in PROFIT_KEYS)])
 
     def test_old_roles_keep_abilities(self):
         from apps.accounts.access import normalize
@@ -3714,7 +3731,7 @@ class AccessTreeTests(Base):
         from apps.orders.models import OrderItem
 
         OrderItem.objects.create(order=self.order, product=self.oyna, qty=1, price=7777)
-        api = self.api(self.user(Role.objects.get(code="storekeeper")))
+        api = self.api(self.user(create_sample_roles()["storekeeper"]))
         url = f"/api/orders/{self.order.id}/"
         for data in (api.get(url).json(), api.get("/api/orders/").json()["results"][0]):
             self.assertEqual([data[k] for k in ("amount", "paid", "debt", "items")], [None, None, None, []])
@@ -3895,7 +3912,7 @@ class AccessTreeTests(Base):
         op2 = Operation.objects.create(name="Bo'yash op", department=dep2, unit="m2", piece_rate=700)
         self.op_cut.piece_rate = 500
         self.op_cut.save()
-        worker = self.user(Role.objects.get(code="worker"), department=self.dep)
+        worker = self.user(create_sample_roles()["worker"], department=self.dep)
         head = self.user(Role.objects.get(code="dept_head"), department=self.dep)
         me = Employee.objects.create(full_name="Men", user=worker, department=self.dep)
         mate = Employee.objects.create(full_name="Hamkasb", department=self.dep)
@@ -3947,12 +3964,42 @@ class AccessTreeTests(Base):
         u.extra_roles.clear()
         self.assertEqual(self.api(u).get("/api/sales/").status_code, 403)
 
-    def test_only_owner_and_admin_manage_roles(self):
-        roles = {r.code: r for r in Role.objects.all()}
-        admin, director = self.user(roles["admin"]), self.user(roles["director"])
-        second = self.user({"orders": "v"}, roles["admin"])  # Administrator qo'shimcha rol bo'lsa ham
+    def test_only_director_is_standard(self):
+        """Yangi kompaniyada bitta standart rol — Direktor; u o'chmaydi, qolganini kompaniya yaratadi va o'chiradi."""
+        from importlib import import_module
+
+        from django.apps import apps as django_apps
+
+        self.assertEqual([(r.code, r.is_system) for r in Role.objects.all()], [("director", True)])
+        self.assertEqual(self.owner.role.code, "director")
+        director, api = Role.objects.get(), self.api(self.owner)
+        self.assertNotIn("templates", api.get("/api/auth/modules/").json())
+        self.assertEqual(api.delete(f"/api/auth/roles/{director.id}/").status_code, 400)
+        r = api.post("/api/auth/roles/", {"name": "Omborchi", "code": "admin"}, format="json")
+        self.assertEqual((r.status_code, r.json()["code"], r.json()["is_system"]), (201, "role1", False))  # kodni qo'lda berib bo'lmaydi
+        self.assertEqual(api.delete(f"/api/auth/roles/{r.json()['id']}/").status_code, 204)
+        # mavjud kompaniya: ishlatilmagan standart rollar ketadi, xodimdagi va nomi o'zgartirilgani qoladi
+        self.ctx()
+        old = import_module("apps.accounts.migrations.0011_only_director").OLD
+        made = {c: Role.objects.create(code=c, name=n, is_system=True) for c, n in old.items()}
+        User.objects.filter(pk=self.owner.pk).update(role=made["admin"])
+        self.user(made["cashier"])
+        self.user({"orders": "v"}, made["worker"])
+        Role.objects.filter(code="manager").update(name="Bosh menejer")
+        own = Role.objects.create(code="role9", name="O'zimizniki")
+        set_context(None, None)
+        import_module("apps.accounts.migrations.0011_only_director").forwards(django_apps, None)
+        self.ctx()
+        left = {r.code: r.is_system for r in Role.objects.exclude(code__regex=r"^t[0-9]")}
+        self.assertEqual(left, {"director": True, "cashier": False, "worker": False, "manager": False, own.code: False})
+        self.assertEqual(User.objects.get(pk=self.owner.pk).role.code, "director")
+
+    def test_only_owner_and_director_manage_roles(self):
+        roles = create_sample_roles()
+        admin, plain2 = self.user(roles["director"]), self.user(roles["accountant"])
+        second = self.user({"orders": "v"}, roles["director"])  # Direktor qo'shimcha rol bo'lsa ham
         plain = self.user({"settings.general": "ve", "company.employees": "vced"})
-        for u, code in ((self.owner, 200), (admin, 200), (second, 200), (director, 403), (plain, 403)):
+        for u, code in ((self.owner, 200), (admin, 200), (second, 200), (plain2, 403), (plain, 403)):
             for url in ("/api/auth/roles/", "/api/auth/users/", "/api/auth/modules/"):
                 self.assertEqual(self.api(u).get(url).status_code, code, (u.username, url))
         from apps.hr.models import Employee
@@ -3963,18 +4010,14 @@ class AccessTreeTests(Base):
                 "accounts": [self.acc.id]}
         self.assertEqual(self.api(plain).post(f"/api/hr/employees/{emp.id}/access/", body, format="json").status_code, 403)
         a = self.api(admin)
-        # foydali rol qo'shimcha rol sifatida ham berilmaydi
-        self.assertEqual(a.post(f"/api/hr/employees/{emp.id}/access/", {**body, "extra_roles": [roles["director"].id]}, format="json").status_code, 403)
-        self.assertFalse(User.objects.filter(username="yangi9").exists())
         r = a.post(f"/api/hr/employees/{emp.id}/access/", body, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         new = User.objects.get(username="yangi9")
         self.assertEqual((new.role.code, [x.code for x in new.all_roles()], new.account_ids()), ("cashier", ["cashier", "storekeeper"], [self.acc.id]))
-        self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", {"extra_roles": [roles["director"].id]}, format="json").status_code, 403)
         self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", {"extra_roles": [], "accounts": []}, format="json").status_code, 200)
         # hech kim o'z rolini o'zgartirmaydi; telefon kabi ma'lumotni o'zgartiradi
         self.assertEqual(a.patch(f"/api/auth/users/{admin.id}/", {"extra_roles": [roles["cashier"].id]}, format="json").status_code, 400)
-        self.assertEqual(a.patch(f"/api/auth/users/{admin.id}/", {"phone": "77", "role": roles["admin"].id}, format="json").status_code, 200)
+        self.assertEqual(a.patch(f"/api/auth/users/{admin.id}/", {"phone": "77", "role": roles["director"].id}, format="json").status_code, 200)
         # eski kalitlar bilan yuborilsa — e'tiborga olinmaydi; kod o'zi beriladi va o'zgarmaydi
         r = a.post("/api/auth/roles/", {"name": "Yangi rol", "permissions": {"profit": {"view": True}, "settings": {"view": True, "edit": True},
                                                                             "orders": {"view": True}}}, format="json")
@@ -3985,7 +4028,7 @@ class AccessTreeTests(Base):
         self.assertEqual(a.patch(f"/api/auth/roles/{r.json()['id']}/", {"code": "admin"}, format="json").json()["code"], r.json()["code"])
         other, _ = register_company(company_name="Boshqa R", full_name="B", phone="2", username="other_r", password="Parol12345!")
         with tenant_context(other):
-            foreign_role, foreign_acc = Role.objects.get(code="cashier"), Account.objects.first()
+            foreign_role, foreign_acc = Role.objects.get(code="director"), Account.objects.first()
         for data in ({"extra_roles": [foreign_role.id]}, {"accounts": [foreign_acc.id]}):
             self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", data, format="json").status_code, 400)
 

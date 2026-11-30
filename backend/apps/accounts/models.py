@@ -115,9 +115,10 @@ class User(AbstractUser):
 
     @property
     def is_company_admin(self):
-        """Foydalanuvchi va rollarni boshqaradi: kompaniya egasi yoki Administrator roli."""
+        """Foydalanuvchi va rollarni boshqaradi: kompaniya egasi yoki Direktor roli (standart rol).
+        "admin" — eski Administrator roli xodimga berilgan kompaniyalar uchun (migratsiya 0011)."""
         if "_is_admin" not in self.__dict__:
-            self.__dict__["_is_admin"] = bool(self.company_id) and (self.is_owner or any(r.code == "admin" for r in self.all_roles()))
+            self.__dict__["_is_admin"] = bool(self.company_id) and (self.is_owner or any(r.code in ("director", "admin") for r in self.all_roles()))
         return self.__dict__["_is_admin"]
 
     @property

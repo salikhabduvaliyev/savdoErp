@@ -240,7 +240,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post", "delete"], permission_classes=[CompanyAdmin])
     def access(self, request, pk=None):
-        """Tizimga kirish: login, parol, rollar, kassalar (faqat kompaniya egasi va Administrator). DELETE — bloklash."""
+        """Tizimga kirish: login, parol, rollar, kassalar (faqat kompaniya egasi va Direktor). DELETE — bloklash."""
         emp = self.get_object()
         guard_profit_account(request.user, emp.user)
         if request.method == "DELETE":

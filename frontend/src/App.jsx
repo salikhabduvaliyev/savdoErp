@@ -36,7 +36,7 @@ function home(user) {
 }
 
 function NoAccess() {
-  return <div className="card empty">{t("Sizga hech bir bo'limga huquq berilmagan. Administratorga murojaat qiling.")}</div>
+  return <div className="card empty">{t("Sizga hech bir bo'limga huquq berilmagan. Rahbarga murojaat qiling.")}</div>
 }
 
 function Expired() {

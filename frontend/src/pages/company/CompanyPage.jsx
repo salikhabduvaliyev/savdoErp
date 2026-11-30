@@ -101,7 +101,7 @@ const PAY_SYSTEMS = [['salary', t("Oklad")], ['piece', t("Ishbay")], ['salary_pl
 
 function EmployeeForm({ item, departments, roles, branches, user, onClose, onSaved }) {
   const hrEdit = canEdit(user, 'company.salary')
-  const admin = user.is_company_admin   // login va rollar — faqat ega va Administrator
+  const admin = user.is_company_admin   // login va rollar — faqat ega va Direktor
   const [v, setV] = useState(() => ({
     full_name: '', position: '', phone: '', hired_at: todayISO(), note: '',
     pay_system: 'salary', base_salary: '0', kpi_bonus_base: '0', is_active: true, ...(item || {}),
@@ -257,7 +257,7 @@ function Employees({ rights, user }) {
         )}
       </div>
       <div className="legend">
-        <span>{t("Login va rolni faqat kompaniya egasi va Administrator beradi.")}</span>
+        <span>{t("Login va rolni faqat kompaniya egasi va Direktor beradi.")}</span>
         <span>{t("Oklad — rolda \"Oklad va haq to'lash tizimi\" ochiq bo'lsa ko'rinadi.")}</span>
       </div>
       {form && (

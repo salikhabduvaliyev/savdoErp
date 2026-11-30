@@ -93,12 +93,6 @@ export default function Roles({ onChanged }) {
     })
     return { ...d, permissions: next }
   })
-  const fill = async (code) => {
-    const tpl = meta.data.templates.find((x) => x.code === code)
-    if (!tpl || !await confirmDialog(t('Huquqlar "{n}" andozasi bilan almashtirilsinmi? Saqlamaguningizcha rol o\'zgarmaydi.', { n: t(tpl.name) }))) return
-    const keep = Object.fromEntries(rowsOf(sections.flatMap((s) => s.pages)).filter(locked).map((n) => [n.key, P[n.key]]))
-    setDraft({ ...draft, permissions: { ...tpl.permissions, ...keep } })
-  }
 
   const save = async () => {
     setBusy(true)
@@ -142,7 +136,7 @@ export default function Roles({ onChanged }) {
       <div className="role-chips">
         {roles.data.map((r) => (
           <button key={r.id} aria-pressed={r.id === draft.id} className={'role-chip' + (r.id === draft.id ? ' active' : '')} onClick={() => pickRole(r.id)}>
-            <b>{r.name}</b><small>{t('{n} foydalanuvchi', { n: r.users_count })}{r.is_system ? ` · ${t('tizim')}` : ''}</small>
+            <b>{r.name}</b><small>{t('{n} foydalanuvchi', { n: r.users_count })}{r.is_system ? ` · ${t('standart')}` : ''}</small>
           </button>
         ))}
       </div>
@@ -154,13 +148,6 @@ export default function Roles({ onChanged }) {
         <div className="perm-top">
           <span className="small muted">{t('Butun rol:')}</span>
           {presets(sections.flatMap((s) => s.pages))}
-          <span className="grow" />
-          <label className="perm-scope">{t("Andozadan to'ldirish")}
-            <select value="" onChange={(e) => fill(e.target.value)}>
-              <option value="">{t('— tanlang —')}</option>
-              {meta.data.templates.map((x) => <option key={x.code} value={x.code}>{t(x.name)}</option>)}
-            </select>
-          </label>
         </div>
         <div className="access">
           <div className="access-nav">
@@ -195,13 +182,13 @@ export default function Roles({ onChanged }) {
             ))}
             {cur.title === 'Sozlamalar' && (
               <div className="perm-page"><div className="perm-row"><div className="perm-name"><span>{t('Foydalanuvchilar, Rollar va huquqlar')}</span>
-                <small>{t('Faqat kompaniya egasi va Administrator roli uchun ochiq — boshqa rolga berilmaydi')}</small></div></div></div>
+                <small>{t('Faqat kompaniya egasi va Direktor roli uchun ochiq — boshqa rolga berilmaydi')}</small></div></div></div>
             )}
             <div className="hint">{t("Yopiq qism ekranda ham, serverdan keladigan ma'lumotda ham bo'lmaydi. \"O'z bo'limi\" va \"O'z filiali\" xodim kartasidagi bo'lim va filial bo'yicha ishlaydi; o'zi mas'ul bo'lgan yozuvlar har doim ko'rinadi. Bir nechta roli bor xodimda huquqlar qo'shiladi.")}</div>
           </div>
         </div>
         <div className="form-actions perm-save">
-          {draft.code !== 'admin' && <button className="btn danger" onClick={remove}>{t("Rolni o'chirish")}</button>}
+          {!draft.is_system && <button className="btn danger" onClick={remove}>{t("Rolni o'chirish")}</button>}
           <span className="grow" />
           {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}
           <button className="btn ghost" disabled={!dirty || busy} onClick={() => setDraft(JSON.parse(JSON.stringify(sel)))}>{t('Bekor')}</button>

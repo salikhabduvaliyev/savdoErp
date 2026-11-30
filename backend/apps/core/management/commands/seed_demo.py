@@ -14,7 +14,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import Role, User
+from apps.accounts.models import User
+from apps.accounts.sample_roles import create_sample_roles
 from apps.accounts.services import register_company
 from apps.core.models import Branch, ExchangeRate
 from apps.core.tenancy import tenant_context
@@ -87,7 +88,7 @@ class Command(BaseCommand):
         }
 
         # --- foydalanuvchilar ---
-        roles = {r.code: r for r in Role.objects.all()}
+        roles = create_sample_roles()
         staff = []
         admin = self.owner
 

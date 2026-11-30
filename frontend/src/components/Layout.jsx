@@ -53,7 +53,7 @@ export const NAV = [
   },
 ]
 
-/** Menyu bo'limi ko'rinadimi: ichidagi istalgan sahifasi ochiq bo'lsa (Sozlamalar — Administratorga ham) */
+/** Menyu bo'limi ko'rinadimi: ichidagi istalgan sahifasi ochiq bo'lsa (Sozlamalar — Direktorga ham) */
 // eslint-disable-next-line react-refresh/only-export-components
 export const seesItem = (user, i) => can(user, i.module) || (!!i.admin && !!user.is_company_admin)
 

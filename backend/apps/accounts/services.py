@@ -93,7 +93,7 @@ def register_company(*, company_name, full_name, phone, username, password, emai
         parts = full_name.split(" ", 1)
         owner = User(username=username, company=company, is_owner=True, phone=phone, email=email,
                      first_name=parts[0], last_name=parts[1] if len(parts) > 1 else "",
-                     role=Role.objects.get(code="admin"))
+                     role=Role.objects.get(code="director"))
         owner.set_password(password)
         owner.save()
         main = Branch.objects.get(is_main=True)

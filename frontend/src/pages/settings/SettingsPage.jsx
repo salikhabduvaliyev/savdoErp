@@ -447,7 +447,7 @@ function References({ user }) {
 
 export default function SettingsPage() {
   const { user } = useAuth()
-  // foydalanuvchi va rollar — faqat kompaniya egasi va Administrator; profil — hammaga; qolgani rolga qarab
+  // foydalanuvchi va rollar — faqat kompaniya egasi va Direktor; profil — hammaga; qolgani rolga qarab
   const open = (k) => k === 'profile' || (['users', 'roles'].includes(k) ? user.is_company_admin : can(user, `settings.${k}`))
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter(([k]) => open(k)) })).filter((s) => s.items.length)
   const keys = sections.flatMap((s) => s.items.map(([k]) => k))

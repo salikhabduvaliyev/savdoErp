@@ -7,7 +7,7 @@ ViewSet'da:   module = "orders"            sahifa yoki qism kaliti (bir nechta: 
               action_perms = {"files": {"GET": "orders.files:view", "POST": "orders.files:create"},
                               "set_status": "orders.status:edit", "cancel": "edit", "pay": ("a:create", "b:create")}
 api_view'da:  @permission_classes([module_perm("finance.pnl")])
-Foydalanuvchi va rollar: CompanyAdmin — faqat kompaniya egasi va Administrator.
+Foydalanuvchi va rollar: CompanyAdmin — faqat kompaniya egasi va Direktor.
 """
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
@@ -134,9 +134,9 @@ def module_perm(module, public_read=False, action=None, read_also=()):
 
 
 class CompanyAdmin(BasePermission):
-    """Foydalanuvchilar va rollar: faqat kompaniya egasi va Administrator."""
+    """Foydalanuvchilar va rollar: faqat kompaniya egasi va Direktor."""
 
-    message = "Foydalanuvchi va rollarni faqat kompaniya egasi va Administrator boshqaradi"
+    message = "Foydalanuvchi va rollarni faqat kompaniya egasi va Direktor boshqaradi"
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
@@ -191,6 +191,8 @@ def guard_profit_account(actor, target):
     """Foydani ko'ra oladigan hisobni (rahbar) huquqi yo'q xodim o'zgartira olmaydi: login, parol, rol, bloklash."""
     from .access import PROFIT_KEYS
 
+    if target is not None and target.is_owner and target.pk != actor.pk:
+        raise PermissionDenied("Kompaniya egasining hisobini faqat o'zi o'zgartira oladi")
     if target is not None and target.pk and target.pk != actor.pk and any(
             target.can_view(k) and not actor.can_view(k) for k in PROFIT_KEYS):
         raise PermissionDenied("Rahbar hisobini faqat foydani ko'rish huquqi bor foydalanuvchi o'zgartira oladi")

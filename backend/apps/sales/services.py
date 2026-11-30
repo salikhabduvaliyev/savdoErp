@@ -143,6 +143,59 @@ def sale_from_order_form(order, user, data, complete=True):
     return sale
 
 
+def _order_issued(order_id, product_id, currency):
+    """Buyurtmaga ishlab chiqarishda berilgan tovar (qaytarilgani ayirilib): (miqdor, tannarx)."""
+    from django.db.models import Q
+
+    from apps.warehouse.models import StockMove
+
+    moves = StockMove.objects.filter(material_id=product_id, sale__isnull=True).filter(
+        Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).filter(
+        Q(order_id=order_id) | Q(job__order_id=order_id) | Q(job__production_order__client_order_id=order_id))
+    qty = cost = ZERO
+    for m in moves:
+        sign = 1 if m.type == StockMove.Type.OUT else -1
+        qty += sign * m.qty
+        cost += sign * convert(m.qty * m.price, m.currency, currency, m.date)
+    return max(ZERO, qty), max(ZERO, cost)
+
+
+def recost_stock_lines(moves):
+    """Chiqim narxlari qayta baholandi — shu tovarlar sotilgan qatorlarning saqlangan tannarxi ham yangilanadi."""
+    from apps.warehouse.models import StockMove
+
+    targets = set()
+    for mv in moves:
+        if mv.sale_id:
+            targets.add((mv.sale_id, mv.material_id))
+            continue
+        job = mv.job
+        order_id = mv.order_id or (job.order_id if job else None) or (
+            job.production_order.client_order_id if job and job.production_order_id else None)
+        if order_id:
+            targets |= {(pk, mv.material_id) for pk in Sale.objects.filter(order_id=order_id).values_list("pk", flat=True)}
+    for sale_id, product_id in targets:
+        sale = Sale.objects.filter(pk=sale_id, status=Sale.Status.COMPLETED).first()
+        items = list(sale.items.filter(product_id=product_id, no_stock=False).order_by("position", "id")) if sale else []
+        total_qty = sum((i.qty for i in items), ZERO)
+        if not total_qty:
+            continue
+        own_qty = total = ZERO
+        for m in StockMove.objects.filter(sale=sale, material_id=product_id, type=StockMove.Type.OUT):
+            own_qty += m.qty
+            total += convert(m.qty * m.price, m.currency, sale.currency, m.date)
+        from_order = max(ZERO, total_qty - own_qty)
+        if from_order and sale.order_id:
+            done_qty, done_cost = _order_issued(sale.order_id, product_id, sale.currency)
+            if done_qty:
+                total += done_cost * min(from_order, done_qty) / done_qty
+        total, given = total.quantize(Decimal("0.01")), ZERO
+        for n, i in enumerate(items):
+            part = total - given if n == len(items) - 1 else (total * i.qty / total_qty).quantize(Decimal("0.01"))
+            given += part
+            SaleItem.objects.filter(pk=i.pk).update(cost_amount=part)
+
+
 @transaction.atomic
 def complete_sale(sale):
     from apps.orders.models import Order
@@ -172,15 +225,7 @@ def complete_sale(sale):
             continue
         if it.product_id and it.product.is_stocked and it.order_id:
             # buyurtma materiali: ishlab chiqarishda chiqarilgani hisobga olinadi, faqat qolgani ombordan
-            from django.db.models import Q
-
-            done = StockMove.objects.filter(material=it.product, sale__isnull=True).filter(
-                Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).filter(
-                Q(order_id=it.order_id) | Q(job__order_id=it.order_id) | Q(job__production_order__client_order_id=it.order_id))
-            sg = lambda m: 1 if m.type == StockMove.Type.OUT else -1  # noqa: E731
-            done_qty = max(Decimal("0"), sum((sg(m) * m.qty for m in done), Decimal("0")))
-            done_cost = max(Decimal("0"), sum((sg(m) * convert(m.qty * m.price, m.currency, sale.currency, m.date) for m in done),
-                                              Decimal("0")))
+            done_qty, done_cost = _order_issued(it.order_id, it.product_id, sale.currency)
             key = (it.product_id, it.order_id)
             used_qty = min(done_qty - covered.get(key, ZERO), Decimal(it.qty))
             covered[key] = covered.get(key, ZERO) + used_qty
@@ -302,22 +347,25 @@ def freeze_service_cost(product, price, currency):
         SaleItem.objects.filter(pk=i.pk).update(cost_price=unit)
 
 
-def sale_line_costs(sale):
-    """Yakunlangan sotuv qatorlari tannarxi: {item_id: summa} (sotuv valyutasida). Foydaning yagona manbasi.
+def sale_costs(sale):
+    """Yakunlangan sotuv: ({item_id: tannarx}, buyurtma xarajatlari) — sotuv valyutasida. Foydaning yagona manbasi.
 
-    Ombordagi tovar/material — haqiqiy chiqim tannarxi. Buyurtmali sotuvda jami = buyurtma tannarxi (order_costing):
-    "Ishlab chiqarish xizmati" qatoriga kv × kirim narxi va buyurtma xarajatlari tushadi, boshqa xizmatga — o'z kirim narxi."""
+    Ombordagi tovar/material — haqiqiy chiqim tannarxi. Buyurtmali sotuvda qatorlar jami = buyurtma tannarxi (order_costing)
+    buyurtma xarajatlarisiz (transport va h.k.): savdo foydasida ular ko'rsatilmaydi, "Buyurtmalar foydasi"da alohida.
+    "Ishlab chiqarish xizmati" qatoriga ish jarayonlari, qo'shimcha xizmatlar va montaj, boshqa xizmatga — o'z kirim narxi."""
     items = list(sale.items.all())
     costs = {i.id: i.cost_amount for i in items}
     if sale.status != Sale.Status.COMPLETED or not sale.order_id or not items:
-        return costs
+        return costs, ZERO
     others = list(Sale.objects.filter(order_id=sale.order_id, status=Sale.Status.COMPLETED).exclude(pk=sale.pk)
                   .prefetch_related("items"))
     if any(o.pk < sale.pk for o in others):
-        return costs  # buyurtma tannarxi birinchi sotuvda
+        return costs, ZERO  # buyurtma tannarxi va xarajati birinchi sotuvda
     from apps.orders.services import order_costing
 
-    target = Decimal(order_costing(sale.order)["cost"]) - sum((i.cost_amount for o in others for i in o.items.all()), ZERO)
+    costing = order_costing(sale.order)
+    expenses = Decimal(costing["summary"]["expenses"])
+    target = Decimal(costing["cost"]) - expenses - sum((i.cost_amount for o in others for i in o.items.all()), ZERO)
     services = [i for i in items if not i.no_stock and not (i.product_id and i.product.is_stocked)]
     made = [i for i in services if i.product_id and i.product.system_code == "production_service"]
     priced = [i for i in services if i not in made and service_unit_cost(i, sale) > 0]
@@ -332,11 +380,15 @@ def sale_line_costs(sale):
         part = rest - given if last else (rest * (i.amount / weight if weight else Decimal(1) / len(lines))).quantize(Decimal("0.01"))
         costs[i.id] += part
         given += part
-    return costs
+    return costs, expenses
+
+
+def sale_line_costs(sale):
+    return sale_costs(sale)[0]
 
 
 def sales_facts(date_from, date_to):
-    """Davrdagi yakunlangan sotuvlar: (sotuv, tushum, {item_id: tannarx}). Tushum va foyda sotilgan kunda hisoblanadi."""
+    """Davrdagi yakunlangan sotuvlar: (sotuv, tushum, {item_id: tannarx}, buyurtma xarajatlari) — sotilgan kunda."""
     from django.db.models import prefetch_related_objects
 
     from apps.orders.services import COSTING_PREFETCH
@@ -345,7 +397,8 @@ def sales_facts(date_from, date_to):
                  .select_related("order__client", "client", "seller").prefetch_related("items__product"))
     prefetch_related_objects([s.order for s in sales if s.order_id], *COSTING_PREFETCH)
     for sale in sales:
-        yield sale, sum((i.amount for i in sale.items.all()), ZERO) - (sale.discount or ZERO), sale_line_costs(sale)
+        total = sum((i.amount for i in sale.items.all()), ZERO) - (sale.discount or ZERO)
+        yield (sale, total, *sale_costs(sale))
 
 
 def return_facts(date_from, date_to):
@@ -359,17 +412,18 @@ def return_facts(date_from, date_to):
 
 
 def sales_revenue_cost(date_from, date_to):
-    """Davrdagi (tushum, tannarx) MoneyBag'lari: sotuvlar − mijoz qaytarishlari."""
+    """Davrdagi (tushum, tannarx, sotilgan buyurtmalar xarajati) MoneyBag'lari: sotuvlar − mijoz qaytarishlari."""
     from apps.core.money import MoneyBag
 
-    revenue, cost = MoneyBag(), MoneyBag()
-    for sale, total, costs in sales_facts(date_from, date_to):
+    revenue, cost, expenses = MoneyBag(), MoneyBag(), MoneyBag()
+    for sale, total, costs, extra in sales_facts(date_from, date_to):
         revenue.add(total, sale.currency)
         cost.add(sum(costs.values(), ZERO), sale.currency)
+        expenses.add(extra, sale.currency)
     for d, total, c in return_facts(date_from, date_to):
         revenue.add(-total, d.currency)
         cost.add(-c, d.currency)
-    return revenue, cost
+    return revenue, cost, expenses
 
 
 @transaction.atomic

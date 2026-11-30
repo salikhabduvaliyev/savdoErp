@@ -201,6 +201,8 @@ class StockMove(TenantModel, TimeStamped):
     to_warehouse = models.ForeignKey(Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="moves_in")
     qty = qty_field(help_text="Inventarizatsiyada: farq (+/-)")
     price = money_field(max_digits=18, decimal_places=4, help_text="Kirimda — xarid narxi; chiqimda — o'rtacha narx")
+    base_price = money_field(max_digits=18, decimal_places=4, null=True, blank=True, default=None, editable=False,
+                             help_text="Chiqim minusga bo'lib, keyingi kirim narxida qayta baholangan bo'lsa — dastlabki narxi")
     currency = currency_field()
     supplier = models.ForeignKey("crm.Counterparty", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_moves")
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_moves")
@@ -217,6 +219,14 @@ class StockMove(TenantModel, TimeStamped):
     @property
     def amount(self):
         return self.qty * self.price
+
+
+class StockCover(TenantModel):
+    """Minusga chiqqan miqdorni qoplagan kirim: chiqimning shu qismi kirim narxida baholanadi (kirim bekor qilinsa — qaytadi)."""
+
+    out_move = models.ForeignKey(StockMove, on_delete=models.CASCADE, related_name="covers")
+    in_move = models.ForeignKey(StockMove, on_delete=models.CASCADE, related_name="covering")
+    qty = qty_field()
 
 
 class StockDoc(TenantModel, TimeStamped):

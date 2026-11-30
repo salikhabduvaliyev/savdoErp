@@ -357,6 +357,57 @@ def order_costing(order: Order) -> dict:
     }
 
 
+def orders_profit(orders, date_from, date_to, currency, state="all", losses=False):
+    """Buyurtmalar foydasi: har bir buyurtma Smetadagi hisob bilan (order_costing), hisobot valyutasida.
+    Sana: sotilgani — sotilgan kuni, sotilmagani — buyurtma sanasi. Sotilmagani — kutilayotgan foyda."""
+    from django.db.models import Q
+
+    from apps.sales.models import Sale
+
+    sold_on = {}
+    for oid, day in Sale.objects.filter(status=Sale.Status.COMPLETED, order__isnull=False).order_by("-pk").values_list("order_id", "date"):
+        sold_on[oid] = day  # bir nechta bo'lsa — birinchi sotuv
+    in_period = [k for k, d in sold_on.items() if date_from <= d <= date_to]
+    qs = orders.exclude(status=Order.Status.CANCELLED)
+    sold_q, open_q = Q(pk__in=in_period), Q(date__range=(date_from, date_to)) & ~Q(pk__in=list(sold_on))
+    qs = qs.filter(sold_q if state == "sold" else open_q if state == "open" else sold_q | open_q)
+    keys = ("amount", "materials", "service", "base_cost", "expenses", "cost", "profit")
+    rows, warnings = [], set()
+    totals = {g: dict.fromkeys(keys, ZERO) | {"count": 0} for g in ("sold", "open", "all")}
+    for o in with_costing(qs.select_related("client", "state")):
+        c = order_costing(o)
+        s = {k: Decimal(v) for k, v in c["summary"].items()}
+        day = sold_on.get(o.pk, o.date)
+        amount, cost, expenses = Decimal(c["sold_total"] or c["amount"]), Decimal(c["cost"]), s["expenses"]
+        service = s["service_total"] + s["other_services"]
+        profit = amount - cost
+        if losses and profit >= 0:
+            continue
+        values = {"amount": amount, "service": service, "expenses": expenses, "base_cost": cost - expenses,
+                  "materials": cost - expenses - service, "cost": cost, "profit": profit}
+        warnings.update(c["warnings"])
+        try:
+            values = {k: convert(v, o.currency, currency, day) for k, v in values.items()}
+        except RateNotFound as e:
+            warnings.add(f"№{o.number}: {e}")
+            continue
+        sold = o.pk in sold_on
+        for g in ("sold" if sold else "open", "all"):
+            totals[g]["count"] += 1
+            for k in keys:
+                totals[g][k] += values[k]
+        rows.append({"id": o.pk, "number": o.number, "date": day.isoformat(), "client": o.client.name, "sold": sold,
+                     "state": o.state_name, "state_kind": o.status, "currency": o.currency, "original_profit": str(q2(profit)),
+                     "incomplete": c["not_planned"], **{k: str(q2(v)) for k, v in values.items()},
+                     "margin_pct": str((profit / amount * 100).quantize(Decimal("0.1"))) if amount else None})
+    rows.sort(key=lambda r: (r["date"], r["number"]), reverse=True)
+    out = {}
+    for g, t in totals.items():
+        out[g] = {"count": t["count"], **{k: str(q2(t[k])) for k in keys},
+                  "margin_pct": str((t["profit"] / t["amount"] * 100).quantize(Decimal("0.1"))) if t["amount"] else None}
+    return {"currency": currency, "rows": rows, "totals": out, "warnings": sorted(warnings)}
+
+
 def order_cost_value(order: Order) -> Decimal:
     """Faqat tannarx summasi (buyurtma valyutasida) — dashboard uchun."""
     return Decimal(order_costing(order)["cost"])

@@ -185,8 +185,7 @@ def profit_and_loss(date_from, date_to):
     from apps.hr.services import wage_expense
     from apps.sales.services import sales_revenue_cost
 
-    revenue, cost = sales_revenue_cost(date_from, date_to)
-    overhead = MoneyBag()
+    revenue, cost, overhead = sales_revenue_cost(date_from, date_to)  # buyurtma xarajatlari — ustamada
     for t in _opex_transactions(date_from, date_to):
         overhead.add(t.amount, t.currency)
     overhead.add(wage_expense(date_from, date_to), "UZS")
@@ -264,7 +263,10 @@ def pnl_report(date_from, date_to, currency="UZS"):
     from apps.sales.services import return_facts, sales_facts
 
     # tushum va tannarx — sotilgan kunda (Foydalilik hisoboti bilan bir xil); sotilmagan buyurtma hali foyda emas
-    for sale, total, costs in sales_facts(date_from, date_to):
+    opex = defaultdict(lambda: Decimal("0"))
+    for sale, total, costs, extra in sales_facts(date_from, date_to):
+        if extra:
+            opex["Sotilgan buyurtmalar xarajatlari"] += cv(extra, sale.currency, sale.date)
         k = "orders" if sale.order_id else "sales"
         rev[k] += cv(total, sale.currency, sale.date)
         cost[k] += cv(sum(costs.values(), Decimal("0")), sale.currency, sale.date)
@@ -272,8 +274,7 @@ def pnl_report(date_from, date_to, currency="UZS"):
         rev["returns"] -= cv(total, d.currency, d.date)
         cost["returns"] -= cv(c, d.currency, d.date)
 
-    # operatsion xarajatlar: to'lovlar + hisoblangan oylik + sotilmaydigan ishlar
-    opex = defaultdict(lambda: Decimal("0"))
+    # operatsion xarajatlar: buyurtma xarajatlari + to'lovlar + hisoblangan oylik + sotilmaydigan ishlar
     for t in _opex_transactions(date_from, date_to):
         name = t.category.name if t.category else ("Ish haqi" if t.kind == Transaction.Kind.SALARY else "Boshqa xarajatlar")
         opex[name] += cv(t.amount, t.currency, t.pdate)

@@ -60,7 +60,7 @@ def _boss_extras(date_from, date_to, facts):
     # --- eng ko'p sotilgan tovarlar (yakunlangan sotuvlar, davr ichida)
     agg = defaultdict(lambda: {"qty": ZERO, "revenue": MoneyBag(), "profit": MoneyBag(), "base": ZERO})
     names = {}
-    for sale, total, costs in facts:
+    for sale, total, costs, _extra in facts:
         lines = list(sale.items.all())
         gross = sum((i.amount for i in lines), ZERO)
         for i in lines:
@@ -128,7 +128,7 @@ def director(request):
     # tushum va foyda — sotilgan kunda (Foydalilik va Foyda-zarar bilan bir xil manba)
     d1, d2 = min(date_from, chart_from), max(date_to, today)
     facts = list(sales_facts(d1, d2))
-    revenue, cost = MoneyBag(), MoneyBag()
+    revenue, cost, expenses = MoneyBag(), MoneyBag(), MoneyBag()
     monthly = defaultdict(lambda: {"revenue": MoneyBag(), "profit": MoneyBag()})
     order_profits = []
 
@@ -141,8 +141,10 @@ def director(request):
             monthly[key]["revenue"].add(rev, cur)
             monthly[key]["profit"].add(rev - c, cur)
 
-    for sale, total, costs in facts:
-        c = sum(costs.values(), ZERO)
+    for sale, total, costs, extra_cost in facts:
+        c = sum(costs.values(), ZERO) + extra_cost  # buyurtma xarajatlari bilan — haqiqiy foyda
+        if date_from <= sale.date <= date_to:
+            expenses.add(extra_cost, sale.currency)
         add(sale.date, sale.currency, total, c)
         if sale.order_id and date_from <= sale.date <= date_to:
             order_profits.append({"id": sale.order_id, "number": sale.order.number, "client": sale.order.client.name,
@@ -179,6 +181,7 @@ def director(request):
         **extra,
         "period": {"from": date_from, "to": date_to},
         "revenue": revenue.as_dict(), "cost": cost.as_dict(), "profit": profit.as_dict(), "margin_pct": margin,
+        "order_expenses": expenses.as_dict(),
         "pending": {"count": pending["count"], "amount": pending["amount"].as_dict(), "profit": pending["profit"].as_dict()},
         "monthly": months,
         "worst_orders": worst,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { confirmDialog } from '../../components/Confirm'
@@ -23,7 +23,8 @@ export default function OrderDetail() {
   const nav = useNavigate()
   const { user } = useAuth()
   const { data: o, error, reload } = useFetch(`/orders/${id}/`)
-  const [tab, setTab] = useState('items')
+  const [sp] = useSearchParams()
+  const [tab, setTab] = useState(() => (sp.get('tab') === 'estimate' ? 'estimate' : 'items'))   // /orders/5?tab=estimate
   const [stamp, setStamp] = useState(0)
   const [edit, setEdit] = useState(false)
   const [pay, setPay] = useState(null)

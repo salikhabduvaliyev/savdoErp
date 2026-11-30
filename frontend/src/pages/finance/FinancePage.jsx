@@ -79,8 +79,8 @@ function Pnl() {
                 valueClass={Number(data.net_margin_pct) < 0 ? 'red' : 'green'} sub={tr('sof foyda / tushum')} />
             </div>
           </div>
-          <p className="hint">{tr("Har bir summa o'z sanasidagi kurs bo'yicha hisobot valyutasiga aylantiriladi. Operatsion xarajatlar — buyurtmaga biriktirilmagan va \"foydaga ta'sir qiladi\" belgilangan moddalar. Buyurtmaga biriktirilgan xarajatlar tannarx ichida.")}</p>
-          <p className="hint">{tr("Tushum va tannarx buyurtma sotilganda hisoblanadi (Foydalilik bilan bir xil). Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish va montaj haqi — buyurtma tannarxida; ish haqi yozilmagan buyurtmada xizmat kv × kirim narxida.")}</p>
+          <p className="hint">{tr("Har bir summa o'z sanasidagi kurs bo'yicha hisobot valyutasiga aylantiriladi. Operatsion xarajatlar — buyurtmaga biriktirilmagan va \"foydaga ta'sir qiladi\" belgilangan moddalar. Buyurtmaga biriktirilgan xarajatlar buyurtma sotilganda alohida qatorda.")}</p>
+          <p className="hint">{tr("Tushum va tannarx buyurtma sotilganda hisoblanadi (Foydalilik bilan bir xil); buyurtma xarajatlari — «Sotilgan buyurtmalar xarajatlari» qatorida. Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish va montaj haqi — buyurtma tannarxida; ish haqi yozilmagan buyurtmada xizmat kv × kirim narxida.")}</p>
         </>
       )}
     </>

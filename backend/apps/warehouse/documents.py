@@ -92,8 +92,12 @@ def _reverse(move: StockMove, allow_negative=False):
     """Bitta harakatni teskari qo'llash (qoldiq va o'rtacha narx) va o'chirish."""
     qty = Decimal(move.qty)
     stock = _stock(move.material, move.warehouse)
+    recovered = []
     if move.type == StockMove.Type.IN:
-        if stock.qty - qty < 0 and not allow_negative:
+        covering = list(move.covering.all())
+        recovered = [c.out_move_id for c in covering]
+        # kirimdan oldin bor bo'lgan minusgacha qaytish mumkin
+        if stock.qty - qty < -sum((c.qty for c in covering), ZERO) and not allow_negative:
             raise ValidationError(f"{move.material}: kirim allaqachon sarflangan — bekor qilsangiz qoldiq manfiy bo'ladi")
         value = stock.qty * stock.avg_cost - qty * Decimal(move.price)
         stock.qty -= qty
@@ -101,9 +105,14 @@ def _reverse(move: StockMove, allow_negative=False):
             stock.avg_cost = max(ZERO, value / stock.qty)
         stock.save()
     elif move.type == StockMove.Type.OUT:
-        value = stock.qty * stock.avg_cost + qty * Decimal(move.price)
-        stock.qty += qty
-        stock.avg_cost = value / stock.qty if stock.qty > 0 else stock.avg_cost
+        if stock.qty < 0:  # minus kamaydi; ortib qolgani — chiqim narxida
+            stock.qty += qty
+            if stock.qty > 0:
+                stock.avg_cost = Decimal(move.price)
+        else:
+            value = stock.qty * stock.avg_cost + qty * Decimal(move.price)
+            stock.qty += qty
+            stock.avg_cost = value / stock.qty if stock.qty > 0 else stock.avg_cost
         stock.save()
     elif move.type == StockMove.Type.TRANSFER:
         dst = _stock(move.material, move.to_warehouse)
@@ -121,6 +130,10 @@ def _reverse(move: StockMove, allow_negative=False):
         stock.qty -= qty
         stock.save()
     move.delete()
+    if recovered:  # bekor qilingan kirim qoplagan chiqimlar — avvalgi narxiga
+        from .services import reprice_moves
+
+        reprice_moves(recovered)
 
 
 @transaction.atomic

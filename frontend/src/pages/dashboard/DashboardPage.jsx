@@ -55,7 +55,8 @@ function Director() {
       </div>
       <div className="stats">
         <Stat label={t("Tushum")} bag={data.revenue} />
-        <Stat label={t("Tannarx")} bag={data.cost} />
+        <Stat label={t("Tannarx")} bag={data.cost}
+          sub={Object.values(data.order_expenses).some((x) => Number(x)) ? <>{t('shundan buyurtma xarajatlari')}: <MoneyBag bag={data.order_expenses} inline /></> : null} />
         <Stat label={t("Foyda")} bag={data.profit} />
         <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi sotuvlar · USD sotuvlar: {n}", { n: pct(data.margin_pct.USD) })} />
       </div>

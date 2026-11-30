@@ -205,6 +205,29 @@ class OrderViewSet(viewsets.ModelViewSet):
             order.save(update_fields=["production_date", "updated_at"])
         return Response({"id": order.id, "production_date": order.production_date, "plan_date": order.plan_date})
 
+    @action(detail=False, methods=["get"])
+    def profit(self, request):
+        """Buyurtmalar foydasi: ?date_from&date_to&currency&state=all|sold|open&losses=1&client=&search="""
+        from apps.core.currency import company_base_currency
+
+        from .services import orders_profit
+
+        p, today = request.query_params, timezone.localdate()
+        try:
+            d1 = date.fromisoformat(p["date_from"]) if p.get("date_from") else today.replace(day=1)
+            d2 = date.fromisoformat(p["date_to"]) if p.get("date_to") else today
+        except ValueError:
+            raise serializers.ValidationError({"date_from": "Sana noto'g'ri"})
+        qs = Order.objects.filter(pk__in=self.get_queryset().order_by().values("pk"))
+        if str(p.get("client") or "").isdigit():
+            qs = qs.filter(client_id=p["client"])
+        text = (p.get("search") or "").strip().lstrip("№#")
+        if text:
+            qs = qs.filter(Q(client__name__icontains=text) | (Q(number=int(text)) if text.isdecimal() and len(text) < 10 else Q(pk__in=[])))
+        data = orders_profit(qs, d1, d2, (p.get("currency") or company_base_currency()).upper(),
+                             state=p.get("state") or "all", losses=p.get("losses") in ("1", "true"))
+        return Response({"date_from": d1, "date_to": d2, **data})
+
     # --- smeta ---
     @action(detail=True, methods=["get"])
     def costing(self, request, pk=None):

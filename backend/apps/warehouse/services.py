@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import Material, Reservation, Stock, StockMove, Warehouse
+from .models import Material, Reservation, Stock, StockCover, StockMove, Warehouse
 
 ZERO = Decimal("0")
 
@@ -14,6 +14,59 @@ ZERO = Decimal("0")
 def _stock(material, warehouse) -> Stock:
     stock, _ = Stock.objects.select_for_update().get_or_create(material=material, warehouse=warehouse)
     return stock
+
+
+def _receive(stock, qty, price):
+    """Qoldiqqa kirim: o'rtacha tortilgan narx. Qoldiq 0 yoki minus bo'lsa, qolgan tovarning narxi — shu kirim narxi
+    (minus qism kirimdan qoplanadi va chiqimda baholanadi, o'rtachani buzmaydi)."""
+    price = Decimal(price)
+    if stock.qty <= 0:
+        stock.avg_cost = price
+    else:
+        stock.avg_cost = (stock.qty * stock.avg_cost + qty * price) / (stock.qty + qty)
+    stock.qty += qty
+    stock.save()
+
+
+def _cover_shortage(move, shortage):
+    """Kirim minusni qopladi: eng avval minusga chiqqan miqdorlar shu kirim narxida qayta baholanadi."""
+    open_moves, found = [], ZERO
+    for mv in StockMove.objects.filter(type=StockMove.Type.OUT, material=move.material, warehouse=move.warehouse) \
+            .prefetch_related("covers").order_by("-id").iterator(chunk_size=200):
+        free = mv.qty - sum((c.qty for c in mv.covers.all()), ZERO)
+        if free <= 0:
+            continue
+        take = min(free, shortage - found)
+        open_moves.append((mv, take))
+        found += take
+        if found >= shortage:
+            break
+    left, changed = min(shortage, Decimal(move.qty)), []
+    for mv, take in reversed(open_moves):
+        q = min(take, left)
+        if q <= 0:
+            break
+        StockCover.objects.create(out_move=mv, in_move=move, qty=q)
+        changed.append(mv.pk)
+        left -= q
+    reprice_moves(changed)
+
+
+def reprice_moves(move_ids):
+    """Chiqim narxi = dastlabki narx va qoplagan kirimlar narxining o'rtachasi; shu tovar sotuvlari tannarxi ham yangilanadi."""
+    moves = list(StockMove.objects.filter(pk__in=move_ids).select_related("job__production_order"))
+    for mv in moves:
+        base = mv.base_price if mv.base_price is not None else mv.price
+        covers = list(mv.covers.select_related("in_move"))
+        done = sum((c.qty for c in covers), ZERO)
+        total = (mv.qty - done) * base + sum((c.qty * c.in_move.price for c in covers), ZERO)
+        mv.price = (total / mv.qty).quantize(Decimal("0.0001"))
+        mv.base_price = base if covers else None
+        StockMove.objects.filter(pk=mv.pk).update(price=mv.price, base_price=mv.base_price)
+    if moves:
+        from apps.sales.services import recost_stock_lines
+
+        recost_stock_lines(moves)
 
 
 @transaction.atomic
@@ -27,11 +80,10 @@ def post_move(move: StockMove, allow_negative=False) -> StockMove:
     if move.type == StockMove.Type.IN:
         if qty <= 0:
             raise ValidationError("Kirim miqdori musbat bo'lishi kerak")
-        # o'rtacha tortilgan narx
-        total_value = stock.qty * stock.avg_cost + qty * Decimal(move.price)
-        stock.qty += qty
-        stock.avg_cost = (total_value / stock.qty) if stock.qty else ZERO
-        stock.save()
+        # xarid / kirim minusni qoplaydi; materialni qaytarish, sotuvni bekor qilish va tayyor mahsulot — qoplamaydi
+        buys = not (move.is_return or move.sale_id or move.job_id) and not (move.doc_id and move.doc.type == "sales_return")
+        shortage = -stock.qty if stock.qty < 0 and buys and Decimal(move.price) > 0 else ZERO
+        _receive(stock, qty, move.price)
         if Decimal(move.price) > 0 and material.purchase_price != Decimal(move.price):
             material.purchase_price = move.price
             material.save(update_fields=["purchase_price"])
@@ -63,10 +115,7 @@ def post_move(move: StockMove, allow_negative=False) -> StockMove:
         stock.qty -= qty
         stock.save()
         dst = _stock(material, move.to_warehouse)
-        total_value = dst.qty * dst.avg_cost + qty * stock.avg_cost
-        dst.qty += qty
-        dst.avg_cost = total_value / dst.qty
-        dst.save()
+        _receive(dst, qty, stock.avg_cost)
 
     elif move.type == StockMove.Type.ADJUST:
         if stock.qty + qty < 0:
@@ -76,6 +125,8 @@ def post_move(move: StockMove, allow_negative=False) -> StockMove:
         stock.save()
 
     move.save()
+    if move.type == StockMove.Type.IN and shortage > 0:
+        _cover_shortage(move, shortage)
     return move
 
 

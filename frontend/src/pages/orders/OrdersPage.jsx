@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import OrderCalendar from './OrderCalendar'
 import OrderForm from './OrderForm'
 import OrderKanban from './OrderKanban'
+import OrdersProfit from './OrdersProfit'
 import OrderList, { ORDER_COLUMNS } from './OrderList'
 import { OrderStatesManager } from './OrderStates'
 
@@ -28,7 +29,21 @@ export function useRefs() {
   return { clients: clients.data || [], users: users.data || [], reloadClients: clients.reload }
 }
 
-export default function OrdersPage() {
+export default function OrdersPage({ tab = 'list' }) {
+  const nav = useNavigate()
+  return (
+    <>
+      <div className="tabs section-tabs">
+        {[['list', t('Buyurtmalar'), '/orders'], ['profit', t('Buyurtmalar foydasi'), '/orders/profit']].map(([k, l, to]) => (
+          <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(to)}>{l}</button>
+        ))}
+      </div>
+      {tab === 'profit' ? <OrdersProfit /> : <OrdersMain />}
+    </>
+  )
+}
+
+function OrdersMain() {
   const nav = useNavigate()
   const [mode, setMode] = useState(() => localStorage.getItem('orders.view') || 'list')
   const [showForm, setShowForm] = useState(false)

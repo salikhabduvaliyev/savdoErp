@@ -88,6 +88,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/dashboard" element={guard('dashboard', <DashboardPage />)} />
         <Route path="/orders" element={guard('orders', <OrdersPage />)} />
+        <Route path="/orders/profit" element={guard('orders', <OrdersPage tab="profit" />)} />
         <Route path="/orders/:id" element={guard('orders', <OrderDetail />)} />
         <Route path="/sales/:tab?" element={guard('sales', <SalesPage />)} />
         <Route path="/purchases/:tab?" element={guard(['purchase_orders', 'supplies', 'purchase_returns'], <PurchasesPage />)} />

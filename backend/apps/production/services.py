@@ -900,9 +900,11 @@ def unlink_manual_order(po):
 def production_order_cost(po):
     """Topshiriq xarajati: material (berilgan − qaytarilgan) + ishbay haq, asosiy valyutada."""
     from apps.core.currency import company_base_currency
+    from apps.core.models import SystemSettings
     from apps.core.money import RateNotFound
     from apps.hr.models import PieceworkEntry
     from apps.warehouse.models import StockMove
+    from apps.warehouse.services import sale_unit_price
 
     base, warnings = company_base_currency(), set()
 
@@ -913,12 +915,13 @@ def production_order_cost(po):
             warnings.add(str(e))
             return ZERO
 
-    mats, labor = {}, {}
+    mats, labor, materials = {}, {}, {}
     moves = StockMove.objects.filter(job__production_order=po, sale__isnull=True).filter(
         Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).select_related("material")
     for mv in moves:
         sign = 1 if mv.type == StockMove.Type.OUT else -1
         r = mats.setdefault(mv.material_id, {"name": mv.material.name, "unit": mv.material.get_unit_display(), "qty": ZERO, "amount": ZERO})
+        materials[mv.material_id] = mv.material
         r["qty"] += sign * mv.qty
         r["amount"] += sign * cv(mv.qty * mv.price, mv.currency, mv.date)
     for p in PieceworkEntry.objects.filter(task__job__production_order=po).select_related("employee", "task__operation"):
@@ -927,11 +930,19 @@ def production_order_cost(po):
         r["qty"] += p.qty
         r["amount"] += cv(p.amount, "UZS", p.date)
     cent = Decimal("0.01")
+    real_sum = sum((r["amount"] for r in mats.values()), ZERO).quantize(cent)
+    source = SystemSettings.load().production_price_source
+    if source == "sale":
+        for mid, r in mats.items():
+            unit = sale_unit_price(materials[mid], po.client, base, po.date)
+            if unit and r["qty"] > 0:
+                r["amount"] = r["qty"] * unit
     m_rows = [r for r in mats.values() if r["qty"] or r["amount"]]
     m_sum = sum((r["amount"] for r in m_rows), ZERO).quantize(cent)
     l_sum = sum((r["amount"] for r in labor.values()), ZERO).quantize(cent)
     out = lambda rows: [{**r, "qty": str(_q(r["qty"])), "amount": str(r["amount"].quantize(cent))} for r in rows]  # noqa: E731
     return {"currency": base, "materials": out(m_rows), "labor": out(labor.values()), "materials_total": str(m_sum),
+            "price_source": source, "materials_cost": str(real_sum),
             "labor_total": str(l_sum), "total": str(m_sum + l_sum), "warnings": sorted(warnings)}
 
 

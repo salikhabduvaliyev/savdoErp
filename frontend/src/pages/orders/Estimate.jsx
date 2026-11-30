@@ -9,8 +9,9 @@ import { NumInput } from '../../components/Inputs'
 import Icon from '../../components/Icon'
 import { IconBtn } from '../../components/Icon'
 import { curLabel } from '../../currency'
+import { confirmDialog } from '../../components/Confirm'
 
-/* A blok: qidiruv va ma'lumotnoma orqali material qo'shish (sotuvdagidek); narx — ombordagi o'rtacha tannarx */
+/* A blok: qidiruv va ma'lumotnoma orqali material qo'shish; narx — Sozlamalar → tannarx yoki sotuv narxi (backend) */
 function MaterialAdder({ estimateId, onAdded }) {
   const [picker, setPicker] = useState(false)
   const add = async (p, n = 1) => {
@@ -110,6 +111,18 @@ export default function Estimate({ order }) {
       setDraft({}); toast(t('Saqlandi')); reload()
     } catch (e) { toast(errorText(e), true) } finally { setSaving(false) }
   }
+  const saleMode = data.price_source === 'sale'
+  const refreshPrices = async () => {
+    if (!await confirmDialog(saleMode ? t("Hamma material narxi hozirgi sotuv narxiga almashtirilsinmi? Qo'lda kiritilgan narxlar ham almashadi.")
+      : t("Hamma material narxi hozirgi tannarxga almashtirilsinmi? Qo'lda kiritilgan narxlar ham almashadi."))) return
+    setSaving(true)
+    try {
+      const { data: r } = await api.post(`/orders/${order.id}/refresh_prices/`)
+      if (r.missing.length) toast(t("Narxi topilmadi: {n}. Tovar kartochkasida kiriting", { n: r.missing.join(', ') }), true)
+      else toast(t('Narxlar yangilandi: {n}', { n: r.updated }))
+      reload()
+    } catch (e) { toast(errorText(e), true) } finally { setSaving(false) }
+  }
   const del = async (kind, id) => {
     try {
       await api.delete(`/orders/estimate-${kind}/${id}/`)
@@ -136,7 +149,13 @@ export default function Estimate({ order }) {
       {data.warnings.map((w) => <div key={w} className="error">{w}</div>)}
 
       <div className="card">
-        <div className="card-head"><h3>{t("A. Materiallar (ombordan)")}</h3>{blockTotal(A)}</div>
+        <div className="card-head"><h3>{t("A. Materiallar (ombordan)")} <span className="muted small">{saleMode ? t('sotuv narxida') : t('tannarxda')}</span></h3>
+          <span className="grow" />
+          {data.sold_total === null && A.rows.length > 0 && (
+            <button type="button" className="btn small" disabled={saving || dirty} onClick={refreshPrices}
+              title={dirty ? t("Avval o'zgarishlarni saqlang") : t("Narxlar sozlama va joriy narxlar bo'yicha yangilanadi")}>{t('Narxlarni yangilash')}</button>
+          )}
+          {blockTotal(A)}</div>
         <table className="t est-t">
           <thead><tr><th>{t("Material")}</th><th className="num">{t("Omborda")}</th><th className="num">{t("Sarf")}</th><th className="num">{t("Chiqindi, %")}</th><th className="num">{t("Narx")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th><th /></tr></thead>
           <tbody>
@@ -146,7 +165,10 @@ export default function Estimate({ order }) {
                 <td className={'num ' + (Number(r.stock) < Number(r.qty_with_waste) ? 'red' : 'muted')} title={t('Ombordagi qoldiq')}>{qty(r.stock || 0)} {t(r.unit)}</td>
                 <td className="num">{editing ? <><CellNum value={r.qty} width={90} draft={dv('materials', r.id, 'qty')} onChange={(x) => setD('materials', r.id, 'qty', x)} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
                 <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setD('materials', r.id, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
-                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : money(r.price, r.currency)}</td>
+                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : money(r.price, r.currency)}
+                  {!Number(r.price) ? <div className="small amber">{t('narx 0')}</div>
+                    : r.price_basis === 'sale' ? <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${money(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
+                      : saleMode && <div className="small amber" title={t("Tovarga sotuv narxini kiriting va «Narxlarni yangilash»ni bosing")}>{t('hozircha tannarxda')}</div>}</td>
                 <td>{cur(r.currency)}</td>
                 <td className="num">{money(r.amount, r.currency)}</td>
                 <td className="num">{editing && <IconBtn icon="delete" danger title="O'chirish" onClick={() => del('materials', r.id)} />}</td>
@@ -259,6 +281,7 @@ export default function Estimate({ order }) {
         <table className="t cost-sum">
           <tbody>
             <tr><td>{t("Materiallar (smeta A + qo'shimcha)")}</td><td className="num">{money(sm.materials, data.currency)}</td></tr>
+            {Math.abs(Number(sm.markup)) >= 1 && <tr><td>{t('Tovardan foyda (sotuv narxi − tannarx)')}</td><td className="num">{money(-Number(sm.markup), data.currency, { sign: true })}</td></tr>}
             {Number(sm.service_norm) > 0 ? (
               <tr><td>{t('Ishlab chiqarish xizmati')}: {qty(sm.kv)} m² × {money(sm.service_unit, data.currency)}
                 <div className={'small ' + (Number(sm.labor_total) > Number(sm.service_norm) ? 'amber' : 'muted')}>
@@ -282,6 +305,9 @@ export default function Estimate({ order }) {
           </tbody>
         </table>
         {Object.keys(data.total).length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{t("Tannarx (valyuta bo'yicha)")}: <MoneyBag bag={data.total} inline /></div>}
+        {data.sold_total === null && Math.abs(Number(sm.markup)) >= 1 && (
+          <div className="small" style={{ marginTop: 8 }}>{t('Sof foydadan')}: {t('tovardan')} <b>{money(sm.markup, data.currency)}</b> · {t('ishlab chiqarishdan')} <b>{money(profit - Number(sm.markup), data.currency)}</b></div>
+        )}
         {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.")}</div>}
         <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati (kv × kirim narxi) + Xarajatlar + Tovarlar). Kirim narxi kiritilmagan bo'lsa — haqiqiy ish haqi va xizmatlar olinadi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>

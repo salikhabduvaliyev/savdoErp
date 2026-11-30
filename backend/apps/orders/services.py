@@ -49,8 +49,18 @@ def order_costing(order: Order) -> dict:
             warnings.append(str(e))
             return ZERO
 
-    # A — materiallar
+    # A — materiallar. Summa sozlamadagi narxda (tannarx yoki sotuv narxi), foyda esa doim haqiqiy tannarxdan (real_*)
+    from apps.core.models import SystemSettings
+    from apps.production.services import material_unit_cost
+    from apps.warehouse.services import sale_unit_price
+
+    price_source = SystemSettings.load().production_price_source
     a_rows, a_bag, a_conv = [], MoneyBag(), ZERO
+    real_bag, real_a, real_x = MoneyBag(), ZERO, ZERO
+
+    def a_cost(m):
+        return m.qty_with_waste * Decimal(material_unit_cost(m.material) or 0) if m.price_basis == "sale" else m.amount
+
     # B — xizmatlar
     b_rows, b_bag, b_conv = [], MoneyBag(), ZERO
     if estimate:
@@ -58,7 +68,10 @@ def order_costing(order: Order) -> dict:
             amt = m.amount
             a_bag.add(amt, m.currency)
             a_conv += conv(amt, m.currency, order.date)
+            real_bag.add(a_cost(m), m.currency)
+            real_a += conv(a_cost(m), m.currency, order.date)
             a_rows.append({
+                "price_basis": m.price_basis, "cost_price": str(q2(material_unit_cost(m.material) or ZERO)),
                 "id": m.id, "material": m.material_id, "material_name": m.material.name,
                 "unit": m.material.get_unit_display(), "qty": str(m.qty), "waste_pct": str(m.waste_pct),
                 "qty_with_waste": str(q2(m.qty_with_waste)), "price": str(q2(m.price)),
@@ -183,7 +196,7 @@ def order_costing(order: Order) -> dict:
                     "basis": basis or "tannarx topilmadi"})
         p_rows.append(row)
     if pending:
-        est_cost = a_conv + b_conv + c_conv
+        est_cost = real_a + b_conv + c_conv
         weight = sum((w for _, w in pending), ZERO)
         for row, w in pending:
             share = est_cost * (w / weight if weight else Decimal(1) / len(pending))
@@ -201,7 +214,7 @@ def order_costing(order: Order) -> dict:
             continue  # texkarta topshirig'i — mahsulot tannarxida (P)
         sign = 1 if mv.type == StockMove.Type.OUT else -1
         if is_extra_move(mv):
-            r = xm.setdefault(mv.material_id, {"name": mv.material.name, "unit": mv.material.get_unit_display(),
+            r = xm.setdefault(mv.material_id, {"material": mv.material, "name": mv.material.name, "unit": mv.material.get_unit_display(),
                                                 "qty": ZERO, "amount": ZERO, "currency": mv.currency})
             r["qty"] += sign * mv.qty
             r["amount"] += sign * mv.qty * mv.price
@@ -213,13 +226,19 @@ def order_costing(order: Order) -> dict:
         if r["qty"] <= 0:
             continue
         amt = max(ZERO, r["amount"])
+        real_bag.add(amt, r["currency"])
+        real_x += conv(amt, r["currency"], order.date)
+        unit = sale_unit_price(r["material"], order.client, r["currency"], order.date) if price_source == "sale" else None
+        if unit:
+            amt = r["qty"] * unit
         x_bag.add(amt, r["currency"])
         x_conv += conv(amt, r["currency"], order.date)
         x_rows.append({"id": mid, "name": r["name"], "unit": r["unit"], "qty": str(r["qty"].normalize()),
                        "currency": r["currency"], "amount": str(q2(amt))})
 
-    total_bag = a_bag + x_bag + b_bag + c_bag + d_bag + p_bag
-    cost = a_conv + x_conv + b_conv + c_conv + d_conv + p_conv
+    markup = a_conv + x_conv - real_a - real_x  # sotuv narxi − tannarx: tovardan foyda
+    total_bag = real_bag + b_bag + c_bag + d_bag + p_bag
+    cost = real_a + real_x + b_conv + c_conv + d_conv + p_conv
 
     # Sotilgan buyurtma: material va tovarlar — ombordan haqiqatda chiqqani bo'yicha (reja bilan farqi alohida qator).
     # Ombor harakati umuman yo'q smeta materiali (hisobi yuritilmagan) smeta narxida qoladi.
@@ -245,8 +264,8 @@ def order_costing(order: Order) -> dict:
         for m in (estimate.materials.all() if estimate else []):
             tracked = m.material_id in used or sold_qty.get(m.material_id, ZERO) > pos_qty.get(m.material_id, ZERO)
             if not tracked:
-                fact += conv(m.amount, m.currency, order.date)
-        fact_diff = fact - (a_conv + x_conv + p_conv)
+                fact += conv(a_cost(m), m.currency, order.date)
+        fact_diff = fact - (real_a + real_x + p_conv)
 
     # "Ishlab chiqarish xizmati" tannarxi = jami kv × kirim narxi. Ish haqi (bosqich, montaj) va smeta xizmatlari (B) shu narx
     # ichida — tannarxga qayta qo'shilmaydi (oylikda hisoblanaveradi). Kirim narxi yo'q bo'lsa — haqiqiy ish haqi va B.
@@ -277,7 +296,7 @@ def order_costing(order: Order) -> dict:
                               if i.product_id and not i.product.is_stocked and i.product.system_code != "production_service"), ZERO)
     labor_total = b_conv + d_conv
     if norm_cost:
-        total_bag = a_bag + x_bag + c_bag + p_bag
+        total_bag = real_bag + c_bag + p_bag
         cost -= labor_total
     cost += fact_diff + norm_cost + extra_services
     if q2(fact_diff + norm_cost + extra_services):
@@ -304,7 +323,8 @@ def order_costing(order: Order) -> dict:
             "P": {"rows": p_rows, "total": p_bag.as_dict(), "converted": str(q2(p_conv))},
             "X": {"rows": x_rows, "total": x_bag.as_dict(), "converted": str(q2(x_conv))},
         },
-        "summary": {"materials": str(q2(a_conv + x_conv)), "services": str(q2(b_conv)), "labor": str(q2(d_conv)),
+        "price_source": price_source,
+        "summary": {"materials": str(q2(a_conv + x_conv)), "markup": str(q2(markup)), "services": str(q2(b_conv)), "labor": str(q2(d_conv)),
                     "expenses": str(q2(c_conv)), "goods": str(q2(p_conv)),
                     "fact_diff": str(q2(fact_diff)), "service_norm": str(q2(norm_cost)),
                     "service_unit": str(q2(norm_unit)), "kv": f"{kv.normalize():f}", "other_services": str(q2(extra_services)),
@@ -334,7 +354,8 @@ def new_estimate_version(order: Order, note="") -> Estimate:
     if current:
         for m in current.materials.all():
             EstimateMaterial.objects.create(
-                estimate=est, material=m.material, qty=m.qty, waste_pct=m.waste_pct, price=m.price
+                estimate=est, material=m.material, qty=m.qty, waste_pct=m.waste_pct, price=m.price,
+                price_basis=m.price_basis,
             )
         for s in current.services.all():
             EstimateService.objects.create(

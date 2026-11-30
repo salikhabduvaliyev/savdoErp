@@ -465,6 +465,21 @@ function General({ editable }) {
               {g.hint && <span className="small muted">{g.hint}</span>}
             </Field>
           )))}
+          <fieldset className="full price-source" disabled={!editable || !data.can_set_price_source}>
+            <legend>{t("Ishlab chiqarishga beriladigan tovarlar summasi")}</legend>
+            <div className="price-source-opts">
+              {[['cost', t('Tannarxda'), t("Ombordagi o'rtacha tannarx, tovar hali kirim qilinmagan bo'lsa — xarid narxi")],
+                ['sale', t('Sotuv narxida'), t("Mijozning narx turi, bo'lmasa asosiy narx turi. Tovarda sotuv narxi bo'lmasa — tannarx")]].map(([v, l, h]) => (
+                <label key={v} className={data.production_price_source === v ? 'on' : ''}>
+                  <input type="radio" name="production_price_source" value={v} checked={data.production_price_source === v}
+                    onChange={() => setData({ ...data, production_price_source: v })} />
+                  <span><b>{l}</b><small>{h}</small></span>
+                </label>
+              ))}
+            </div>
+            <div className="small muted">{t("Smeta, T- topshiriq va sotuvdagi material summasi shu narxda bo'ladi. Sof foyda doim haqiqiy tannarxdan hisoblanadi — faqat tovar va ishlab chiqarish o'rtasidagi taqsimoti o'zgaradi. Yangi qo'shilgan materiallarga ta'sir qiladi; ochiq buyurtmada Smeta → «Narxlarni yangilash»ni bosing.")}
+              {!data.can_set_price_source && <b> {t("Buni faqat kompaniya egasi o'zgartiradi.")}</b>}</div>
+          </fieldset>
         </div>
         {editable && <div className="form-actions"><button className="btn primary">{t("Saqlash")}</button></div>}
       </form>

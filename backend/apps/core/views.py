@@ -289,9 +289,13 @@ def company(request):
 @permission_classes([module_perm("settings", public_read=True)])
 def system_settings(request):
     obj = SystemSettings.load()
+    owner = {"can_set_price_source": request.user.is_owner}
     if request.method == "PATCH":
         s = SystemSettingsSerializer(obj, data=request.data, partial=True)
         s.is_valid(raise_exception=True)
+        if s.validated_data.get("production_price_source", obj.production_price_source) != obj.production_price_source \
+                and not request.user.is_owner:
+            raise serializers.ValidationError({"production_price_source": "Buni faqat kompaniya egasi o'zgartiradi"})
         s.save()
         if s.instance.production_without_stock:
             # ruxsat yoqildi — "Material yo'q" bilan to'xtagan bosqichlar qayta navbatga
@@ -299,8 +303,8 @@ def system_settings(request):
 
             ProductionTask.objects.filter(status=ProductionTask.Status.BLOCKED).update(
                 status=ProductionTask.Status.WAITING, blocked_reason="")
-        return Response(s.data)
-    return Response(SystemSettingsSerializer(obj).data)
+        return Response({**s.data, **owner})
+    return Response({**SystemSettingsSerializer(obj).data, **owner})
 
 
 @api_view(["GET", "PATCH"])

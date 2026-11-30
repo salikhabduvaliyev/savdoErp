@@ -102,7 +102,8 @@ function TaskCost({ id, stamp }) {
       <h3 style={{ marginBottom: 10 }}>{tr('Topshiriq xarajati')}</h3>
       {data.warnings.map((w) => <div key={w} className="error">{w}</div>)}
       <div className="task-cost">
-        <div><span>{tr('Material')}</span><b>{money(data.materials_total, data.currency)}</b></div>
+        <div><span>{data.price_source === 'sale' ? tr('Material (sotuv narxida)') : tr('Material')}</span><b>{money(data.materials_total, data.currency)}</b>
+          {data.materials_cost !== data.materials_total && <span>{tr('tannarx')}: {money(data.materials_cost, data.currency)}</span>}</div>
         <i>+</i>
         <div><span>{tr('Ish haqi')}</span><b>{money(data.labor_total, data.currency)}</b></div>
         <i>=</i>

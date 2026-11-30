@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from .models import Material, Reservation, Stock, StockMove, Warehouse
 
@@ -211,6 +212,35 @@ def release_order(order):
 
 def default_warehouse():
     return Warehouse.objects.order_by("id").first()
+
+
+def sale_unit_price(material, client=None, currency=None, day=None):
+    """Tovarning sotuv narxi: mijozning narx turi, bo'lmasa standart narx turi (currency — kerakli valyuta); yo'q bo'lsa None."""
+    from apps.core.money import RateNotFound, convert
+
+    from .models import PriceType
+
+    for pt in (client.price_type if client is not None else None, PriceType.objects.filter(is_default=True).first()):
+        price = material.price_for(pt)
+        if price:
+            try:
+                return Decimal(convert(price, pt.currency, currency or material.currency, day or timezone.localdate()))
+            except RateNotFound:
+                continue
+    return None
+
+
+def production_price(material, client=None, day=None):
+    """Ishlab chiqarishga beriladigan material narxi (material valyutasida) va turi: ("cost" | "sale").
+    Sozlama "Sotuv narxi" bo'lsa-yu, tovarda sotuv narxi bo'lmasa — tannarx (ombordagi o'rtacha yoki xarid narxi)."""
+    from apps.core.models import SystemSettings
+    from apps.production.services import material_unit_cost
+
+    if SystemSettings.load().production_price_source == "sale":
+        price = sale_unit_price(material, client, day=day)
+        if price:
+            return price.quantize(Decimal("0.0001")), "sale"
+    return Decimal(material_unit_cost(material) or 0).quantize(Decimal("0.0001")), "cost"
 
 
 def production_service():

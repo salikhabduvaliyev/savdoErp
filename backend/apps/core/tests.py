@@ -1479,6 +1479,104 @@ class ProfitConsistencyTests(Base):
         self._set_price(0)
         self._check("10000000", "5000000", o, sale)
 
+    def _source(self, value, user=None):
+        api = self.api
+        if user is not None:
+            api = APIClient()
+            api.force_authenticate(user)
+        return api.patch("/api/core/settings/", {"production_price_source": value}, format="json")
+
+    def test_production_price_source_setting(self):
+        """Sozlama: material summasi tannarxda yoki sotuv narxida; sof foyda o'zgarmaydi, faqat taqsimoti o'zgaradi."""
+        from apps.warehouse.models import PriceType, ProductPrice
+
+        self._set_price(100000)
+        with tenant_context(self.company):
+            role = Role.objects.create(code="admin9", name="Admin 9", permissions={"settings": {"view": True, "edit": True}})
+            admin = User.objects.create_user(username="admin9", password="Parol12345!", company=self.company, role=role)
+            pt = PriceType.objects.get(is_default=True)
+            ProductPrice.objects.create(product=self.oyna, price_type=pt, price=3000)
+            plain = Material.objects.create(name="Narxsiz", type="goods", unit="pcs", currency="UZS", purchase_price=70000)
+        # faqat egasi o'zgartiradi; boshqa sozlamani administrator ham saqlay oladi
+        self.assertEqual(self._source("sale", admin).status_code, 400)
+        self.assertEqual(self._source("cost", admin).status_code, 200)
+        self.assertEqual(self._source("noto'g'ri").status_code, 400)
+        o = self._order(crew=False)
+        est = self.api.get(f"/api/orders/{o['id']}/costing/").json()["estimate"]["id"]
+
+        def add(mat, qty):
+            r = self.api.post("/api/orders/estimate-materials/", {"estimate": est, "material": mat.id, "qty": qty, "waste_pct": 0}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+            return r.json()
+
+        def costing():
+            return self.api.get(f"/api/orders/{o['id']}/costing/").json()
+
+        row = add(self.oyna, "10")
+        self.assertEqual((D(row["price"]), row["price_basis"]), (D("1000"), "cost"))
+        row2 = add(plain, "1")  # omborga kirim bo'lmagan — xarid narxi (0 emas)
+        self.assertEqual((D(row2["price"]), row2["price_basis"]), (D("70000"), "cost"))
+        c = costing()
+        self.assertEqual((D(c["summary"]["materials"]), D(c["summary"]["markup"]), D(c["cost"])), (D("80000"), D("0"), D("5080000")))
+        # sotuv narxiga o'tildi: eski qatorlar o'zi o'zgarmaydi, "Narxlarni yangilash" bilan o'tadi
+        r = self._source("sale")
+        self.assertEqual((r.status_code, r.json()["production_price_source"], r.json()["can_set_price_source"]), (200, "sale", True))
+        self.assertEqual(D(costing()["summary"]["materials"]), D("80000"))
+        r = self.api.post(f"/api/orders/{o['id']}/refresh_prices/").json()
+        self.assertEqual((r["updated"], r["missing"]), (1, ["Narxsiz"]))
+        c = costing()
+        self.assertEqual((D(c["summary"]["materials"]), D(c["summary"]["markup"]), D(c["cost"]), D(c["profit"])),
+                         (D("100000"), D("20000"), D("5080000"), D("4920000")))
+        self.assertEqual(D(c["total"]["UZS"]), D("5080000"))
+        # qo'lda kiritilgan narx — sotuv narxi, foyda baribir tannarxdan
+        self.api.patch(f"/api/orders/estimate-materials/{row['id']}/", {"price": "4000"}, format="json")
+        c = costing()
+        self.assertEqual((D(c["summary"]["materials"]), D(c["summary"]["markup"]), D(c["cost"])), (D("110000"), D("30000"), D("5080000")))
+        with tenant_context(self.company):
+            post_move(StockMove(type="in", material=plain, warehouse=self.wh, qty=5, price=70000))
+        # sotuvda: material sotuv narxida, xizmat = qolgani, jami = shartnoma
+        pre = self.api.get(f"/api/orders/{o['id']}/sale_preset/").json()
+        prices = {m["name"]: D(m["price"]) for m in pre["materials"]}
+        self.assertEqual((prices, pre["price_source"], pre["no_sale_price"]), ({"Oyna": D("4000"), "Narxsiz": D("70000")}, "sale", ["Narxsiz"]))
+        sale = self._sell(o)
+        self.assertEqual(D(sale["total"]), D("10000000"))
+        self._check("10000000", "5080000", o, sale)
+        rows = self.api.get("/api/sales/profitability/", {"date_from": str(T), "date_to": str(T), "by": "product"}).json()["rows"]
+        profit = {x["name"]: D(x["profit"]) for x in rows}
+        self.assertEqual(profit, {"Oyna": D("30000"), "Narxsiz": D("0"), "Ishlab chiqarish xizmati": D("4890000")})
+        self.assertEqual(self.api.post(f"/api/orders/{o['id']}/refresh_prices/").status_code, 400)
+        # sozlama qaytarilsa — sotilganining foydasi o'zgarmaydi
+        self._source("cost")
+        self._check("10000000", "5080000", o, sale)
+        o2 = self._order(crew=False)
+        est = self.api.get(f"/api/orders/{o2['id']}/costing/").json()["estimate"]["id"]
+        self.assertEqual(add(self.oyna, "1")["price_basis"], "cost")
+
+    def test_price_source_client_price_and_task(self):
+        """Sotuv narxi: mijozning narx turi ustun; qo'shimcha material va T- topshiriq ham shu narxda, foyda tannarxda."""
+        from apps.warehouse.models import PriceType, ProductPrice
+
+        self._source("sale")
+        with tenant_context(self.company):
+            usd = PriceType.objects.create(name="Diler USD", currency="USD")
+            ProductPrice.objects.create(product=self.oyna, price_type=PriceType.objects.get(is_default=True), price=3000)
+            ProductPrice.objects.create(product=self.oyna, price_type=usd, price=1)
+        po = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "50"}}, format="json").json()["id"]
+        self._produce(po)  # 20 dona oyna
+        c = self.api.get(f"/api/production/orders/{po}/cost/").json()
+        self.assertEqual((D(c["materials_total"]), D(c["materials_cost"]), c["price_source"]), (D("60000"), D("20000"), "sale"))
+        self.assertEqual(self._pnl()["net"], D("-2020000"))  # foyda-zarar haqiqiy tannarxda
+        with tenant_context(self.company):
+            self.client_obj.price_type = usd
+            self.client_obj.save()
+        o = self._order(crew=False)
+        self.assertEqual(self.api.post(f"/api/production/orders/{po}/link/", {"order": o["id"]}, format="json").status_code, 200)
+        c = self.api.get(f"/api/orders/{o['id']}/costing/").json()
+        self.assertEqual((D(c["summary"]["materials"]), D(c["summary"]["markup"]), D(c["cost"])),
+                         (D("250000"), D("230000"), D("2020000")))  # 20 × 1 USD × 12 500
+        sale = self._sell(o)
+        self._check("10000000", "2020000", o, sale)
+
     def test_other_services_and_direct_sale(self):
         """Boshqa xizmat o'z kirim narxida; buyurtmasiz sotuvda ham miqdor × kirim narxi; kv'siz buyurtmada haqiqiy xarajat."""
         svc = self._set_price(100000)

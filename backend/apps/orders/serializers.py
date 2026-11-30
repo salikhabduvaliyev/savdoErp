@@ -270,14 +270,19 @@ class OrderSerializer(serializers.ModelSerializer):
 class EstimateMaterialSerializer(serializers.ModelSerializer):
     class Meta:
         model = EstimateMaterial
-        fields = ["id", "estimate", "material", "qty", "waste_pct", "price", "currency"]
-        read_only_fields = ["currency"]
+        fields = ["id", "estimate", "material", "qty", "waste_pct", "price", "price_basis", "currency"]
+        read_only_fields = ["currency", "price_basis"]
         extra_kwargs = {"price": {"required": False}}
 
     def validate(self, attrs):
-        if "price" not in attrs and self.instance is None:
-            stock = attrs["material"].stocks.order_by("-qty").first()
-            attrs["price"] = stock.avg_cost if stock else Decimal("0")
+        from apps.core.models import SystemSettings
+        from apps.warehouse.services import production_price
+
+        if "price" in attrs:  # qo'lda kiritilgan narx — hozirgi sozlamadagi turda
+            attrs["price_basis"] = SystemSettings.load().production_price_source
+        elif self.instance is None:
+            order = attrs["estimate"].order
+            attrs["price"], attrs["price_basis"] = production_price(attrs["material"], order.client, order.date)
         return attrs
 
 

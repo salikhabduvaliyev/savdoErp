@@ -90,7 +90,8 @@ class OrderViewSet(viewsets.ModelViewSet):
     search_fields = ["=number", "client__name", "note"]
     ordering_fields = ["number", "date", "plan_date", "amount"]
     module = "orders"
-    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit", "sync_materials": "edit"}
+    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit", "sync_materials": "edit",
+                    "refresh_prices": "edit"}
 
     def perform_destroy(self, instance):
         from django.core.exceptions import ValidationError as DjValidationError
@@ -306,11 +307,18 @@ class OrderViewSet(viewsets.ModelViewSet):
         from apps.production.services import material_unit_cost
 
         # buyurtma materiallari: smeta (A blok) va ishlab chiqarishda sarflangan — material bo'yicha bitta qator
-        plan = {}
+        from apps.warehouse.services import sale_unit_price
+
+        sale_mode = SystemSettings.load().production_price_source == "sale"
+        plan, plan_sale, no_sale_price = {}, {}, []
         est = order.active_estimate
         if est:
             for m in est.materials.select_related("material"):
                 plan[m.material_id] = plan.get(m.material_id, Decimal("0")) + m.qty_with_waste
+                if m.price_basis == "sale" and m.qty_with_waste > 0:
+                    r = plan_sale.setdefault(m.material_id, [Decimal("0"), Decimal("0")])
+                    r[0] += m.amount
+                    r[1] += m.qty_with_waste
         from apps.production.services import order_material_moves
 
         issued = {}
@@ -328,6 +336,15 @@ class OrderViewSet(viewsets.ModelViewSet):
             if q <= 0:
                 continue
             price = (iss["value"] / iss["qty"]) if iss["qty"] > 0 else to_cur(material_unit_cost(m) or 0, m.currency, order.date)
+            if sale_mode:  # sotuv narxi: smetada kelishilgani, bo'lmasa tovarning sotuv narxi; u ham bo'lmasa — tannarx
+                if plan_sale.get(mid):
+                    price = to_cur(plan_sale[mid][0] / plan_sale[mid][1], m.currency, order.date)
+                else:
+                    unit = sale_unit_price(m, order.client, cur, order.date)
+                    if unit:
+                        price = unit
+                    else:
+                        no_sale_price.append(m.name)
             price = Decimal(price).quantize(Decimal("0.01"))
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
@@ -351,9 +368,31 @@ class OrderViewSet(viewsets.ModelViewSet):
         service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
                    "qty": str(sq.normalize()), "price": str(price), "kv": str(kv.normalize())}
         return Response({"currency": cur, "contract": str(order.amount), "materials": rows, "service": service,
+                         "price_source": "sale" if sale_mode else "cost", "no_sale_price": no_sale_price,
                          "materials_total": str(total.quantize(Decimal("0.01"))),
                          "positions_total": str(goods.quantize(Decimal("0.01"))), "discount": str(discount.quantize(Decimal("0.01"))),
                          "service_amount": str(rest.quantize(Decimal("0.01")))})
+
+    @action(detail=True, methods=["post"])
+    def refresh_prices(self, request, pk=None):
+        """Smeta materiallari narxini hozirgi sozlama (tannarx / sotuv narxi) va joriy narxlar bo'yicha yangilash."""
+        from apps.warehouse.services import production_price
+
+        order = self.get_object()
+        if order.is_sold:
+            raise serializers.ValidationError({"detail": "Buyurtma sotilgan — smeta narxlari yangilanmaydi"})
+        est, updated, missing = order.active_estimate, 0, []
+        source = SystemSettings.load().production_price_source
+        with transaction.atomic():
+            for m in est.materials.select_related("material") if est else []:
+                price, basis = production_price(m.material, order.client, order.date)
+                if not price or basis != source:
+                    missing.append(m.material.name)
+                if price and (m.price, m.price_basis) != (price, basis):
+                    m.price, m.price_basis = price, basis
+                    m.save()
+                    updated += 1
+        return Response({"updated": updated, "missing": sorted(set(missing)), "price_source": source})
 
     @action(detail=True, methods=["get"])
     def material_plan(self, request, pk=None):

@@ -329,6 +329,8 @@ class EstimateMaterial(TenantModel):
     qty = qty_field()
     waste_pct = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO, help_text="Chiqindi, %")
     price = money_field(max_digits=18, decimal_places=4)
+    price_basis = models.CharField(max_length=4, default="cost", choices=[("cost", "Tannarx"), ("sale", "Sotuv narxi")],
+                                   help_text="price qaysi narx; sotuv narxi bo'lsa foyda baribir haqiqiy tannarxdan hisoblanadi")
     currency = currency_field()
 
     @property

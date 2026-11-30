@@ -235,6 +235,9 @@ class SystemSettings(TenantModel):
     allow_negative_stock = models.BooleanField(default=False, help_text="Sotuvda qoldiqdan ko'p sotishga ruxsat")
     production_without_stock = models.BooleanField(
         default=False, help_text="Material omborda yetishmasa ham ishlab chiqarishga ruxsat (sarf manfiy qoldiqqa yoziladi)")
+    production_price_source = models.CharField(
+        max_length=4, default="cost", choices=[("cost", "Tannarx"), ("sale", "Sotuv narxi")],
+        help_text="Ishlab chiqarishga beriladigan tovar/material summasi qaysi narxda (faqat kompaniya egasi belgilaydi)")
     field_config = models.JSONField(default=dict, blank=True,
                                     help_text="Standart maydonlar: {entity: {key: {label, hidden}}}")
 

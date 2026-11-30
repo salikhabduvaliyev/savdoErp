@@ -197,7 +197,9 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
               <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
             </>}
           </div>
-          <div className="hint" style={{ marginTop: 6 }}>{tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" avtomatik: miqdori — jami kv, narxi — (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.")}</div>
+          <div className="hint" style={{ marginTop: 6 }}>{preset.price_source === 'sale' ? tr("Buyurtma materiallari sotuv narxida qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" = (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.") : tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" avtomatik: miqdori — jami kv, narxi — (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.")}</div>
+          {preset.no_sale_price?.length > 0 && <div className="small amber" style={{ marginTop: 6 }}>
+            {tr("Sotuv narxi yo'q, tannarxda olindi")}: {preset.no_sale_price.join(', ')}</div>}
           {Math.abs(total - Number(preset.contract)) >= 0.01 && <div className="small amber" style={{ marginTop: 6 }}>
             {tr('Sotuv summasi shartnomadan farq qiladi')}: {money(total - Number(preset.contract), preset.currency, { sign: true })}</div>}
         </div>

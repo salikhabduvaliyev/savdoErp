@@ -36,6 +36,37 @@ def _check_contract(order):
         raise ValidationError("Buyurtmada shartnoma summasi kiritilmagan — avval uni kiriting")
 
 
+def rebalance_drafts(order, diff):
+    """Buyurtma summasi o'zgardi: shu buyurtmaning qoralama sotuvi (o'tkazish belgisi olingan) ham shuncha o'zgaradi —
+    "Ishlab chiqarish xizmati" qatori orqali, yetmasa yoki yaxlitlash qoldig'i bo'lsa chegirma orqali."""
+    from decimal import ROUND_UP
+
+    from apps.warehouse.services import production_service
+
+    svc = production_service()
+    for sale in order.sales.filter(status=Sale.Status.DRAFT):
+        target = max(ZERO, sale.total + diff)
+        items = list(sale.items.order_by("position", "id"))
+        line = next((i for i in items if i.product_id == svc.id), None)
+        need = target - sum((i.amount for i in items if i is not line), ZERO)
+        if need > 0:
+            if line is None:
+                line = SaleItem(sale=sale, order=order, product=svc, name=svc.name, unit=svc.get_unit_display(),
+                                qty=1, position=len(items))
+            line.discount_pct = ZERO
+            line.price = (need / line.qty).quantize(Decimal("0.01"), rounding=ROUND_UP)
+            line.save()
+            sale.discount = line.amount - need
+        else:
+            if line is not None and len(items) > 1:
+                line.delete()
+            elif line is not None:
+                line.price = ZERO
+                line.save()
+            sale.discount = -need
+        sale.save(update_fields=["discount", "updated_at"])
+
+
 @transaction.atomic
 def sale_from_order(order, user):
     """Tayyor buyurtmadan sotuv qoralamasi (yoki mavjud qoralamani qaytaradi)."""
@@ -122,6 +153,7 @@ def complete_sale(sale):
     if sale.status != Sale.Status.DRAFT:
         raise ValidationError("Faqat qoralama sotuvni yakunlash mumkin")
     if sale.order_id:
+        _check_contract(sale.order)
         from apps.warehouse.services import release_order
 
         release_order(sale.order)  # buyurtma rezervi — sotuvning o'zi uchun bo'shatiladi

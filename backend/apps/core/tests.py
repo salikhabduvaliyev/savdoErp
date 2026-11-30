@@ -1545,6 +1545,51 @@ class ContractAmountTests(Base):
             r = self.api.post("/api/sales/from_order/", {"order": o["id"]}, format="json")
             self.assertEqual(D(r.json()["total"]), D(contract))
 
+    def test_sold_order_amount_is_locked(self):
+        """Sotilguncha summa o'zgaradi; sotilgach — yo'q. O'tkazish belgisi olinsa yana mumkin, qoralama ham yangilanadi."""
+        o = self._create({"field": "10000000", "pvx": "45"})
+        url = f"/api/orders/{o['id']}/"
+        self.assertEqual(D(self._patch(o, extra={"field": "12000000"})["amount"]), D("12000000"))
+        sale = self._sell(o)
+        for body in ({"extra": {"field": "15000000"}}, {"extra": {"field": ""}}, {"currency": "USD"},
+                     {"note": "saqlanmasin", "extra": {"field": "1"}}):
+            r = self.api.patch(url, body, format="json")
+            self.assertEqual(r.status_code, 400, (body, r.content))
+        self.assertIn(f"№{sale['number']}", r.content.decode())
+        card = self.api.get(url).json()
+        self.assertEqual((D(card["amount"]), card["currency"], card["note"], card["extra"]["field"]),
+                         (D("12000000"), "UZS", "", "12000000"))
+        # summaga tegmaydigan o'zgarishlar (forma hamma maydonni yuboradi) saqlanadi
+        r = self._patch(o, note="yangi izoh", amount="5", currency="UZS", extra={"field": "12000000.00", "pvx": "40"}, items=[])
+        self.assertEqual((r["note"], D(r["amount"]), D(r["sale_debt"])), ("yangi izoh", D("12000000"), D("12000000")))
+        # belgi olindi — summa yana o'zgaradi va qoralama sotuv ham shartnomaga teng bo'ladi
+        for contract in ("15000000", "10000001", "90000", "13000000"):
+            self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/unpost/").status_code, 200)
+            self.assertEqual(D(self._patch(o, extra={"field": contract})["amount"]), D(contract))
+            r = self.api.post(f"/api/sales/{sale['id']}/complete/")
+            self.assertEqual(r.status_code, 200, r.content)
+            s = self.api.get(f"/api/sales/{sale['id']}/").json()
+            self.assertEqual((D(s["total"]), D(s["debt"])), (D(contract), D(contract)))
+            self.assertEqual(self.api.patch(url, {"extra": {"field": "777"}}, format="json").status_code, 400)
+        # shartnoma summasi o'chirilgan qoralama o'tkazilmaydi
+        self.api.post(f"/api/sales/{sale['id']}/unpost/")
+        self._patch(o, extra={"field": ""})
+        self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/complete/").status_code, 400)
+
+    def test_sold_lock_without_contract_field(self):
+        """Shartnoma maydoni yo'q kompaniyada ham sotilgan buyurtma pozitsiyalari summasi o'zgarmaydi."""
+        from apps.core.models import CustomField
+
+        with tenant_context(self.company):
+            CustomField.objects.filter(key="field").delete()
+        o = self._create({}, items=((1, 100000),))
+        self._sell(o)
+        item = {"product": self.oyna.id, "qty": "1", "price": "100000"}
+        r = self.api.patch(f"/api/orders/{o['id']}/", {"items": [{**item, "price": "90000"}]}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self._patch(o, items=[item], note="ok")
+        self.assertEqual((D(r["amount"]), len(r["items"]), r["note"]), (D("100000"), 1, "ok"))
+
     def test_field_process_is_suggested(self):
         from apps.core.models import CustomField
         from apps.production.models import TechProcess

@@ -50,6 +50,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const total = useLinesTotal(lines)
   // buyurtma summasi va qarz — faqat shartnoma summasidan (pozitsiyalardan olinmaydi)
   const hasContract = fields.some((f) => f.is_contract)
+  const sold = !!order?.is_sold   // sotilgan — summa o'zgarmaydi (backend ham rad etadi)
   const contract = fields.filter((f) => f.is_contract).map((f) => Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '').replace(',', '.')) || 0).find((x) => x) || 0
 
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setDirty(true) }
@@ -179,8 +180,11 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           </DocField>}
           {mainFields.map((f) => (
             <DocField key={f.id} label={f.name} required={f.required}>
-              <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />
-              {f.type === 'employees' && <CrewPay field={f} value={v.extra?.[f.key]} kv={kvTotal} sold={order?.is_sold} />}
+              {sold && f.is_contract ? <>
+                <NumInput value={v.extra?.[f.key] ?? ''} readOnly className="muted-input" onChange={() => {}} />
+                <div className="small muted">{t("Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling")}</div>
+              </> : <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />}
+              {f.type === 'employees' && <CrewPay field={f} value={v.extra?.[f.key]} kv={kvTotal} sold={sold} />}
             </DocField>
           ))}
         </div>
@@ -235,7 +239,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
       </div>
 
       <div className="doc-tabs"><span className="active">{t('Pozitsiyalar')}</span></div>
-      <Positions lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }} />
+      <Positions readOnly={sold && !hasContract} lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }} />
 
       <DocFooter
         comment={v.note}
@@ -247,7 +251,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           ['Pozitsiyalar', lines.length],
           ['Jami', money(total, v.currency), true],
         ] : [
-          ['Summa (pozitsiyasiz)', <NumInput key="a" className="cell num" style={{ width: 160 }} value={v.amount ?? ''} onChange={set('amount')} placeholder="0" />],
+          ['Summa (pozitsiyasiz)', <NumInput key="a" className="cell num" style={{ width: 160 }} value={v.amount ?? ''} disabled={sold} onChange={set('amount')} placeholder="0" />],
           ['Jami', money(v.amount || 0, v.currency), true],
         ]}
       />

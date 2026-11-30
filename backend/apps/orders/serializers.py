@@ -105,18 +105,20 @@ class OrderSerializer(serializers.ModelSerializer):
             attrs["amount"] = Decimal("0")
         return attrs
 
-    def _sync_amount(self, order):
+    @staticmethod
+    def _calc_amount(order):
         """Buyurtma summasi (qarz, balans, foyda shundan) — faqat shartnoma summasi, pozitsiyalardan olinmaydi.
         Kompaniyada bunday maydon umuman bo'lmasa: pozitsiyalar yig'indisi yoki qo'lda kiritilgan summa."""
+        from .models import OrderItem
         from .services import contract_amount, has_contract_field
 
         if has_contract_field():
-            amount = contract_amount(order.extra) or Decimal("0")
-        else:
-            rows = [i.amount for i in order.items.all()]
-            if not rows:
-                return
-            amount = sum(rows, Decimal("0"))
+            return contract_amount(order.extra) or Decimal("0")
+        rows = [i.amount for i in OrderItem.objects.filter(order=order)]
+        return sum(rows, Decimal("0")) if rows else order.amount
+
+    def _sync_amount(self, order):
+        amount = self._calc_amount(order)
         if order.amount != amount:
             order.amount = amount
             order.save(update_fields=["amount", "updated_at"])
@@ -166,12 +168,27 @@ class OrderSerializer(serializers.ModelSerializer):
         volumes = validated.pop("volumes", None)
         old_extra = dict(instance.extra or {})
         money_changed = items is not None or "extra" in validated or "amount" in validated
+        sale = instance.sales.filter(status="completed").order_by("id").first()
+        old_amount, old_calc, old_currency = instance.amount, self._calc_amount(instance), instance.currency
         order = super().update(instance, validated)
         if items is not None:
             self._write_items(order, items)
         if money_changed:
             order._prefetched_objects_cache = {}
+        if sale is not None:
+            # sotilgan: summa qotiriladi (qarz sotuvda). Boshqa maydonlarni (montaj, izoh ...) o'zgartirish mumkin
+            if self._calc_amount(order) != old_calc or order.currency != old_currency:
+                raise serializers.ValidationError({"detail": f"Buyurtma sotilgan (sotuv №{sale.number}) — summasini o'zgartirib bo'lmaydi. "
+                                                             "Avval sotuvda \"O'tkazilgan\" belgisini oling"})
+            if order.amount != old_amount:
+                order.amount = old_amount
+                order.save(update_fields=["amount", "updated_at"])
+        elif money_changed:
             self._sync_amount(order)
+            if order.amount != old_amount:
+                from apps.sales.services import rebalance_drafts
+
+                rebalance_drafts(order, order.amount - old_amount)
         if order.extra != old_extra:
             self._sync_tariffs(order, old_extra)
         self._write_volumes(order, volumes)

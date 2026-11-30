@@ -59,7 +59,8 @@ export default function Profitability() {
           <Stat label="Rentabellik" value={T.margin_pct != null ? `${T.margin_pct}%` : '—'} />
         </div>
       )}
-      <p className="hint">{tr("Foyda = sotuv − tannarx. Ishlab chiqarish xizmati tannarxi — ish jarayonlari haqi, qo'shimcha xizmatlar va montaj (bo'lmasa kv × kirim narxi). Transport kabi buyurtma xarajatlari bu yerda yo'q — ular Buyurtmalar → Buyurtmalar foydasida. Ijara, oklad kabi umumiy xarajatlar — Moliya → Foyda va zarar.")}</p>
+      <p className="hint">{tr("Savdo foydasi = sotuv − tovar tannarxi. Tovar — ombordagi tannarxida, xizmat — miqdor × kirim narxi (Tovarlar → Xarid narxi). Haqiqiy ish haqi, montaj va buyurtma xarajatlari bilan to'liq foyda — Buyurtmalar → Buyurtmalar foydasi.")}</p>
+      {data?.no_cost?.length > 0 && <p className="small amber">{tr("Tannarxi kiritilmagan (0 deb olindi)")}: <b>{data.no_cost.join(', ')}</b>. {tr("Tovar kartochkasida xarid narxini kiriting")}</p>}
       <div className="table-wrap">
         {!data ? <Loading error={error} /> : (
           <table className="t prof-t">

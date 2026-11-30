@@ -205,7 +205,7 @@ function SaleCard({ id, onClose, onChanged }) {
             <div className="doc-totals">
               {Number(s.discount) > 0 && <div className="row"><span>{tr('Chegirma')}:</span><b>− {money(s.discount, s.currency)}</b></div>}
               <div className="row"><span>{tr("To'langan")}:</span><b className="green">{money(s.paid, s.currency)}</b></div>
-              {posted && s.cost !== null && can(user, 'finance') && <div className="row" title={tr("Buyurtma xarajatlarisiz. To'liq foyda — Buyurtmalar foydasida")}><span>{tr('Savdo foydasi')}:</span><b>{money(Number(s.total) - Number(s.cost), s.currency)}</b></div>}
+              {posted && s.cost !== null && can(user, 'finance') && <div className="row" title={tr("Tovar tannarxidan. To'liq foyda — Buyurtmalar foydasida")}><span>{tr('Savdo foydasi')}:</span><b>{money(Number(s.total) - Number(s.cost), s.currency)}</b></div>}
               <div className="row big"><span>{tr('Jami')}:</span><b>{money(s.total, s.currency)}</b></div>
             </div>
           </div>

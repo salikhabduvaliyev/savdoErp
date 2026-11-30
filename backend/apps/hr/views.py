@@ -23,7 +23,7 @@ from .models import (
     PieceworkEntry,
     Timesheet,
 )
-from .services import month_norm, payroll
+from .services import month_norm, payroll, payroll_works
 
 
 @api_view(["GET"])
@@ -424,3 +424,18 @@ def payroll_view(request):
     m = request.query_params.get("month")
     month = date.fromisoformat(m) if m else timezone.localdate().replace(day=1)
     return Response(payroll(month))
+
+
+@api_view(["GET"])
+@permission_classes([module_perm("hr")])
+def payroll_works_view(request):
+    """Bajarilgan ish tafsiloti: ?employee=&month="""
+    try:
+        month = date.fromisoformat(request.query_params.get("month") or timezone.localdate().isoformat())
+    except ValueError:
+        raise serializers.ValidationError({"month": "Oyni tanlang"})
+    raw = request.query_params.get("employee") or ""
+    emp = Employee.objects.filter(pk=raw).first() if raw.isdecimal() and len(raw) < 12 else None
+    if emp is None:
+        raise serializers.ValidationError({"employee": "Xodim topilmadi"})
+    return Response(payroll_works(emp, month))

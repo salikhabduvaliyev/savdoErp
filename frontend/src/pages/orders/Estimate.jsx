@@ -321,7 +321,7 @@ export default function Estimate({ order }) {
         {data.sold_total === null && Math.abs(Number(sm.markup)) >= 1 && (
           <div className="small" style={{ marginTop: 8 }}>{t('Sof foydadan')}: {t('tovardan')} <b>{money(sm.markup, data.currency)}</b> · {t('ishlab chiqarishdan')} <b>{money(profit - Number(sm.markup), data.currency)}</b></div>
         )}
-        {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Shu foyda «Buyurtmalar foydasi»da ham ko'rinadi; savdo Foydaliligida buyurtma xarajatlari (C) hisobga olinmaydi.")}</div>}
+        {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Shu foyda «Buyurtmalar foydasi»da ham ko'rinadi; savdo Foydaliligi esa tovar va xizmatning o'z tannarxidan hisoblanadi.")}</div>}
         <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati + Xarajatlar + Tovarlar). Xizmat: bajarilgan ish — yozilgan haq, qolgani — miqdor × bosqich stavkasi; montaj tanlangan bo'lsa qo'shiladi. Ish jarayoni ham, montaj ham bo'lmasa — kv × kirim narxi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>
     </>

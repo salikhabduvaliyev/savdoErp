@@ -1325,11 +1325,16 @@ class ProfitConsistencyTests(Base):
         with tenant_context(self.company):
             for t in Transaction.objects.filter(kind="expense", order__sales__status="completed"):
                 expenses += t.amount
-        cost = full - expenses
+        cost, trade = full - expenses, D("0")
+        with tenant_context(self.company):  # savdo tannarxi: ombordagi chiqim + xizmat miqdori × kirim narxi
+            for it in SaleItem.objects.filter(sale__status="completed").select_related("product"):
+                service = it.product.type == "service"
+                unit = it.cost_price if it.cost_price is not None else it.product.purchase_price
+                trade += it.qty * unit if service else it.cost_amount
         for by in ("product", "client", "seller"):
             t = self.api.get("/api/sales/profitability/", {**period, "by": by, "currency": "UZS"}).json()
-            self.assertEqual((D(t["totals"]["revenue"]), D(t["totals"]["cost"])), (D(revenue), D(cost)), by)
-            self.assertEqual(sum(D(r["cost"]) for r in t["rows"]), D(cost))
+            self.assertEqual((D(t["totals"]["revenue"]), D(t["totals"]["cost"])), (D(revenue), trade), by)
+            self.assertEqual(sum(D(r["cost"]) for r in t["rows"]), trade)
         pnl = self._pnl()
         self.assertEqual((pnl["revenue"], pnl["cogs"]), (D(revenue), D(cost)))
         plain = self.api.get("/api/finance/pnl/", period).json()
@@ -1349,7 +1354,10 @@ class ProfitConsistencyTests(Base):
             self.assertEqual(D(row["materials"]) + D(row["service"]) + D(row["expenses"]), D(row["cost"]))
         if sale:
             s = self.api.get(f"/api/sales/{sale['id']}/").json()
-            self.assertEqual((D(s["cost"]), sum(D(i["cost_amount"]) for i in s["items"])), (D(cost), D(cost)))
+            own = sum(D(i["cost_amount"]) for i in s["items"])
+            self.assertEqual(D(s["cost"]), own)
+            if D(revenue) == D(s["total"]):
+                self.assertEqual(own, trade)
         return dash
 
     def test_same_profit_everywhere(self):
@@ -1524,6 +1532,42 @@ class ProfitConsistencyTests(Base):
         self._set_price(500000)
         self._check("10000000", "3000000", o, sale)
 
+    def test_trade_cost_is_products_own_cost(self):
+        """Savdo tannarxi tovarniki: xizmat = kv × kirim narxi, material = ombor tannarxi; ish haqi va montaj buyurtma foydasida."""
+        self._set_price(90000)
+        o = self._order()
+        po = self.api.post(f"/api/orders/{o['id']}/send_to_production/").json()["production_order"]
+        self._produce(po)
+        self._expense(200000, order_id=o["id"])
+        sale = self._sell(o)
+        period = {"date_from": str(T), "date_to": str(T)}
+
+        def trade():
+            t = self.api.get("/api/sales/profitability/", period).json()
+            return {r["name"]: (D(r["cost"]), D(r["cost_unit"])) for r in t["rows"]}, D(t["totals"]["profit"]), t["no_cost"]
+
+        rows = {"Ishlab chiqarish xizmati": (D("4500000"), D("90000")), "Oyna": (D("20000"), D("1000"))}
+        self.assertEqual(trade(), (rows, D("5480000"), []))
+        s = self.api.get(f"/api/sales/{sale['id']}/").json()
+        self.assertEqual({i["name"]: D(i["cost_amount"]) for i in s["items"]},
+                         {"Ishlab chiqarish xizmati": D("4500000"), "Oyna": D("20000")})
+        # buyurtma foydasi, dashboard, sof foyda — haqiqiy: material 20 000 + ish haqi 2 000 000 + montaj 500 000 + xarajat 200 000
+        self._check("10000000", "2720000", o, sale)
+        self.assertEqual(self._pnl()["net"], D("7280000"))
+        dash = self.api.get("/api/dashboard/director/", period).json()
+        top = {x["name"]: D(x["profit"]["UZS"]) for x in dash["top_products"]}
+        self.assertEqual(top["Ishlab chiqarish xizmati"], D("9980000") - D("4500000"))
+        # narx keyin o'zgarsa — eski sotuv o'zgarmaydi; qayta o'tkazilsa yangi narx; narxsiz bo'lsa ogohlantiradi
+        self._set_price(120000)
+        self.assertEqual(trade()[0], rows)
+        for price, cost, missing in ((120000, "6000000", []), (0, "0", ["Ishlab chiqarish xizmati"])):
+            self._set_price(price)
+            self.api.post(f"/api/sales/{sale['id']}/unpost/")
+            self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/complete/").status_code, 200)
+            got = trade()
+            self.assertEqual((got[0]["Ishlab chiqarish xizmati"][0], got[2]), (D(cost), missing))
+            self._check("10000000", "2720000", o, sale)
+
     def test_unknown_process_and_missing_tariff_are_reported(self):
         """Texjarayoni noma'lum ish aytiladi; tarif kiritilmagan montaj 0 bilan ko'rinadi; USD buyurtmada kurs bilan."""
         from apps.core.models import FieldTariff
@@ -1671,8 +1715,8 @@ class ProfitConsistencyTests(Base):
         o2 = self._order(kv="0", crew=False)
         self._expense(30000, order_id=o2["id"])
         sale2 = self._sell(o2)
-        # xarajat savdo tannarxida ko'rinmaydi, buyurtma foydasida — bor
-        self.assertEqual(D(self.api.get(f"/api/sales/{sale2['id']}/").json()["cost"]), D("0"))
+        # xarajat savdo tannarxida ko'rinmaydi (1 xizmat × kirim narxi 1), buyurtma foydasida — bor
+        self.assertEqual(D(self.api.get(f"/api/sales/{sale2['id']}/").json()["cost"]), D("1"))
         self.assertEqual(D(self._costing(o2)["cost"]), D("30000"))
 
 
@@ -1929,6 +1973,54 @@ class CrewTariffTests(Base):
         self.assertEqual(self._pay(o), {c: D("1000000")})
         self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/cancel/").status_code, 200)
         self.assertEqual(self._pay(o), {})
+
+    def test_payroll_breakdown(self):
+        """Vedomost: bajarilgan ish nimalardan yig'ilgani — jami vedomostdagi summaga teng; montaj qanday bo'lingani ko'rinadi."""
+        from apps.hr.models import Employee, PieceworkEntry
+
+        self._tariff()
+        a, b, c = self.emps
+        o = self._order([a, b, c])
+        self._sell(o)
+        with tenant_context(self.company):
+            emp = Employee.objects.get(pk=a)
+            self.op_cut.piece_rate = 40000
+            self.op_cut.save()
+            self.op_cut.employees.set([emp])
+        po = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "30"}, "client": self.client_obj.id}, format="json").json()
+        r = self.api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": po["items"][0]["id"], "qty": "30",
+                          "stages": [{"operation": self.op_cut.id, "qty": "30"}]}]}, format="json")
+        with tenant_context(self.company):
+            task = ProductionTask.objects.get(job_id=r.json()["jobs"][0])
+        for q in ("10", "20"):
+            self.assertEqual(self.api.post(f"/api/production/tasks/{task.id}/complete/", {"qty": q}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            PieceworkEntry.objects.create(employee=emp, date=T, qty=1, rate=5000)
+            PieceworkEntry.objects.create(employee=emp, date=T - timedelta(days=40), qty=1, rate=999)  # boshqa oy
+        url, month = "/api/hr/payroll/works/", str(T.replace(day=1))
+        d = self.api.get(url, {"employee": a, "month": month}).json()
+        row = next(x for x in self.api.get("/api/hr/payroll/", {"month": month}).json()["rows"] if x["employee"] == a)
+        self.assertEqual((D(d["total"]), D(row["piece"])), (D("1371666.67"), D("1371666.67")))
+        self.assertEqual(sum(D(x["amount"]) for x in d["rows"]), D(d["total"]))
+        self.assertEqual([(g["kind"], g["name"], g["count"], D(g["qty"]), D(g["amount"])) for g in d["groups"]],
+                         [("task", "Oyna kesish", 2, D("30"), D("1200000")), ("tariff", "Montaj komandasi", 1, D("16.667"), D("166666.67")),
+                          ("other", "Boshqa ish", 1, D("1"), D("5000"))])
+        work = next(x for x in d["rows"] if x["kind"] == "task")
+        self.assertEqual((work["code"], work["client"], work["work"], work["order"], work["job"]),
+                         ("T-1", self.client_obj.name, "ПВХ", None, task.job_id))
+        crew = next(x for x in d["rows"] if x["kind"] == "tariff")
+        self.assertEqual((crew["order"], crew["code"], crew["team"]),
+                         (o["id"], f"№{o['number']}", {"people": 3, "qty": "50", "amount": "500000.00"}))
+        # topshiriq buyurtmaga bog'lansa — buyurtma raqami bilan
+        self.assertEqual(self.api.get(url, {"employee": "x"}).status_code, 400)
+        self.assertEqual(self.api.get(url, {"employee": a, "month": "xato"}).status_code, 400)
+        self.assertEqual(self.api.get(url, {"employee": self.foreign}).status_code, 400)
+        with tenant_context(self.company):
+            role = Role.objects.create(code="nohr", name="NoHR", permissions={"orders": {"view": True}})
+            u = User.objects.create_user(username="nohr", password="Parol12345!", company=self.company, role=role)
+        api = APIClient()
+        api.force_authenticate(u)
+        self.assertEqual(api.get(url, {"employee": a}).status_code, 403)
 
     def test_text_values_and_late_tariff(self):
         """Matn bo'lib saqlangan eski qiymat o'qiladi; tarif sotuvdan keyin kiritilsa ham haq yoziladi."""

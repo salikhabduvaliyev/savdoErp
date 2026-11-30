@@ -262,14 +262,14 @@ def pnl_report(date_from, date_to, currency="UZS"):
     from apps.hr.services import wage_expense
     from apps.sales.services import return_facts, sales_facts
 
-    # tushum va tannarx — sotilgan kunda (Foydalilik hisoboti bilan bir xil); sotilmagan buyurtma hali foyda emas
+    # tushum va haqiqiy tannarx — sotilgan kunda (Buyurtmalar foydasi bilan bir xil); sotilmagan buyurtma hali foyda emas
     opex = defaultdict(lambda: Decimal("0"))
-    for sale, total, costs, extra in sales_facts(date_from, date_to):
+    for sale, total, actual, extra in sales_facts(date_from, date_to):
         if extra:
             opex["Sotilgan buyurtmalar xarajatlari"] += cv(extra, sale.currency, sale.date)
         k = "orders" if sale.order_id else "sales"
         rev[k] += cv(total, sale.currency, sale.date)
-        cost[k] += cv(sum(costs.values(), Decimal("0")), sale.currency, sale.date)
+        cost[k] += cv(actual, sale.currency, sale.date)
     for d, total, c in return_facts(date_from, date_to):
         rev["returns"] -= cv(total, d.currency, d.date)
         cost["returns"] -= cv(c, d.currency, d.date)

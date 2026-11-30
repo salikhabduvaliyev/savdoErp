@@ -57,6 +57,57 @@ def employee_kpi_coefficient(employee, month):
     return sum((r.coefficient for r in results), ZERO) / len(results)
 
 
+def payroll_works(employee, month):
+    """Vedomostdagi "Bajarilgan ish" summasi nimalardan yig'ilgani: har bir yozuv va ish turi bo'yicha jami."""
+    start, end = month_range(month)
+    entries = list(
+        PieceworkEntry.objects.filter(employee=employee, date__gte=start, date__lt=end)
+        .select_related("task__operation", "task__order__client", "task__job__po_item", "task__job__order__client",
+                        "task__job__production_order__client", "task__job__production_order__client_order__client",
+                        "estimate_service__operation", "estimate_service__estimate__order__client", "order__client")
+        .order_by("-date", "-id"))
+    teams = {}  # komandaga bo'lingan haq (montaj ...): nechta xodim va umumiy summa
+    for e in PieceworkEntry.objects.filter(sale__in={p.sale_id for p in entries if p.sale_id}):
+        t = teams.setdefault((e.sale_id, e.order_id, e.tariff_field_id or e.note), {"people": 0, "qty": ZERO, "amount": ZERO})
+        t["people"] += 1
+        t["qty"] += e.qty
+        t["amount"] += e.amount
+    rows, groups = [], {}
+    for p in entries:
+        order = work = code = client = job = team = None
+        unit = "m²"
+        if p.task_id:
+            kind, op, j = "task", p.task.operation, p.task.job
+            name, unit, work = op.name, op.get_unit_display(), (j.po_item.name if j and j.po_item_id else None)
+            po = j.production_order if j else None
+            order = p.task.order or (j.order if j else None) or (po.client_order if po else None)
+            job = j.pk if j else None
+            if order is None and po is not None:
+                code, client = po.code, (po.client.name if po.client_id else None)
+        elif p.estimate_service_id:
+            kind, op = "estimate", p.estimate_service.operation
+            name, unit, order = op.name, op.get_unit_display(), p.estimate_service.estimate.order
+        else:
+            kind, order = ("tariff" if p.sale_id else "other"), p.order
+            name = (p.note.split(":")[0] if p.note else "") or "Boshqa ish"
+            t = teams.get((p.sale_id, p.order_id, p.tariff_field_id or p.note)) if p.sale_id else None
+            if t and t["people"] > 1:
+                team = {"people": t["people"], "qty": f"{t['qty'].quantize(Decimal('0.01')).normalize():f}", "amount": str(q2(t["amount"]))}
+        if order is not None:
+            code, client = f"№{order.number}", order.client.name
+        rows.append({"id": p.pk, "date": p.date.isoformat(), "kind": kind, "name": name, "work": work, "order": order.pk if order else None,
+                     "job": job, "code": code, "client": client, "unit": unit, "qty": f"{p.qty.normalize():f}",
+                     "rate": str(q2(p.rate)), "amount": str(q2(p.amount)), "team": team})
+        g = groups.setdefault((kind, name, unit), {"kind": kind, "name": name, "unit": unit, "count": 0, "qty": ZERO, "amount": ZERO})
+        g["count"] += 1
+        g["qty"] += p.qty
+        g["amount"] += p.amount
+    total = sum((p.amount for p in entries), ZERO)
+    return {"rows": rows, "total": str(q2(total)),
+            "groups": [{**g, "qty": f"{g['qty'].normalize():f}", "amount": str(q2(g["amount"]))}
+                       for g in sorted(groups.values(), key=lambda g: -g["amount"])]}
+
+
 def auto_days(emp, start, end, week_days, holidays):
     """Tabel kiritilmagan oklad xodimi: oy boshidan (yoki ishga kirgan kundan) bugungacha ish kunlari."""
     from datetime import timedelta

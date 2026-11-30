@@ -54,14 +54,16 @@ def _boss_extras(date_from, date_to, facts):
     from apps.core.currency import company_base_currency
     from apps.crm.models import Counterparty
     from apps.sales.models import Sale
+    from apps.sales.services import sale_line_costs
     from apps.warehouse.models import Material, Stock
 
     base = company_base_currency()
     # --- eng ko'p sotilgan tovarlar (yakunlangan sotuvlar, davr ichida)
     agg = defaultdict(lambda: {"qty": ZERO, "revenue": MoneyBag(), "profit": MoneyBag(), "base": ZERO})
     names = {}
-    for sale, total, costs, _extra in facts:
+    for sale, total, _actual, _extra in facts:
         lines = list(sale.items.all())
+        costs = sale_line_costs(sale)
         gross = sum((i.amount for i in lines), ZERO)
         for i in lines:
             if not i.product_id:
@@ -125,7 +127,7 @@ def director(request):
     from apps.orders.services import with_costing
     from apps.sales.services import return_facts, sales_facts
 
-    # tushum va foyda — sotilgan kunda (Foydalilik va Foyda-zarar bilan bir xil manba)
+    # tushum va foyda — sotilgan kunda (Buyurtmalar foydasi va Foyda-zarar bilan bir xil manba)
     d1, d2 = min(date_from, chart_from), max(date_to, today)
     facts = list(sales_facts(d1, d2))
     revenue, cost, expenses = MoneyBag(), MoneyBag(), MoneyBag()
@@ -141,8 +143,8 @@ def director(request):
             monthly[key]["revenue"].add(rev, cur)
             monthly[key]["profit"].add(rev - c, cur)
 
-    for sale, total, costs, extra_cost in facts:
-        c = sum(costs.values(), ZERO) + extra_cost  # buyurtma xarajatlari bilan — haqiqiy foyda
+    for sale, total, actual, extra_cost in facts:
+        c = actual + extra_cost  # buyurtma xarajatlari bilan — haqiqiy foyda
         if date_from <= sale.date <= date_to:
             expenses.add(extra_cost, sale.currency)
         add(sale.date, sale.currency, total, c)

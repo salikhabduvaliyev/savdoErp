@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
 import { ChipPicker } from '../../components/Controls'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
-import { IconBtn } from '../../components/Icon'
+import Icon, { IconBtn } from '../../components/Icon'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
-import { MONTHS, money, monthStartISO, num, qty } from '../../format'
+import { date, MONTHS, money, monthStartISO, num, qty } from '../../format'
 import { t as tr } from '../../i18n'
 
 function MonthPicker({ value, onChange }) {
@@ -275,11 +276,55 @@ function KpiTemplates() {
 
 const PAY_KEYS = ['salary', 'piece', 'accrued', 'bonus', 'advance', 'deduction', 'paid', 'net']
 
+const WORK_KIND = { task: tr('Bosqich'), tariff: tr('Tarif (sotuvda)'), estimate: tr('Smeta xizmati'), other: tr('Boshqa') }
+
+/* Bajarilgan ish tafsiloti: ish turlari bo'yicha jami va har bir yozuv (qaysi buyurtma, miqdor × stavka) */
+function WorkDetails({ employee, month, name }) {
+  const { user } = useAuth()
+  const { data, error } = useFetch('/hr/payroll/works/', { employee, month })
+  const [pick, setPick] = useState('')
+  if (!data) return <Loading error={error} />
+  const key = (x) => `${x.kind}|${x.name}|${x.unit}`
+  const rows = data.rows.filter((r) => !pick || key(r) === pick)
+  const sum = rows.reduce((a, r) => a + Number(r.amount), 0)
+  return (
+    <div className="pw">
+      <div className="pw-groups" role="group" aria-label={tr('{n}: ish turlari', { n: name })}>
+        {data.groups.map((g) => (
+          <button key={key(g)} type="button" aria-pressed={pick === key(g)} className={'pw-group' + (pick === key(g) ? ' on' : '')}
+            onClick={() => setPick(pick === key(g) ? '' : key(g))} title={tr("Bosing — faqat shu ish ko'rinadi")}>
+            <span>{g.name}</span><b>{num(g.amount)}</b>
+            <small>{qty(g.qty)} {tr(g.unit)} · {tr('{n} ta yozuv', { n: g.count })}</small>
+          </button>
+        ))}
+      </div>
+      <ul className="pw-list">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span className="pw-date">{date(r.date)}</span>
+            <span className="pw-what"><b>{r.work ? `${r.work} · ` : ''}{r.name}</b>
+              <small>{WORK_KIND[r.kind]}
+                {r.code && <> · {r.order && can(user, 'orders') ? <Link to={`/orders/${r.order}`}>{tr('Buyurtma')} {r.code}</Link>
+                  : !r.order && r.job && can(user, 'production') ? <Link to={`/production?tab=jobs&job=${r.job}`}>{r.code}</Link> : r.code}</>}
+                {r.client && <> · {r.client}</>}</small></span>
+            <span className="pw-calc">{r.team
+              ? <>{num(r.team.amount)} ÷ {tr('{n} xodim', { n: r.team.people })}<small>{qty(r.team.qty)} {tr(r.unit)} × {num(r.rate)}</small></>
+              : <>{qty(r.qty)} {tr(r.unit)} × {num(r.rate)}</>}</span>
+            <b className="pw-sum">{num(r.amount)}</b>
+          </li>
+        ))}
+      </ul>
+      <div className="pw-total"><span>{pick ? tr('Tanlangan ish') : tr('Jami bajarilgan ish')}</span><b>{money(sum, 'UZS')}</b></div>
+    </div>
+  )
+}
+
 const taken = (r) => Number(r.advance) + Number(r.deduction) + Number(r.paid)
 
 function Payroll({ month, onMonth }) {
   const { data, error } = useFetch('/hr/payroll/', { month })
   const [f, setF] = useState({ search: '', department: '', system: '', due: false })
+  const [openWork, setOpenWork] = useState(null)   // bajarilgan ish tafsiloti ochilgan xodim
   if (!data) return <Loading error={error} />
   const deps = [...new Set(data.rows.map((r) => r.department).filter(Boolean))].sort()
   const systems = [...new Map(data.rows.map((r) => [r.pay_system, r.pay_system_display])).entries()]
@@ -316,13 +361,20 @@ function Payroll({ month, onMonth }) {
           <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num" title={tr("Ish kuni faqat okladga ta'sir qiladi")}>{tr("Kun")}</th><th className="num" title={tr('Oklad × kun ÷ norma')}>{tr('Oklad')}</th><th className="num" title={tr("Bosqichlar (miqdor × stavka) va montaj tarifi — ish kuni ta'sir qilmaydi")}>{tr('Bajarilgan ish')}</th><th className="num">{tr("Hisoblangan")}</th><th className="num">{tr("KPI bonus")}</th><th className="num">{tr("Olingan va ushlangan")}</th><th className="num">{tr("To'lanadi")}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.employee}>
+              <Fragment key={r.employee}>
+              <tr className={openWork === r.employee ? 'pw-open' : ''}>
                 <td>{r.name}{r.department && ` · ${r.department}`}{!r.is_active && <span className="small muted"> ({tr('ishdan ketgan')})</span>}</td>
                 <td>{tr(r.pay_system_display)}</td>
                 <td className="num">{r.days === null ? <span className="muted">—</span> : <>{r.days}<span className="muted"> / {r.norm}</span>
                   <div className="small muted">{r.timesheet ? tr("qo'lda") : tr('avtomatik')}</div></>}</td>
                 <td className="num">{r.days === null ? <span className="muted">—</span> : num(r.salary)}</td>
-                <td className="num">{Number(r.piece) ? num(r.piece) : <span className="muted">—</span>}</td>
+                <td className="num">{Number(r.piece) ? (
+                  <button type="button" className="pw-btn" aria-expanded={openWork === r.employee} title={tr("Nima ishdan qancha — ko'rish")}
+                    aria-label={tr('{n}: bajarilgan ish {s} — tafsiloti', { n: r.name, s: num(r.piece) })}
+                    onClick={() => setOpenWork(openWork === r.employee ? null : r.employee)}>
+                    {num(r.piece)} <Icon name="chevron-down" size={15} />
+                  </button>
+                ) : <span className="muted">—</span>}</td>
                 <td className="num bold">{num(r.accrued)}</td>
                 <td className="num"><span className="green">+ {num(r.bonus)}</span>
                   {r.kpi?.map((k) => <div key={k.name} className="small muted pay-kpi">{k.name}: {qty(k.plan)} → {qty(k.fact)} <b className={Number(k.pct) < 90 ? 'red' : 'green'}>{num(k.pct, 0)}%</b></div>)}
@@ -333,6 +385,10 @@ function Payroll({ month, onMonth }) {
                   ))}</td>
                 <td className="num bold">{num(r.net)}</td>
               </tr>
+              {openWork === r.employee && Number(r.piece) > 0 && (
+                <tr className="pw-row"><td colSpan={9}><WorkDetails key={month} employee={r.employee} month={month} name={r.name} /></td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           <tfoot>

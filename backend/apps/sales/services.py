@@ -251,8 +251,7 @@ def complete_sale(sale):
             it.cost_amount = convert(move.amount, move.currency, sale.currency, sale.date).quantize(Decimal("0.01"))
             it.save(update_fields=["cost_amount"])
         else:
-            # buyurtmali sotuvda xizmat tannarxi jonli hisoblanadi (sale_line_costs): keyin yozilgan haq va xarajat ham kiradi;
-            # buyurtmasiz xizmat — kirim narxi bo'yicha
+            # xizmat — tovar kartochkasidagi kirim narxi bo'yicha (sale_line_costs)
             it.cost_amount, it.cost_price = ZERO, None
             unit = service_unit_cost(it, sale)
             if unit > 0:
@@ -347,48 +346,39 @@ def freeze_service_cost(product, price, currency):
         SaleItem.objects.filter(pk=i.pk).update(cost_price=unit)
 
 
-def sale_costs(sale):
-    """Yakunlangan sotuv: ({item_id: tannarx}, buyurtma xarajatlari) — sotuv valyutasida. Foydaning yagona manbasi.
+def sale_line_costs(sale):
+    """Savdo tannarxi (Foydalilik, sotuv oynasi): {item_id: tannarx} — tovarning o'z tannarxidan.
 
-    Ombordagi tovar/material — haqiqiy chiqim tannarxi. Buyurtmali sotuvda qatorlar jami = buyurtma tannarxi (order_costing)
-    buyurtma xarajatlarisiz (transport va h.k.): savdo foydasida ular ko'rsatilmaydi, "Buyurtmalar foydasi"da alohida.
-    "Ishlab chiqarish xizmati" qatoriga ish jarayonlari, qo'shimcha xizmatlar va montaj, boshqa xizmatga — o'z kirim narxi."""
-    items = list(sale.items.all())
-    costs = {i.id: i.cost_amount for i in items}
-    if sale.status != Sale.Status.COMPLETED or not sale.order_id or not items:
-        return costs, ZERO
+    Tovar/material — ombordan chiqqan tannarxi, xizmat (jumladan "Ishlab chiqarish xizmati") — miqdor × kirim narxi.
+    Buyurtmaning haqiqiy ish haqi va xarajatlari bu yerda emas — sale_actual_cost / "Buyurtmalar foydasi"da."""
+    costs = {}
+    for i in sale.items.all():
+        costs[i.id] = i.cost_amount
+        if sale.status == Sale.Status.COMPLETED and not i.no_stock and i.product_id and not i.product.is_stocked:
+            costs[i.id] = (i.qty * service_unit_cost(i, sale)).quantize(Decimal("0.01"))
+        elif not i.product_id:
+            costs[i.id] = ZERO  # tovarsiz (erkin nomli) qator — tovar tannarxi yo'q
+    return costs
+
+
+def sale_actual_cost(sale):
+    """Yakunlangan sotuvning haqiqiy (tannarx, buyurtma xarajatlari) — Dashboard va Foyda-zarar uchun.
+    Buyurtmali sotuvda Smetadagi hisob (order_costing): material + ish jarayonlari + montaj; xarajatlar alohida."""
+    if not sale.order_id:
+        return sum(sale_line_costs(sale).values(), ZERO), ZERO
     others = list(Sale.objects.filter(order_id=sale.order_id, status=Sale.Status.COMPLETED).exclude(pk=sale.pk)
                   .prefetch_related("items"))
     if any(o.pk < sale.pk for o in others):
-        return costs, ZERO  # buyurtma tannarxi va xarajati birinchi sotuvda
+        return sum((i.cost_amount for i in sale.items.all()), ZERO), ZERO  # buyurtma tannarxi birinchi sotuvda
     from apps.orders.services import order_costing
 
     costing = order_costing(sale.order)
     expenses = Decimal(costing["summary"]["expenses"])
-    target = Decimal(costing["cost"]) - expenses - sum((i.cost_amount for o in others for i in o.items.all()), ZERO)
-    services = [i for i in items if not i.no_stock and not (i.product_id and i.product.is_stocked)]
-    made = [i for i in services if i.product_id and i.product.system_code == "production_service"]
-    priced = [i for i in services if i not in made and service_unit_cost(i, sale) > 0]
-    for i in services:
-        costs[i.id] = (i.qty * service_unit_cost(i, sale)).quantize(Decimal("0.01")) if i in priced else ZERO
-    rest = target - sum(costs.values(), ZERO)
-    lines = made or [i for i in services if i not in priced] or services or items
-    weight = sum((i.amount for i in lines), ZERO)
-    given = ZERO
-    for n, i in enumerate(lines):
-        last = n == len(lines) - 1
-        part = rest - given if last else (rest * (i.amount / weight if weight else Decimal(1) / len(lines))).quantize(Decimal("0.01"))
-        costs[i.id] += part
-        given += part
-    return costs, expenses
-
-
-def sale_line_costs(sale):
-    return sale_costs(sale)[0]
+    return Decimal(costing["cost"]) - expenses - sum((i.cost_amount for o in others for i in o.items.all()), ZERO), expenses
 
 
 def sales_facts(date_from, date_to):
-    """Davrdagi yakunlangan sotuvlar: (sotuv, tushum, {item_id: tannarx}, buyurtma xarajatlari) — sotilgan kunda."""
+    """Davrdagi yakunlangan sotuvlar: (sotuv, tushum, haqiqiy tannarx, buyurtma xarajatlari) — sotilgan kunda."""
     from django.db.models import prefetch_related_objects
 
     from apps.orders.services import COSTING_PREFETCH
@@ -398,7 +388,7 @@ def sales_facts(date_from, date_to):
     prefetch_related_objects([s.order for s in sales if s.order_id], *COSTING_PREFETCH)
     for sale in sales:
         total = sum((i.amount for i in sale.items.all()), ZERO) - (sale.discount or ZERO)
-        yield (sale, total, *sale_costs(sale))
+        yield (sale, total, *sale_actual_cost(sale))
 
 
 def return_facts(date_from, date_to):
@@ -416,9 +406,9 @@ def sales_revenue_cost(date_from, date_to):
     from apps.core.money import MoneyBag
 
     revenue, cost, expenses = MoneyBag(), MoneyBag(), MoneyBag()
-    for sale, total, costs, extra in sales_facts(date_from, date_to):
+    for sale, total, actual, extra in sales_facts(date_from, date_to):
         revenue.add(total, sale.currency)
-        cost.add(sum(costs.values(), ZERO), sale.currency)
+        cost.add(actual, sale.currency)
         expenses.add(extra, sale.currency)
     for d, total, c in return_facts(date_from, date_to):
         revenue.add(-total, d.currency)
@@ -484,7 +474,7 @@ def profitability(date_from, date_to, by="product", currency="UZS", warehouse=No
 
     rows = defaultdict(lambda: {"docs": set(), "qty": ZERO, "revenue": ZERO, "cost": ZERO,
                                 "ret_docs": set(), "ret_qty": ZERO, "ret_amount": ZERO, "ret_cost": ZERO})
-    meta = {}
+    meta, no_cost = {}, set()
     sales = Sale.objects.filter(status=Sale.Status.COMPLETED, date__range=(date_from, date_to)) \
         .select_related("client", "seller").prefetch_related("items__product")
     if warehouse:
@@ -510,6 +500,8 @@ def profitability(date_from, date_to, by="product", currency="UZS", warehouse=No
             r["qty"] += it.qty
             r["revenue"] += cv(it.amount * k, sale.currency, sale.date)
             r["cost"] += cv(costs[it.id], sale.currency, sale.date)
+            if it.amount and not costs[it.id]:
+                no_cost.add(it.product.name if it.product_id else it.name)
     rets = StockDoc.objects.filter(type="sales_return", posted=True, date__range=(date_from, date_to)) \
         .select_related("counterparty", "sale__seller").prefetch_related("items__material", "moves")
     if warehouse:
@@ -557,4 +549,5 @@ def profitability(date_from, date_to, by="product", currency="UZS", warehouse=No
     totals = {k: q(v) for k, v in tot.items() if k != "docs"}
     totals["docs"] = int(tot["docs"])
     totals["margin_pct"] = str((tot["profit"] / net_rev * 100).quantize(Decimal("0.1"))) if net_rev else None
-    return {"currency": currency, "by": by, "rows": out, "totals": totals, "warnings": sorted(warnings)}
+    return {"currency": currency, "by": by, "rows": out, "totals": totals, "warnings": sorted(warnings),
+            "no_cost": sorted(no_cost)}

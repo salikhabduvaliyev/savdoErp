@@ -1288,16 +1288,17 @@ class ContractAmountTests(Base):
         self.assertEqual(D(o["amount"]), D("60000000"))
         o = self._patch(o, items=[{"product": self.oyna.id, "qty": "2", "price": "100000"}])
         self.assertEqual(D(o["debt"]), D("60000000"))
-        # shartnoma summasi bo'shatilsa — pozitsiyalar yig'indisi ("Шартнома рақами" summa emas)
+        # shartnoma summasi bo'shatilsa — 0: pozitsiyalardan hech qachon olinmaydi ("Шартнома рақами" ham summa emas)
         o = self._patch(o, extra={"field": ""})
-        self.assertEqual(D(o["amount"]), D("200000"))
-        # pozitsiyasiz: shartnoma o'chirilsa eski qarz qolmaydi; qo'lda kiritilgan summa saqlanadi
-        o2 = self._create({"field": "5000000"}, items=())
+        self.assertEqual((D(o["amount"]), D(o["debt"])), (D("0"), D("0")))
+        self.assertEqual(balance(), before)
+        r = self.api.post("/api/sales/from_order/", {"order": o["id"]}, format="json")
+        self.assertEqual(r.status_code, 400)  # shartnoma summasisiz pozitsiya narxida sotilmaydi
+        self.assertIn("shartnoma summasi", r.content.decode())
+        # forma yuborgan eski / boshqa summa ham hisobga olinmaydi
+        o2 = self._create({"field": "5000000"}, items=(), amount="123")
         self.assertEqual(D(o2["amount"]), D("5000000"))
-        o2 = self._patch(o2, extra={"field": ""}, items=[], amount="5000000")
-        self.assertEqual(D(o2["amount"]), D("0"))
-        o3 = self._patch(self._create({}, items=(), amount="700000"), note="x", items=[], extra={})
-        self.assertEqual(D(o3["amount"]), D("700000"))
+        self.assertEqual(D(self._patch(o2, extra={"field": ""}, items=[], amount="5000000")["amount"]), D("0"))
         for bad in ("-5", "NaN", "1e30"):
             r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T),
                                                "extra": {"field": bad}}, format="json")

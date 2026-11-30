@@ -276,6 +276,13 @@ def is_contract_field(f):
                                             "муддат", "muddat", "срок")))
 
 
+def has_contract_field():
+    """Kompaniyada "Шартнома суммаси" maydoni bormi — bo'lsa buyurtma summasi faqat shundan olinadi."""
+    from apps.core.models import CustomField
+
+    return any(is_contract_field(f) for f in CustomField.objects.filter(entity="order", type="number"))
+
+
 def contract_amount(extra):
     """Buyurtmaning shartnoma summasi; kiritilmagan yoki 0 bo'lsa — None."""
     from apps.core.models import CustomField

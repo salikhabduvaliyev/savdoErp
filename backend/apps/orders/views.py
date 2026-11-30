@@ -346,7 +346,8 @@ class OrderViewSet(viewsets.ModelViewSet):
         sq = kv if kv > 0 else Decimal("1")
         price = (rest / sq).quantize(Decimal("0.01"), rounding=ROUND_UP)
         # yaxlitlash qoldig'i yoki shartnomadan ortiq qismi — chegirma: sotuv (va qarz) shartnomaga aniq teng
-        discount = max(Decimal("0"), total + goods + (price * sq).quantize(Decimal("0.01")) - Decimal(order.amount))
+        discount = max(Decimal("0"), total + goods + (price * sq).quantize(Decimal("0.01")) - Decimal(order.amount)) \
+            if order.amount > 0 else Decimal("0")
         service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
                    "qty": str(sq.normalize()), "price": str(price), "kv": str(kv.normalize())}
         return Response({"currency": cur, "contract": str(order.amount), "materials": rows, "service": service,

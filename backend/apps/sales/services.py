@@ -28,6 +28,14 @@ def order_production_pending(order):
     return pending
 
 
+def _check_contract(order):
+    """Qarz shartnoma summasidan yuritiladi — summasiz buyurtma pozitsiya narxida sotilib ketmasin."""
+    from apps.orders.services import has_contract_field
+
+    if order.amount <= 0 and has_contract_field():
+        raise ValidationError("Buyurtmada shartnoma summasi kiritilmagan — avval uni kiriting")
+
+
 @transaction.atomic
 def sale_from_order(order, user):
     """Tayyor buyurtmadan sotuv qoralamasi (yoki mavjud qoralamani qaytaradi)."""
@@ -38,6 +46,7 @@ def sale_from_order(order, user):
         return existing, False
     if order.status == Order.Status.CANCELLED:
         raise ValidationError("Bekor qilingan buyurtmani sotib bo'lmaydi")
+    _check_contract(order)
     pending = order_production_pending(order)
     if pending:
         raise ValidationError(f"Ishlab chiqarish tugallanmagan ({', '.join(pending)}) — avval ishlab chiqarishni yakunlang")
@@ -60,7 +69,7 @@ def sale_from_order(order, user):
             svc = production_service()
             SaleItem.objects.create(sale=sale, order=order, product=svc, name=svc.name, unit=svc.get_unit_display(),
                                     qty=1, price=diff, position=len(items))
-        elif diff < 0:
+        elif diff < 0 < order.amount:
             sale.discount = -diff
             sale.save(update_fields=["discount"])
         if not sale.warehouse_id:
@@ -85,6 +94,7 @@ def sale_from_order_form(order, user, data, complete=True):
         raise ValidationError(f"Bu buyurtma bo'yicha sotuv №{existing.number} allaqachon bor")
     if order.status == Order.Status.CANCELLED:
         raise ValidationError("Bekor qilingan buyurtmani sotib bo'lmaydi")
+    _check_contract(order)
     pending = order_production_pending(order)
     if pending:
         raise ValidationError(f"Ishlab chiqarish tugallanmagan ({', '.join(pending)}) — avval ishlab chiqarishni yakunlang")

@@ -48,7 +48,8 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
   const total = useLinesTotal(lines)
-  // shartnoma summasi kiritilsa — buyurtma summasi va qarz shundan (pozitsiyalar uning ichida)
+  // buyurtma summasi va qarz — faqat shartnoma summasidan (pozitsiyalardan olinmaydi)
+  const hasContract = fields.some((f) => f.is_contract)
   const contract = fields.filter((f) => f.is_contract).map((f) => Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '').replace(',', '.')) || 0).find((x) => x) || 0
 
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setDirty(true) }
@@ -238,9 +239,9 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
       <DocFooter
         comment={v.note}
         onComment={(note) => { setV((s) => ({ ...s, note })); setDirty(true) }}
-        rows={contract ? [
-          lines.length > 0 && ['Pozitsiyalar summasi', money(total, v.currency)],
+        rows={hasContract ? [
           ['Jami (shartnoma summasi)', money(contract, v.currency), true],
+          !contract && ['Diqqat', <span key="w" className="small amber">{t('Shartnoma summasi kiritilmagan — summa va qarz 0')}</span>],
         ].filter(Boolean) : lines.length ? [
           ['Pozitsiyalar', lines.length],
           ['Jami', money(total, v.currency), true],

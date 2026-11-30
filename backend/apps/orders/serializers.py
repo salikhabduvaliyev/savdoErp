@@ -105,19 +105,18 @@ class OrderSerializer(serializers.ModelSerializer):
             attrs["amount"] = Decimal("0")
         return attrs
 
-    def _sync_amount(self, order, old_contract=None):
-        """Buyurtma summasi (qarz, balans, foyda shundan): shartnoma summasi → pozitsiyalar yig'indisi → kiritilgan summa."""
-        from .services import contract_amount
+    def _sync_amount(self, order):
+        """Buyurtma summasi (qarz, balans, foyda shundan) — faqat shartnoma summasi, pozitsiyalardan olinmaydi.
+        Kompaniyada bunday maydon umuman bo'lmasa: pozitsiyalar yig'indisi yoki qo'lda kiritilgan summa."""
+        from .services import contract_amount, has_contract_field
 
-        amount = contract_amount(order.extra)
-        if amount is None:
+        if has_contract_field():
+            amount = contract_amount(order.extra) or Decimal("0")
+        else:
             rows = [i.amount for i in order.items.all()]
-            if rows:
-                amount = sum(rows, Decimal("0"))
-            elif old_contract is not None and order.amount == old_contract:
-                amount = Decimal("0")  # shartnoma summasi o'chirildi — eskisi qarz bo'lib qolmasin
-            else:
+            if not rows:
                 return
+            amount = sum(rows, Decimal("0"))
         if order.amount != amount:
             order.amount = amount
             order.save(update_fields=["amount", "updated_at"])
@@ -147,16 +146,13 @@ class OrderSerializer(serializers.ModelSerializer):
         items = validated.pop("items", None)
         was = instance.reserve
         volumes = validated.pop("volumes", None)
-        from .services import contract_amount
-
-        old_contract = contract_amount(instance.extra)
         money_changed = items is not None or "extra" in validated or "amount" in validated
         order = super().update(instance, validated)
         if items is not None:
             self._write_items(order, items)
         if money_changed:
             order._prefetched_objects_cache = {}
-            self._sync_amount(order, old_contract)
+            self._sync_amount(order)
         self._write_volumes(order, volumes)
         self._sync_volume(order)
         if order.reserve or was:

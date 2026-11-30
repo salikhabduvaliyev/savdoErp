@@ -361,34 +361,33 @@ def sale_line_costs(sale):
     return costs
 
 
-def sale_actual_cost(sale):
-    """Yakunlangan sotuvning haqiqiy (tannarx, buyurtma xarajatlari) — Dashboard va Foyda-zarar uchun.
+def sale_actual_cost(sale, data):
+    """data — CostingData (sale.order ham shu bilan yuklangan). Yakunlangan sotuvning haqiqiy (tannarx, buyurtma xarajatlari) — Dashboard va Foyda-zarar uchun.
     Buyurtmali sotuvda Smetadagi hisob (order_costing): material + ish jarayonlari + montaj; xarajatlar alohida."""
     if not sale.order_id:
         return sum(sale_line_costs(sale).values(), ZERO), ZERO
-    others = list(Sale.objects.filter(order_id=sale.order_id, status=Sale.Status.COMPLETED).exclude(pk=sale.pk)
-                  .prefetch_related("items"))
+    others = [s for s in sale.order.sales.all() if s.status == Sale.Status.COMPLETED and s.pk != sale.pk]
     if any(o.pk < sale.pk for o in others):
         return sum((i.cost_amount for i in sale.items.all()), ZERO), ZERO  # buyurtma tannarxi birinchi sotuvda
     from apps.orders.services import order_costing
 
-    costing = order_costing(sale.order)
+    costing = order_costing(sale.order, data)
     expenses = Decimal(costing["summary"]["expenses"])
     return Decimal(costing["cost"]) - expenses - sum((i.cost_amount for o in others for i in o.items.all()), ZERO), expenses
 
 
 def sales_facts(date_from, date_to):
     """Davrdagi yakunlangan sotuvlar: (sotuv, tushum, haqiqiy tannarx, buyurtma xarajatlari) — sotilgan kunda."""
-    from django.db.models import prefetch_related_objects
-
-    from apps.orders.services import COSTING_PREFETCH
+    from apps.orders.costing_data import CHUNK, CostingData
 
     sales = list(Sale.objects.filter(status=Sale.Status.COMPLETED, date__range=(date_from, date_to))
                  .select_related("order__client", "client", "seller").prefetch_related("items__product"))
-    prefetch_related_objects([s.order for s in sales if s.order_id], *COSTING_PREFETCH)
-    for sale in sales:
-        total = sum((i.amount for i in sale.items.all()), ZERO) - (sale.discount or ZERO)
-        yield (sale, total, *sale_actual_cost(sale))
+    for n in range(0, len(sales), CHUNK):
+        part = sales[n:n + CHUNK]
+        data = CostingData([s.order for s in part if s.order_id])
+        for sale in part:
+            total = sum((i.amount for i in sale.items.all()), ZERO) - (sale.discount or ZERO)
+            yield (sale, total, *sale_actual_cost(sale, data))
 
 
 def return_facts(date_from, date_to):

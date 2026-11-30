@@ -64,14 +64,20 @@ class SaleViewSet(viewsets.ModelViewSet):
         return qs
 
     def list(self, request, *args, **kwargs):
-        rows = list(self.filter_queryset(self.get_queryset()))
+        from apps.core.paging import page_slice
+
+        qs = self.filter_queryset(self.get_queryset())
         total, paid, debt = MoneyBag(), MoneyBag(), MoneyBag()
-        for s in rows:
-            if s.status == Sale.Status.COMPLETED:
-                total.add(s.total, s.currency)
-                paid.add(s.paid, s.currency)
-                debt.add(s.debt, s.currency)
-        return Response({"count": len(rows), "results": self.get_serializer(rows, many=True).data,
+        # jami — filtrga tushgan hamma sotuvdan, ro'yxat — so'ralgan sahifa
+        rows = list(qs.select_related(None).prefetch_related(None).values_list("status", "currency", "_subtotal", "discount", "_paid"))
+        for status, cur, subtotal, discount, got in rows:
+            if status == Sale.Status.COMPLETED:
+                amount = (subtotal or Decimal("0")) - (discount or Decimal("0"))
+                total.add(amount, cur)
+                paid.add(got, cur)
+                debt.add(amount - (got or Decimal("0")), cur)
+        page = qs.prefetch_related(None)[page_slice(request, len(rows))]
+        return Response({"count": len(rows), "results": self.get_serializer(page, many=True).data,
                          "totals": {"total": total.as_dict(), "paid": paid.as_dict(), "debt": debt.as_dict()}})
 
     def perform_create(self, serializer):

@@ -185,10 +185,16 @@ class KpiResult(TenantModel, TimeStamped):
 
     @property
     def coefficient(self) -> Decimal:
+        return self.coefficient_by(None)
+
+    def coefficient_by(self, common_scale) -> Decimal:
+        """common_scale — oldindan o'qilgan umumiy shkala (None — bazadan olinadi)."""
         if self.template is None:
             return ZERO
         pct = self.achievement_pct
-        scale = list(self.template.scale.all()) or list(KpiScale.objects.filter(template__isnull=True))
+        scale = list(self.template.scale.all())
+        if not scale:
+            scale = list(KpiScale.objects.filter(template__isnull=True)) if common_scale is None else common_scale
         for row in sorted(scale, key=lambda r: r.min_pct, reverse=True):
             if pct >= row.min_pct:
                 return row.coefficient

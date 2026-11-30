@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from apps.accounts.permissions import module_perm
 from apps.core.money import sum_by_currency
+from apps.core.paging import page_slice
 from apps.core.tenancy import current_branch_id
 
 from . import services
@@ -135,8 +136,10 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         qs = self.filter_queryset(self.get_queryset())
-        data = self.get_serializer(qs, many=True).data
+        count = qs.count()
+        data = self.get_serializer(qs[page_slice(request, count)], many=True).data
         return Response({
+            "count": count,
             "results": data,
             "in": sum_by_currency(qs.filter(direction="in")).as_dict(),
             "out": sum_by_currency(qs.filter(direction="out")).as_dict(),

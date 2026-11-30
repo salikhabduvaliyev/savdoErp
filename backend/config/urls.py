@@ -12,7 +12,16 @@ def spa_index(request, *args, **kwargs):
     index = settings.FRONTEND_DIST / "index.html"
     if not index.exists():
         raise Http404("Frontend build topilmadi: frontend papkasida `npm run build` bajaring")
-    return FileResponse(open(index, "rb"), content_type="text/html")
+    resp = FileResponse(open(index, "rb"), content_type="text/html")
+    resp["Cache-Control"] = "no-cache"  # yangi versiya darhol ko'rinsin
+    return resp
+
+
+def asset(request, path):
+    """Build fayllari: nomida xesh bor, mazmuni o'zgarmaydi — brauzer qayta so'ramaydi."""
+    resp = serve(request, path, document_root=settings.FRONTEND_DIST / "assets")
+    resp["Cache-Control"] = "public, max-age=31536000, immutable"
+    return resp
 
 
 urlpatterns = [
@@ -36,7 +45,7 @@ urlpatterns += [re_path(r"^media/(?P<path>.*)$", protected_media)]
 # PythonAnywhere'da /assets/ ni Web → Static files orqali berish tezroq (DEPLOY.md).
 if settings.FRONTEND_DIST.exists():
     urlpatterns += [
-        re_path(r"^assets/(?P<path>.*)$", serve, {"document_root": settings.FRONTEND_DIST / "assets"}),
+        re_path(r"^assets/(?P<path>.*)$", asset),
         re_path(r"^(?P<path>favicon\.svg|vite\.svg|robots\.txt)$", serve, {"document_root": settings.FRONTEND_DIST}),
         re_path(r"^(?!api/|admin/|static/|assets/|media/).*$", spa_index),
     ]

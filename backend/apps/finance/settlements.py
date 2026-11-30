@@ -9,7 +9,7 @@ Ishora (MoySklad kabi): qoldiq = kirim − chiqim.
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Q
+from django.db.models import Q, Sum
 
 from apps.core.money import MoneyBag, q2
 from apps.core.tenancy import current_branch_id
@@ -35,7 +35,7 @@ def _entries(counterparty_ids=None, date_to=None):
         return qs
 
     # realizatsiya: yakunlangan sotuvlar va hali sotilmagan (bekor qilinmagan) buyurtmalar
-    sales = scope(Sale.objects.filter(status=Sale.Status.COMPLETED), "client_id").prefetch_related("items")
+    sales = scope(Sale.objects.filter(status=Sale.Status.COMPLETED), "client_id").annotate(_subtotal=Sum("items__amount"))
     orders = scope(Order.objects.exclude(status=Order.Status.CANCELLED).exclude(sales__status="completed"), "client_id")
     if bid:
         sales, orders = sales.filter(branch_id=bid), orders.filter(branch_id=bid)
@@ -51,7 +51,7 @@ def _entries(counterparty_ids=None, date_to=None):
         inc = d.type in ("supply", "sales_return")
         yield (d.counterparty_id, d.date, d.currency, d.total if inc else ZERO, ZERO if inc else d.total,
                f"{d.get_type_display()} №{d.number}", {"kind": "doc", "id": d.id, "doc_type": d.type})
-    legacy = scope(StockMove.objects.filter(type=StockMove.Type.IN, supplier__isnull=False, doc__isnull=True), "supplier_id")
+    legacy = scope(StockMove.objects.filter(type=StockMove.Type.IN, supplier__isnull=False, doc__isnull=True), "supplier_id").select_related("material")
     for m in legacy:
         yield m.supplier_id, m.date, m.currency, m.qty * m.price, ZERO, f"Kirim: {m.material.name}", {"kind": None, "id": None}
 

@@ -11,23 +11,32 @@ export function useFetch(url, params) {
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const key = url + JSON.stringify(params || {})
+  const current = useRef(null) // oxirgi so'rov: filtr o'zgarsa oldingisi bekor qilinadi, kech kelgan eski javob yozilmaydi
 
   const reload = useCallback(async () => {
+    current.current?.abort()
+    current.current = null
     if (!url) return
+    const ctl = new AbortController()
+    current.current = ctl
     setLoading(true)
     try {
-      const { data } = await api.get(url, { params })
+      const { data } = await api.get(url, { params, signal: ctl.signal })
+      if (current.current !== ctl) return
       setData(data)
       setError(null)
     } catch (e) {
-      setError(errorText(e))
+      if (current.current === ctl) setError(errorText(e))
     } finally {
-      setLoading(false)
+      if (current.current === ctl) setLoading(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  useEffect(() => { reload() }, [reload])
+  useEffect(() => {
+    reload()
+    return () => { current.current?.abort(); current.current = null }
+  }, [reload])
   return { data, error, loading, reload, setData }
 }
 

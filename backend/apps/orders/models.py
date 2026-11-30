@@ -194,11 +194,17 @@ class Order(TenantModel, TimeStamped):
     def open_debt(self) -> Decimal:
         """Mijoz shu buyurtma bo'yicha hozir qancha qarz (sotilgan bo'lsa — sotuv summasidan). Ko'rsatish va filtr uchun.
         Balans hisoblarida sotilgan buyurtma qarzi sotuvda yuritiladi — u yerda `debt` ishlatiladi."""
+        if hasattr(self, "_sold_total"):
+            return self.open_debt_of(self.status, self.amount, self.paid, self.is_sold, self._sold_total)
         if self.status == self.Status.CANCELLED or not self.is_sold:
             return self.debt
-        if hasattr(self, "_sold_total"):
-            return (self._sold_total or ZERO) - self.paid
         return sum((s.debt for s in self.sales.filter(status="completed")), ZERO)
+
+    @classmethod
+    def open_debt_of(cls, status, amount, paid, sold, sold_total):
+        if status == cls.Status.CANCELLED:
+            return ZERO
+        return ((sold_total or ZERO) if sold else amount) - (paid or ZERO)
 
     # --- muddat ---
     @property

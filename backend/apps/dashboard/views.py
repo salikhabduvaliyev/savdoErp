@@ -19,7 +19,6 @@ from apps.core.models import SystemSettings
 from apps.core.money import MoneyBag, convert, q2
 from apps.finance import services as fin
 from apps.orders.models import Order
-from apps.orders.services import order_costing
 from apps.production.models import Department, ProductionTask
 from apps.warehouse.models import StockMove
 
@@ -55,7 +54,7 @@ def _boss_extras(date_from, date_to, facts):
     from apps.crm.models import Counterparty
     from apps.sales.models import Sale
     from apps.sales.services import sale_line_costs
-    from apps.warehouse.models import Material, Stock
+    from apps.warehouse.models import Material
 
     base = company_base_currency()
     # --- eng ko'p sotilgan tovarlar (yakunlangan sotuvlar, davr ichida)
@@ -97,8 +96,8 @@ def _boss_extras(date_from, date_to, facts):
     cd, sd = fin.client_debts(), fin.supplier_debts()
     sales = Sale.objects.filter(status=Sale.Status.COMPLETED, date__range=(date_from, date_to))
     sales_count = sales.count()
-    low_stock = sum(1 for m in Material.objects.filter(min_qty__gt=0, is_active=True)
-                    if sum((st.qty for st in Stock.objects.filter(material=m)), ZERO) <= m.min_qty)
+    low_stock = sum(1 for m in Material.objects.filter(min_qty__gt=0, is_active=True).prefetch_related("stocks")
+                    if sum((st.qty for st in m.stocks.all()), ZERO) <= m.min_qty)
     return {
         "base_currency": base,
         "top_products": top_products,
@@ -124,7 +123,7 @@ def director(request):
     date_to = date.fromisoformat(dt) if dt else today
 
     chart_from = _month_start(today, 5)
-    from apps.orders.services import with_costing
+    from apps.orders.services import iter_costings
     from apps.sales.services import return_facts, sales_facts
 
     # tushum va foyda — sotilgan kunda (Buyurtmalar foydasi va Foyda-zarar bilan bir xil manba)
@@ -156,10 +155,10 @@ def director(request):
         add(d.date, d.currency, -total, -c)
     # hali sotilmagan buyurtmalar — kutilayotgan foyda (tushumga kirmaydi)
     pending = {"count": 0, "amount": MoneyBag(), "profit": MoneyBag()}
-    for o in with_costing(Order.objects.exclude(status=Order.Status.CANCELLED).exclude(sales__status="completed").distinct()):
+    for o, costing in iter_costings(Order.objects.exclude(status=Order.Status.CANCELLED).exclude(sales__status="completed").distinct()):
         pending["count"] += 1
         pending["amount"].add(o.amount, o.currency)
-        pending["profit"].add(Decimal(order_costing(o)["profit"]), o.currency)
+        pending["profit"].add(Decimal(costing["profit"]), o.currency)
     profit = revenue - cost
     margin = {cur: _pct(profit[cur], revenue[cur]) for cur in ("UZS", "USD")}
     worst = sorted([p for p in order_profits if Decimal(p["profit"]) < 0], key=lambda p: Decimal(p["profit"]))[:5]
@@ -214,11 +213,12 @@ def production(request):
     recent = ProductionTask.objects.filter(finished_at__date__gte=since).aggregate(d=Sum("done_qty"), b=Sum("defect_qty"))
 
     departments = []
+    load = {r["department"]: r for r in ProductionTask.objects.exclude(status=ProductionTask.Status.DONE).order_by()
+            .values("department").annotate(p=Sum("plan_qty"), d=Sum("done_qty"), n=Count("id"))}
     for dep in Department.objects.all():
-        active = ProductionTask.objects.filter(department=dep).exclude(status=ProductionTask.Status.DONE)
-        agg = active.aggregate(p=Sum("plan_qty"), d=Sum("done_qty"))
+        agg = load.get(dep.id, {"p": None, "d": None, "n": 0})
         departments.append({
-            "id": dep.id, "name": dep.name, "queue": active.count(),
+            "id": dep.id, "name": dep.name, "queue": agg["n"],
             "progress_pct": _pct(agg["d"] or ZERO, agg["p"]) if agg["p"] else 100.0,
         })
 
@@ -232,15 +232,18 @@ def production(request):
 
     # Material sarfi: me'yor (smeta, chiqindi bilan) va haqiqat (ombordan chiqim)
     norm, fact, names = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), {}
-    for o in Order.objects.filter(status__in=[Order.Status.READY, Order.Status.DELIVERED], updated_at__date__gte=today - timedelta(days=90)):
-        est = o.active_estimate
+    with_estimate = []
+    for o in Order.objects.filter(status__in=[Order.Status.READY, Order.Status.DELIVERED], updated_at__date__gte=today - timedelta(days=90)) \
+            .prefetch_related("estimates__materials__material"):
+        est = max((e for e in o.estimates.all() if e.is_active), key=lambda e: e.version, default=None)
         if not est:
             continue
-        for m in est.materials.select_related("material"):
+        with_estimate.append(o.pk)
+        for m in est.materials.all():
             norm[m.material_id] += m.qty_with_waste
             names[m.material_id] = m.material.name
-        for mv in StockMove.objects.filter(order=o, type=StockMove.Type.OUT).values("material_id").annotate(s=Sum("qty")):
-            fact[mv["material_id"]] += mv["s"]
+    for mv in StockMove.objects.filter(order__in=with_estimate, type=StockMove.Type.OUT).order_by().values("material_id").annotate(s=Sum("qty")):
+        fact[mv["material_id"]] += mv["s"]
     consumption = [
         {"material": names[mid], "norm": str(q2(n)), "fact": str(q2(fact[mid])),
          "deviation_pct": _pct(fact[mid] - n, n)}
@@ -249,7 +252,8 @@ def production(request):
 
     # --- xodimlar uchun (pulsiz): ishlar holati va navbatdagi ishlar
     open_tasks = ProductionTask.objects.exclude(status=ProductionTask.Status.DONE).select_related(
-        "department", "operation", "order", "job__techcard__product", "operation__employee")
+        "department", "operation__employee", "order__client", "job__techcard__product", "job__order__client", "job__production_order",
+        "job__po_item__order_item")
     if request.query_params.get("department"):
         open_tasks = open_tasks.filter(department_id=request.query_params["department"])
     by_status = {k: 0 for k, _ in ProductionTask.Status.choices}
@@ -276,7 +280,9 @@ def production(request):
     ensure_order_states()
     base = company_base_currency()
     qp = request.query_params
-    oq = Order.objects.select_related("client", "state", "manager")
+    from apps.orders.views import with_paid
+
+    oq = with_paid(Order.objects.select_related("client", "state", "manager__employee"))
     if qp.get("date_from"):
         oq = oq.filter(date__gte=qp["date_from"])
     if qp.get("date_to"):

@@ -7,7 +7,7 @@ import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { curLabel, CurrencyOptions } from '../../currency'
-import { BulkMenu, SearchSelect, usePager } from '../../components/Controls'
+import { BulkMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { StateBadge, useOrderStates } from './OrderStates'
 import { DateInput } from '../../components/Inputs'
@@ -51,13 +51,15 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
   const [f, setF] = useState({})
   const [xf, setXf] = useState({})
   const [selected, setSelected] = useState([])
+  const search = useDebounced(f.search)
   const params = useMemo(() => {
-    const p = { ...f, stamp }
+    const p = { ...f, search }
     Object.entries(xf).forEach(([k, v]) => { if (v !== '' && v !== undefined) p[`x_${k}`] = v })
     Object.keys(p).forEach((k) => (p[k] === '' || p[k] === false || p[k] === undefined) && delete p[k])
     return p
-  }, [f, xf, stamp])
-  const { data, error, reload } = useFetch('/orders/', params)
+  }, [f, search, xf])
+  const pg = useServerPager(JSON.stringify(params))
+  const { data, error, loading, reload } = useFetch('/orders/', { ...params, stamp, ...pg.params })
   const show = view.show
   const listFields = fields.filter((x) => x.show_in_list && show(`x_${x.key}`))
 
@@ -80,7 +82,6 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
       toast(errorText(e), true)
     }
   }
-  const { rows: pageRows, pager } = usePager(data?.results, 50, JSON.stringify(params))
   const clientOptions = useMemo(() => refs.clients.map((c) => ({ value: c.id, label: c.name, sub: c.phone })), [refs.clients])
   const userOptions = useMemo(() => users.map((u) => ({ value: u.id, label: u.full_name })), [users])
   const active = Object.values(f).some(Boolean) || Object.values(xf).some(Boolean)
@@ -135,7 +136,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
       )}
 
       {!data ? <Loading error={error} /> : (
-        <div className="table-wrap">
+        <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
           <div className="table-toolbar">
             <b>{t('Hammasi')} {data.count}</b>
             <BulkMenu count={selected.length} items={[
@@ -149,8 +150,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
             <thead>
               <tr>
                 <th style={{ width: 30 }}>
-                  <input type="checkbox" checked={selected.length === data.results.length && data.results.length > 0}
-                    onChange={(e) => setSelected(e.target.checked ? data.results.map((o) => o.id) : [])} />
+                  <SelectPage rows={data.results} selected={selected} setSelected={setSelected} />
                 </th>
                 {show('number') && <th>{t('Raqam')}</th>}
                 {show('date') && <th>{t('Sana')}</th>}
@@ -172,7 +172,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
               </tr>
             </thead>
             <tbody>
-              {pageRows.map((o) => {
+              {data.results.map((o) => {
                 const debt = Number(o.debt)
                 return (
                   <tr key={o.id} className={'clickable' + (o.is_overdue ? ' row-danger' : '')} onClick={() => nav(`/orders/${o.id}`)}>
@@ -217,7 +217,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
               </tr>
             </tfoot>
           </table>
-          {pager}
+          {pg.bar(data.count)}
         </div>
       )}
       <div className="legend">

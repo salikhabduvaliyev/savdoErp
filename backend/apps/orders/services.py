@@ -16,26 +16,18 @@ from django.db import transaction
 
 from apps.core.money import MoneyBag, RateNotFound, convert, get_rate, q2
 
+from .costing_data import CostingData, iter_costings
 from .models import Estimate, EstimateMaterial, EstimateService, Order
 
 ZERO = Decimal("0")
 
 
-COSTING_PREFETCH = (
-    "estimates__materials__material", "estimates__services__operation__department",
-    "transactions__category", "transactions__supplier",
-    "tasks__piecework__employee", "tasks__operation", "tasks__job__po_item", "production_orders__items__process",
-    "items__product__stocks", "sale_items__sale", "sales__items__product",
-)
-
-
-def with_costing(qs):
-    """Ro'yxatlar uchun: order_costing bazaga qo'shimcha so'rovsiz ishlashi uchun oldindan yuklash."""
-    return qs.prefetch_related(*COSTING_PREFETCH)
-
-
-def order_costing(order: Order) -> dict:
+def order_costing(order: Order, data: CostingData | None = None) -> dict:
+    """Bitta buyurtma hisobi. Ko'p buyurtma uchun iter_costings ishlating (data — umumiy yuklangan ma'lumot)."""
     from apps.finance.models import Transaction
+
+    if data is None:
+        order, data = CostingData.single(order)
 
     cur = order.currency
     actives = [e for e in order.estimates.all() if e.is_active]
@@ -50,11 +42,10 @@ def order_costing(order: Order) -> dict:
             return ZERO
 
     # A — materiallar. Summa sozlamadagi narxda (tannarx yoki sotuv narxi), foyda esa doim haqiqiy tannarxdan (real_*)
-    from apps.core.models import SystemSettings
     from apps.production.services import material_unit_cost
     from apps.warehouse.services import sale_unit_price
 
-    price_source = SystemSettings.load().production_price_source
+    price_source = data.price_source
     a_rows, a_bag, a_conv = [], MoneyBag(), ZERO
     real_bag, real_a, real_x = MoneyBag(), ZERO, ZERO
 
@@ -106,18 +97,16 @@ def order_costing(order: Order) -> dict:
 
     # D — ish haqi ulushi (ishbay topshiriqlardan, so'mda)
     d_rows, d_bag, d_conv = [], MoneyBag(), ZERO
-    pieces = [p for task in order.tasks.all() if not (task.job_id and task.job.techcard_id) for p in task.piecework.all()]
-    for p in pieces:
+    pieces = [(task, p) for task in order.tasks.all() if not (task.job_id and task.job.techcard_id) for p in data.task_pieces(task)]
+    for task, p in pieces:
         d_bag.add(p.amount, "UZS")
         d_conv += conv(p.amount, "UZS", p.date)
         d_rows.append({
             "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "task",
-            "operation": p.task.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)), "currency": "UZS", "amount": str(q2(p.amount)),
+            "operation": task.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)), "currency": "UZS", "amount": str(q2(p.amount)),
         })
-    from apps.hr.models import PieceworkEntry
-
     crews = {}  # sotilgandan keyin yozilgan tarif haqi (montaj ...)
-    for p in PieceworkEntry.objects.filter(order=order, task__isnull=True, estimate_service__isnull=True).select_related("employee"):
+    for p in data.tariff_pieces(order):
         d_bag.add(p.amount, "UZS")
         d_conv += conv(p.amount, "UZS", p.date)
         crew = crews.setdefault(p.note.split(":")[0] if p.note else "Tarif", {"people": [], "amount": ZERO, "rate": p.rate})
@@ -127,7 +116,7 @@ def order_costing(order: Order) -> dict:
                        "operation": p.note.split(":")[0] if p.note else "Tarif", "qty": str(p.qty), "rate": str(q2(p.rate)),
                        "currency": "UZS", "amount": str(q2(p.amount))})
     if estimate:
-        for p in PieceworkEntry.objects.filter(estimate_service__estimate=estimate).select_related("employee", "estimate_service__operation"):
+        for p in data.estimate_pieces(estimate):
             d_rows.append({
                 "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "estimate",
                 "operation": p.estimate_service.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)),
@@ -140,24 +129,19 @@ def order_costing(order: Order) -> dict:
     #   hech biri yo'q va smeta bor (texkartasiz, o'lchamli buyurtma) — tannarx smetada (A–C bloklar):
     #   qatorga sotuv summasi ulushida taqsimlab ko'rsatiladi, jamiga qayta qo'shilmaydi.
     p_rows, p_bag, p_conv = [], MoneyBag(), ZERO
-    from apps.production.services import order_techcard, techcard_cost
+    from apps.production.services import prefetched_techcard
     from apps.sales.models import Sale
-    from apps.warehouse.models import StockDoc, StockDocItem
 
     def unit_cost(prod):
         stocks = [s for s in prod.stocks.all() if s.qty > 0]
         sq = sum((s.qty for s in stocks), ZERO)
         if sq:
             return sum((s.qty * s.avg_cost for s in stocks), ZERO) / sq, prod.currency, "o'rtacha tannarx"
-        tc = order_techcard(order, prod.id)  # faqat eski (texkartali zayavkasi bor) buyurtmalar
-        if tc is not None:
-            try:
-                c = techcard_cost(tc)
-                return Decimal(c["total"]), c.get("currency", prod.currency), "texkarta"
-            except Exception:  # noqa: BLE001 — kurs yo'q va h.k.
-                pass
-        last = (StockDocItem.objects.filter(material=prod, doc__type=StockDoc.Type.SUPPLY, doc__posted=True, price__gt=0)
-                .select_related("doc").order_by("-doc__date", "-id").first())
+        tc = prefetched_techcard(order, prod.id)  # faqat eski (texkartali zayavkasi bor) buyurtmalar
+        c = data.techcard_cost(tc) if tc is not None else None
+        if c is not None:
+            return Decimal(c["total"]), c.get("currency", prod.currency), "texkarta"
+        last = data.last_supply(prod)
         if last is not None:
             return Decimal(last.price), last.doc.currency, "oxirgi xarid narxi"
         if Decimal(prod.purchase_price or 0) > 0:
@@ -209,11 +193,11 @@ def order_costing(order: Order) -> dict:
 
     # A+ — ishlab chiqarishda qo'shimcha sarflangan / buyurtmadan qo'lda berilgan materiallar (qaytarilgani ayirilib)
     x_rows, x_bag, x_conv = [], MoneyBag(), ZERO
-    from apps.production.services import is_extra_move, order_material_moves, prelink_cover
+    from apps.production.services import is_extra_move, prelink_cover
     from apps.warehouse.models import StockMove
 
     xm = {}
-    for mv in order_material_moves(order).select_related("material", "job"):
+    for mv in data.moves(order):
         if mv.job_id and mv.job.techcard_id:
             continue  # texkarta topshirig'i — mahsulot tannarxida (P)
         sign = 1 if mv.type == StockMove.Type.OUT else -1
@@ -222,7 +206,7 @@ def order_costing(order: Order) -> dict:
                                                 "qty": ZERO, "amount": ZERO, "currency": mv.currency})
             r["qty"] += sign * mv.qty
             r["amount"] += sign * mv.qty * mv.price
-    for mid, q in prelink_cover(order).items():  # smetada (A) hisoblangan qismi qayta qo'shilmaydi
+    for mid, q in prelink_cover(order, data).items():  # smetada (A) hisoblangan qismi qayta qo'shilmaydi
         r = xm[mid]
         r["amount"] -= r["amount"] * q / r["qty"]
         r["qty"] -= q
@@ -232,7 +216,7 @@ def order_costing(order: Order) -> dict:
         amt = max(ZERO, r["amount"])
         real_bag.add(amt, r["currency"])
         real_x += conv(amt, r["currency"], order.date)
-        unit = sale_unit_price(r["material"], order.client, r["currency"], order.date) if price_source == "sale" else None
+        unit = sale_unit_price(r["material"], order.client, r["currency"], order.date, data) if price_source == "sale" else None
         if unit:
             amt = r["qty"] * unit
         x_bag.add(amt, r["currency"])
@@ -251,9 +235,9 @@ def order_costing(order: Order) -> dict:
     if sold:
         revenue = sum((i.amount for s in sold for i in s.items.all()), ZERO) - sum((s.discount or ZERO for s in sold), ZERO)
         real, used, sold_qty, pos_qty = {}, set(), {}, {}
-        moves = [m for m in order_material_moves(order).select_related("job") if not (m.job_id and m.job.techcard_id)]
+        moves = [m for m in data.moves(order) if not (m.job_id and m.job.techcard_id)]
         used.update(m.material_id for m in moves)
-        moves += list(StockMove.objects.filter(sale__in=sold, doc__isnull=True))
+        moves += data.sale_moves(sold)
         for mv in moves:
             sign = 1 if mv.type == StockMove.Type.OUT else -1
             real[mv.material_id] = real.get(mv.material_id, ZERO) + sign * conv(mv.qty * mv.price, mv.currency, mv.date)
@@ -276,7 +260,6 @@ def order_costing(order: Order) -> dict:
     from apps.hr.services import planned_tariffs
     from apps.production.services import order_works
     from apps.sales.services import service_unit_cost
-    from apps.warehouse.models import Material
 
     def sold_unit(item, sale):
         try:
@@ -285,22 +268,22 @@ def order_costing(order: Order) -> dict:
             warnings.append(str(e))
             return ZERO
 
-    kv = order_kv(order)["total"]
+    kv = order_kv(order, data.production_fields)["total"]
     norm_unit = extra_services = ZERO
     sold_services = [(i, s) for s in sold for i in s.items.all() if i.product_id and not i.product.is_stocked]
     made = [(i, s) for i, s in sold_services if i.product.system_code == "production_service"]
     if kv > 0 and made:
         norm_unit = sold_unit(*made[0])
     elif kv > 0:
-        svc = Material.objects.filter(system_code="production_service", purchase_price__gt=0).first()
+        svc = data.service
         norm_unit = conv(svc.purchase_price, svc.currency, order.date) if svc else ZERO
-    works, not_planned = order_works(order, plan=not sold)
+    works, not_planned = order_works(order, data, plan=not sold)
     work_plan = sum((w["planned"] for w in works), ZERO)
     if sold:
         crew_rows = [{"name": n, "kv": kv, "pending": False, **r} for n, r in crews.items()]
         crew_plan = ZERO
     else:
-        crew_rows = [{**r, "pending": True} for r in planned_tariffs(order)] if order.status != Order.Status.CANCELLED else []
+        crew_rows = [{**r, "pending": True} for r in planned_tariffs(order, data)] if order.status != Order.Status.CANCELLED else []
         crew_plan = sum((r["amount"] for r in crew_rows), ZERO)
     plan_conv = conv(work_plan + crew_plan, "UZS", order.date) if work_plan + crew_plan else ZERO
     service_total = b_conv + d_conv + plan_conv
@@ -374,8 +357,7 @@ def orders_profit(orders, date_from, date_to, currency, state="all", losses=Fals
     keys = ("amount", "materials", "service", "base_cost", "expenses", "cost", "profit")
     rows, warnings = [], set()
     totals = {g: dict.fromkeys(keys, ZERO) | {"count": 0} for g in ("sold", "open", "all")}
-    for o in with_costing(qs.select_related("client", "state")):
-        c = order_costing(o)
+    for o, c in iter_costings(qs.select_related("client", "state")):
         s = {k: Decimal(v) for k, v in c["summary"].items()}
         day = sold_on.get(o.pk, o.date)
         amount, cost, expenses = Decimal(c["sold_total"] or c["amount"]), Decimal(c["cost"]), s["expenses"]
@@ -468,12 +450,19 @@ def contract_amount(extra):
     return None
 
 
-def order_production_fields(order, all_fields=False):
-    """Buyurtmaning ishlab chiqarish kv maydonlari (qo'shimcha maydonlar, "production" belgili): [(CustomField, qty)].
-    all_fields=True — bunday maydon umuman bo'lmasa None (hajm qo'lda kiritiladi)."""
+def production_fields():
+    """Buyurtmaning ishlab chiqarish (kv) maydonlari sozlamasi."""
     from apps.core.models import CustomField
 
-    fields = list(CustomField.objects.filter(entity=CustomField.Entity.ORDER, production=True).order_by("position", "id"))
+    return list(CustomField.objects.filter(entity=CustomField.Entity.ORDER, production=True).select_related("process")
+                .order_by("position", "id"))
+
+
+def order_production_fields(order, all_fields=False, fields=None):
+    """Buyurtmaning ishlab chiqarish kv maydonlari (qo'shimcha maydonlar, "production" belgili): [(CustomField, qty)].
+    all_fields=True — bunday maydon umuman bo'lmasa None (hajm qo'lda kiritiladi).
+    fields — oldindan o'qilgan production_fields() (ro'yxatlarda har buyurtmaga so'rov bo'lmasligi uchun)."""
+    fields = production_fields() if fields is None else fields
     if all_fields and not fields:
         return None
     out = []
@@ -488,9 +477,9 @@ def order_production_fields(order, all_fields=False):
     return out
 
 
-def order_kv(order):
+def order_kv(order, fields=None):
     """Jami kv: buyurtmaning ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...) yig'indisi."""
-    total = sum((q for _, q in (order_production_fields(order) or [])), ZERO)
+    total = sum((q for _, q in (order_production_fields(order, fields=fields) or [])), ZERO)
     return {"total": total}
 
 

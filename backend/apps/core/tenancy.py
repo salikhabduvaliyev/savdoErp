@@ -10,6 +10,7 @@ Kontekst yo'q bo'lsa (admin panel, migratsiya, buyruqlar) — filtr qo'llanmaydi
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import lru_cache
 
 from django.db import models
 
@@ -62,11 +63,20 @@ class TenantMiddleware:
             set_user(None)
 
 
+@lru_cache(maxsize=4096)
+def _company_query(model, company_id):
+    """Kompaniya filtri qo'yilgan tayyor so'rov. Hisobotlarda u minglab marta kerak bo'ladi, har safar qayta qurish sekin.
+    Faqat nusxasi (chain) ishlatiladi — bu obyektning o'zi o'zgarmaydi."""
+    return models.QuerySet(model).filter(company_id=company_id).query
+
+
 class TenantManager(models.Manager):
     def get_queryset(self):
         qs = super().get_queryset()
         cid = _company.get()
-        return qs.filter(company_id=cid) if cid else qs
+        if cid:
+            qs.query = _company_query(self.model, cid).chain()
+        return qs
 
 
 class TenantModel(models.Model):

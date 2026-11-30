@@ -321,6 +321,15 @@ class StockMoveViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
         bid = current_branch_id()
         return qs.filter(warehouse__branch_id=bid) if bid else qs
 
+    def list(self, request, *args, **kwargs):
+        from apps.core.paging import page_slice
+
+        qs = self.filter_queryset(self.get_queryset())
+        if "page" not in request.query_params:
+            return Response(self.get_serializer(qs, many=True).data)
+        count = qs.count()
+        return Response({"count": count, "results": self.get_serializer(qs[page_slice(request, count)], many=True).data})
+
     def perform_create(self, serializer):
         move = StockMove(**serializer.validated_data, created_by=self.request.user)
         if move.price is None:

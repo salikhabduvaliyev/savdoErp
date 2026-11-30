@@ -3118,3 +3118,180 @@ class NumberingRaceTests(TransactionTestCase):
             for qs in (Order.objects.all(), Transaction.objects.all()):
                 numbers = list(qs.values_list("number", flat=True))
                 self.assertEqual((len(numbers), len(set(numbers))), (n, n))
+
+
+class PerformanceTests(Base):
+    """So'rovlar soni yozuvlar soniga bog'liq emas; sahifalash va umumiy yuklash natijani o'zgartirmaydi."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import CustomField
+        from apps.hr.models import Employee
+        from apps.production.models import TechProcess, TechProcessStage
+
+        Order.objects.all().delete()
+        self.acc = Account.objects.create(name="Kassa P", currency="UZS", opening_balance=0)
+        self.cat = ExpenseCategory.objects.create(name="Yo'l haqi P", affects_profit=True)
+        self.op_cut.piece_rate = 5000
+        self.op_cut.save()
+        self.worker = Employee.objects.create(full_name="Usta P", pay_system="salary", base_salary=1000000)
+        self.op_cut.employees.set([self.worker])
+        self.proc = TechProcess.objects.create(name="Jarayon P")
+        TechProcessStage.objects.create(process=self.proc, operation=self.op_cut, position=0)
+        CustomField.objects.filter(entity="order", production=True).delete()
+        self.field = CustomField.objects.create(entity="order", key="pkv", name="PKV", type="number", production=True, process=self.proc)
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=1000, price=1000))
+        self.n = 0
+
+    def make(self, count):
+        """Har xil holatdagi buyurtmalar: sotilgan, ishda (bajarilgan ish, material bilan) va yangi."""
+        from apps.production.models import ProductionOrder, ProductionOrderItem
+        from apps.production.services import _issue, _job_from_stages, complete_stage
+
+        for _ in range(count):
+            self.n += 1
+            o = Order.objects.create(client=self.client_obj, currency="USD" if self.n % 4 == 0 else "UZS", amount=100000 * self.n, plan_date=T,
+                                     date=T - timedelta(days=self.n % 5), extra={"pkv": str(self.n + 1)})
+            est = Estimate.objects.create(order=o, version=1)
+            EstimateMaterial.objects.create(estimate=est, material=self.oyna, qty=2, waste_pct=5, price=1000)
+            EstimateService.objects.create(estimate=est, operation=self.op_cut, qty=1, rate=700, currency="UZS", employee=self.worker)
+            Transaction.objects.create(account=self.acc, kind="expense", category=self.cat, amount=1500, order=o, date=T)
+            Transaction.objects.create(account=self.acc, kind="client_payment", amount=2500 * self.n, order=o, client=self.client_obj, date=T)
+            if self.n % 3:
+                manual = self.n % 2 == 0
+                po = ProductionOrder.objects.create(client_order=o, manual_number=self.n if manual else None,
+                                                    linked_at=timezone.now() if manual else None)
+                item = ProductionOrderItem.objects.create(production_order=po, name="PKV", field_key="pkv", qty=self.n + 1)
+                job = _job_from_stages(o, self.proc, [(self.op_cut, D("1"), self.worker)], production_order=po)
+                job.po_item = item
+                job.save()
+                complete_stage(job.tasks.get(), 1)
+                _issue(self.oyna, D("3"), job=None, order=o, warehouse=self.wh)
+            if self.n % 3 == 1:
+                ProductionOrder.objects.filter(client_order=o).update(status="done")
+                o.jobs.update(status="done")
+                sales.complete_sale(sales.sale_from_order(o, self.owner)[0])
+
+    def count(self, url):
+        from django.test.utils import CaptureQueriesContext
+
+        api = APIClient()
+        api.force_authenticate(User.objects.get(pk=self.owner.pk))
+        with CaptureQueriesContext(connection) as q:
+            r = api.get(url)
+        self.assertEqual(r.status_code, 200, (url, r.content[:300]))
+        set_context(self.company.pk, None)
+        return len(q)
+
+    def test_query_count_does_not_grow(self):
+        from apps.hr.models import Employee
+
+        urls = ["/api/orders/", "/api/orders/?has_debt=true", "/api/orders/?negative_profit=1", "/api/orders/profit/", "/api/dashboard/director/",
+                "/api/dashboard/production/?boss=1", "/api/finance/pnl/", "/api/finance/settlements/", "/api/sales/", "/api/finance/transactions/",
+                "/api/production/tasks/", "/api/production/jobs/", "/api/production/orders/", "/api/production/status/", "/api/hr/payroll/"]
+        self.make(6)
+        for url in urls:
+            self.count(url)  # birinchi ochilishda yaratiladigan standart yozuvlar
+        before = {u: self.count(u) for u in urls}
+        self.make(12)
+        for i in range(5):
+            Employee.objects.create(full_name=f"Xodim {i}", pay_system="salary", base_salary=1000000)
+        for url in urls:
+            self.assertLessEqual(self.count(url), before[url] + 1, url)
+
+    def test_batch_equals_single(self):
+        from apps.core.models import SystemSettings
+        from apps.orders.costing_data import iter_costings
+        from apps.warehouse.models import PriceType, ProductPrice
+
+        self.make(9)
+        pt = PriceType.objects.filter(is_default=True).first() or PriceType.objects.create(name="Chakana P", currency="UZS", is_default=True)
+        ProductPrice.objects.create(product=self.oyna, price_type=pt, price=4000)
+        for source in ("cost", "sale"):
+            SystemSettings.objects.update(production_price_source=source)
+            batch = {o.pk: c for o, c in iter_costings(Order.objects.all())}
+            self.assertEqual(len(batch), 9)
+            for o in Order.objects.all():
+                self.assertEqual(batch[o.pk], order_costing(o), (source, o.number))
+            self.assertEqual({c["price_source"] for c in batch.values()}, {source})
+        # bitta obyektda qayta hisoblansa — yangi ma'lumot (eski kesh emas)
+        o = Order.objects.filter(sales__isnull=True).first()
+        cost = D(order_costing(o)["summary"]["expenses"])
+        Transaction.objects.create(account=self.acc, kind="expense", category=self.cat, amount=9000, order=o, date=T)
+        self.assertGreater(D(order_costing(o)["summary"]["expenses"]), cost)
+
+    def test_paging(self):
+        self.make(7)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        for url in ("/api/orders/", "/api/sales/", "/api/finance/transactions/", "/api/warehouse/moves/"):
+            full = api.get(url).json()
+            rows = full if isinstance(full, list) else full["results"]
+            got = []
+            pages = -(-len(rows) // 2)
+            for page in range(1, pages + 1):
+                part = api.get(url, {"page": page, "page_size": 2}).json()
+                self.assertEqual(part["count"], len(rows), url)
+                self.assertLessEqual(len(part["results"]), 2)
+                got += part["results"]
+                for k in ("totals", "in", "out"):  # jami — hamma qatordan
+                    if isinstance(full, dict) and k in full:
+                        self.assertEqual(part[k], full[k], (url, k))
+            self.assertEqual([r["id"] for r in got], [r["id"] for r in rows], url)
+            last = api.get(url, {"page": 999, "page_size": 2}).json()["results"]
+            self.assertEqual([r["id"] for r in last], [r["id"] for r in got[-len(last):]], url)  # ortiq sahifa — oxirgisi
+            for bad in ({"page": "abc"}, {"page": "-1", "page_size": "0"}, {"page": "1", "page_size": "99999999999"}, {"page": "²"}):
+                self.assertEqual(api.get(url, bad).status_code, 200, (url, bad))
+        debt = api.get("/api/orders/", {"has_debt": "true", "page": 1, "page_size": 1}).json()
+        self.assertEqual(debt["count"], sum(D(r["debt"]) > 0 for r in api.get("/api/orders/").json()["results"]))
+
+    def test_paid_not_multiplied_by_department_filter(self):
+        self.make(2)
+        o = Order.objects.get(amount=100000)
+        for _ in range(2):
+            ProductionTask.objects.create(order=o, operation=self.op_cut, plan_qty=1)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        row = next(r for r in api.get("/api/orders/", {"department": self.dep.id}).json()["results"] if r["id"] == o.id)
+        self.assertEqual(D(row["paid"]), D("2500"))
+
+    def test_rates_by_date(self):
+        from apps.core.money import get_rate, reset_rate_cache
+
+        ExchangeRate.objects.all().delete()
+        for back, rate in ((40, 100), (30, 200), (10, 300)):
+            ExchangeRate.objects.create(date=T - timedelta(days=back), usd_uzs=rate)
+        days = [T - timedelta(days=b) for b in (60, 41, 40, 39, 31, 30, 29, 11, 10, 9, 0)]
+        plain = [get_rate(d) for d in days]
+        self.assertEqual(plain, [D(x) for x in (100, 100, 100, 100, 100, 200, 200, 200, 300, 300, 300)])
+        reset_rate_cache()
+        try:
+            self.assertEqual([get_rate(d) for d in days], plain)
+            ExchangeRate.objects.create(date=T, usd_uzs=400)  # yangi kurs darhol hisobga olinadi
+            self.assertEqual((get_rate(T), get_rate(T - timedelta(days=1))), (D("400"), D("300")))
+        finally:
+            reset_rate_cache(False)
+
+    def test_tenant_filter_is_not_shared(self):
+        """Tayyor so'rov nusxalanadi: bir kompaniya yoki filtr boshqasiga o'tmaydi."""
+        other, _ = register_company(company_name="Boshqa MChJ", full_name="B", phone="2", username="other_p", password="Parol12345!")
+        with tenant_context(other):
+            Counterparty.objects.create(name="Begona")
+            self.assertEqual([c.name for c in Counterparty.objects.filter(name="Begona")], ["Begona"])
+            self.assertFalse(Counterparty.objects.filter(name="Mijoz B").exists())
+        for _ in range(2):
+            self.assertEqual(Counterparty.objects.filter(name="Yo'q").count(), 0)
+            self.assertEqual([c.name for c in Counterparty.objects.exclude(name="Yo'q").order_by("-name")[:1]], ["Mijoz B"])
+            self.assertEqual(set(Counterparty.objects.values_list("company_id", flat=True)), {self.company.pk})
+            self.assertEqual({o.company_id for o in self.client_obj.orders.all()} - {self.company.pk}, set())
+        set_context(None, None)
+        self.assertTrue(Counterparty.objects.filter(name="Begona").exists())  # kontekstsiz — filtrsiz (admin, buyruqlar)
+        set_context(self.company.pk, None)
+
+    def test_compression(self):
+        self.make(6)
+        api = APIClient(HTTP_ACCEPT_ENCODING="gzip")
+        api.force_authenticate(self.owner)
+        self.assertEqual(api.get("/api/orders/").get("Content-Encoding"), "gzip")
+        self.assertIsNone(api.get("/api/auth/me/").get("Content-Encoding"))  # kirish ma'lumotlari siqilmaydi
+        self.assertIsNone(api.get("/media/yoq.png").get("Content-Encoding"))

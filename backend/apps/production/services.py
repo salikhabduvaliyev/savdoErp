@@ -171,9 +171,13 @@ def techcard_requirements(job, task=None, qty=None):
     tc = job.techcard
     out_qty = tc.output_qty or Decimal("1")
     k = Decimal(qty if qty is not None else job.qty) / out_qty
-    first_pos = job.tasks.order_by("position", "id").values_list("position", flat=True).first()
+    loaded = lambda obj, name: name in getattr(obj, "_prefetched_objects_cache", {})  # noqa: E731 — ro'yxatda oldindan yuklangan
+    if loaded(job, "tasks"):
+        first_pos = min((t.position for t in job.tasks.all()), default=None)
+    else:
+        first_pos = job.tasks.order_by("position", "id").values_list("position", flat=True).first()
     rows = []
-    for m in tc.materials.select_related("material"):
+    for m in tc.materials.all() if loaded(tc, "materials") else tc.materials.select_related("material"):
         if task is not None:
             bound_here = m.operation_id == task.operation_id
             unbound_first = m.operation_id is None and task.position == first_pos
@@ -285,12 +289,16 @@ def _issue(material, qty, *, job, order=None, warehouse=None, date=None, user=No
                                warehouse=wh, qty=qty, order=order, job=job, created_by=user, note=note), allow_negative=allow)
 
 
-def order_material_moves(order):
-    """Buyurtmaga berilgan materiallar harakatlari: chiqim (OUT) va omborga qaytarish (IN, is_return)."""
+def material_moves():
+    """Ishlab chiqarishga berilgan materiallar harakatlari: chiqim (OUT) va omborga qaytarish (IN, is_return)."""
     from apps.warehouse.models import StockMove
 
-    return StockMove.objects.filter(sale__isnull=True).filter(
-        Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).filter(
+    return StockMove.objects.filter(sale__isnull=True).filter(Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True))
+
+
+def order_material_moves(order):
+    """Shu buyurtmaga berilgan materiallar (material_moves)."""
+    return material_moves().filter(
         Q(order=order) | Q(job__order=order) | Q(job__production_order__client_order=order))
 
 
@@ -352,21 +360,24 @@ def is_extra_move(mv):
     return mv.job_id is None or "qo'shimcha" in mv.note or (mv.type == StockMove.Type.IN and "smeta" not in mv.note)
 
 
-def prelink_cover(order):
+def prelink_cover(order, data=None):
     """Qo'lda topshiriq (T-…) buyurtmaga bog'lanishidan OLDIN berilgan materialning smetani qoplaydigan qismi:
-    {material_id: miqdor}. Shu qism qayta chiqim qilinmaydi va tannarxga ikki marta qo'shilmaydi."""
+    {material_id: miqdor}. Shu qism qayta chiqim qilinmaydi va tannarxga ikki marta qo'shilmaydi.
+    data — CostingData (order ham shu bilan yuklangan bo'lishi kerak)."""
+    from apps.orders.costing_data import CostingData
     from apps.warehouse.models import StockMove
 
-    linked = {po.id: po.linked_at for po in ProductionOrder.objects.filter(
-        client_order=order, manual_number__isnull=False, linked_at__isnull=False)}
-    est = order.active_estimate if linked else None
-    if est is None:
+    if data is None:
+        order, data = CostingData.single(order)
+    linked = {po.id: po.linked_at for po in order.production_orders.all() if po.manual_number is not None and po.linked_at}
+    actives = [e for e in order.estimates.all() if e.is_active] if linked else []
+    if not actives:
         return {}
     pre, extra, target = {}, {}, {}
-    for m in est.materials.select_related("material"):
+    for m in max(actives, key=lambda e: e.version).materials.all():
         if m.material.is_stocked:
             target[m.material_id] = target.get(m.material_id, ZERO) + _q(m.qty_with_waste)
-    for mv in order_material_moves(order).select_related("job"):
+    for mv in data.moves(order):
         q = mv.qty if mv.type == StockMove.Type.OUT else -mv.qty
         mid = mv.material_id
         if is_extra_move(mv):
@@ -657,9 +668,20 @@ def production_order_requirements(po: ProductionOrder, warehouse=None):
     return rows
 
 
-@transaction.atomic
+def active_jobs(item):
+    """Pozitsiya zayavkasining bekor qilinmagan topshiriqlari — ro'yxatda oldindan yuklangan bo'lsa, aks holda None."""
+    po = item._state.fields_cache.get("production_order")
+    if po is None or "jobs" not in getattr(po, "_prefetched_objects_cache", {}):
+        return None
+    return [j for j in po.jobs.all() if j.status != ProductionJob.Status.CANCELLED]
+
+
 def item_started_qty(item):
     """Pozitsiyadan ishlab chiqarishga berilgan miqdor (bekor qilinmagan topshiriqlar)."""
+    loaded = active_jobs(item)
+    if loaded is not None:
+        return _q(sum((j.qty for j in loaded if j.po_item_id == item.pk or (
+            item.techcard_id and j.po_item_id is None and j.techcard_id == item.techcard_id)), ZERO))
     jobs = ProductionJob.objects.filter(production_order_id=item.production_order_id).exclude(status=ProductionJob.Status.CANCELLED)
     linked = jobs.filter(po_item=item).aggregate(s=Sum("qty"))["s"] or ZERO
     if item.techcard_id:  # eski topshiriqlar (pozitsiyaga bog'lanmagan) — texkarta bo'yicha
@@ -668,11 +690,10 @@ def item_started_qty(item):
     return _q(linked)
 
 
-def order_works(order, plan=True):
+def order_works(order, data, plan=True):
     """Buyurtmaning ish jarayonlari (bosqichlar), so'mda: bajarilgani — yozilgan haq, qolgani — miqdor × bosqich stavkasi.
     Hali boshlanmagan maydonlar (ПВХ ...) — maydonga biriktirilgan texjarayon bo'yicha. plan=False (sotilgan) — faqat haqiqiysi.
-    Qaytaradi: (qatorlar, texjarayoni noma'lum — hisobga kirmagan ishlar)."""
-    from apps.core.models import CustomField
+    data — CostingData. Qaytaradi: (qatorlar, texjarayoni noma'lum — hisobga kirmagan ishlar)."""
     from apps.orders.services import order_production_fields
 
     rows, missing = [], []
@@ -685,13 +706,13 @@ def order_works(order, plan=True):
         if t.job_id and (t.job.techcard_id or t.job.status == ProductionJob.Status.CANCELLED):
             continue  # texkarta topshirig'i — mahsulot tannarxida
         item = t.job.po_item if t.job_id else None
-        fact = sum((p.amount for p in t.piecework.all()), ZERO)
+        fact = sum((p.amount for p in data.task_pieces(t)), ZERO)
         left = max(ZERO, t.plan_qty - t.done_qty) if plan and t.status != ProductionTask.Status.DONE else ZERO
         add(item.name if item is not None else "", t.operation, t.plan_qty, t.done_qty, fact, left * (t.operation.piece_rate or ZERO))
     if not plan or order.status == order.Status.CANCELLED:
         return rows, missing
     # hali ishga berilmagan miqdor
-    fields = {f.key: f for f in CustomField.objects.filter(entity="order", production=True).select_related("process")}
+    fields = {f.key: f for f in data.production_fields}
     by_name = {f.name: f for f in fields.values()}
     todo = []
     pos = [po for po in order.production_orders.all() if po.status != ProductionOrder.Status.CANCELLED]
@@ -699,14 +720,14 @@ def order_works(order, plan=True):
         for it in po.items.all():
             if it.techcard_id or it.product_id or it.order_item_id:
                 continue
-            left = max(ZERO, _q(Decimal(it.qty) - item_started_qty(it)))
+            left = max(ZERO, _q(Decimal(it.qty) - data.started_qty(it)))
             f = fields.get(it.field_key) or by_name.get(it.name)
             if left > 0:
                 todo.append((it.name, left, it.process or (f.process if f else None)))
     if not pos and not rows:
-        todo = [(f.name, q, f.process) for f, q in order_production_fields(order) or []]
+        todo = [(f.name, q, f.process) for f, q in order_production_fields(order, fields=data.production_fields) or []]
     for name, left, process in todo:
-        stages = list(process.stages.select_related("operation")) if process is not None and process.is_active else []
+        stages = data.stages(process) if process is not None and process.is_active else []
         if not stages:
             missing.append(f"{name}: {left.normalize():f} m²")
         for st in stages:
@@ -764,6 +785,13 @@ def start_production_items(po, rows, *, materials_warehouse=None, products_wareh
         except ValidationError:
             pass
     return jobs
+
+
+def prefetched_techcard(order, product_id):
+    """order_techcard bilan bir xil, lekin oldindan yuklangan zayavkalardan (CostingData)."""
+    items = [it for po in order.production_orders.all() if po.status != ProductionOrder.Status.CANCELLED
+             for it in po.items.all() if it.techcard_id and it.techcard.product_id == product_id]
+    return min(items, key=lambda it: it.id).techcard if items else None
 
 
 def order_techcard(order, product_id):

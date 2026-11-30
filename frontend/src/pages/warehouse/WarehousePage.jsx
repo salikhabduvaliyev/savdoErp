@@ -12,7 +12,7 @@ import { esc, openPrint } from '../../components/Print'
 import { curLabel } from '../../currency'
 import { date, money, qty, todayISO } from '../../format'
 import { t } from '../../i18n'
-import { usePager } from '../../components/Controls'
+import { usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
 
 const STOCK_MODES = [['all', 'Hammasi'], ['positive', 'Musbat'], ['nonzero', 'Noldan farqli'], ['zero', 'Nol'], ['negative', 'Manfiy']]
@@ -174,15 +174,15 @@ function Stocks({ stamp }) {
 }
 
 function Moves({ type, stamp }) {
-  const { data, error } = useFetch('/warehouse/moves/', { ...(type ? { type } : {}), stamp })
-  const { rows: pageRows, pager } = usePager(data, 50, type)
+  const pg = useServerPager(type)
+  const { data, error, loading } = useFetch('/warehouse/moves/', { ...(type ? { type } : {}), stamp, ...pg.params })
   if (!data) return <Loading error={error} />
   return (
-    <div className="table-wrap">
+    <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
       <table className="t">
         <thead><tr><th>{t("Sana")}</th><th>{t("Turi")}</th><th>{t("Material")}</th><th>{t("Ombor")}</th><th className="num">{t("Miqdor")}</th><th className="num">{t("Narx")}</th><th className="num">{t("Summa")}</th><th>{t("Kontragent / buyurtma")}</th><th>{t("Izoh")}</th></tr></thead>
         <tbody>
-          {pageRows.map((m) => (
+          {data.results.map((m) => (
             <tr key={m.id}>
               <td>{date(m.date)}</td>
               <td>{m.type_display}</td>
@@ -195,10 +195,10 @@ function Moves({ type, stamp }) {
               <td className="small muted">{m.note}</td>
             </tr>
           ))}
-          {!data.length && <tr><td colSpan={9} className="empty">{t("Harakatlar yo'q")}</td></tr>}
+          {!data.results.length && <tr><td colSpan={9} className="empty">{t("Harakatlar yo'q")}</td></tr>}
         </tbody>
       </table>
-          {pager}
+      {pg.bar(data.count)}
     </div>
   )
 }

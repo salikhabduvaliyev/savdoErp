@@ -1,3 +1,4 @@
+from collections import namedtuple
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ from rest_framework.response import Response
 
 from apps.accounts.permissions import can_see_profit, require_profit
 from apps.core.models import SystemSettings
+from apps.core.paging import page_slice
 from apps.core.tenancy import current_branch_id
 from apps.core.money import MoneyBag
 
@@ -45,11 +47,20 @@ class OrderFilter(filters.FilterSet):
         return qs.filter(cond) if value else qs.exclude(cond)
 
     def filter_debt(self, qs, name, value):
-        ids = [o.id for o in qs if (o.open_debt > 0) == value]
-        return qs.filter(id__in=ids)
+        return qs.filter(id__in=[r.pk for r in money_rows(qs) if (r.debt > 0) == value])
 
 
 ZERO_SUM = Value(Decimal("0"), output_field=DecimalField(max_digits=18, decimal_places=2))
+
+
+MoneyRow = namedtuple("MoneyRow", "pk status currency amount paid debt")
+
+
+def money_rows(qs):
+    """with_paid qilingan buyurtmalarning faqat summalari — filtr va jamilar uchun (to'liq obyektlar yuklanmaydi)."""
+    rows = qs.select_related(None).prefetch_related(None).values_list("pk", "status", "currency", "amount", "_paid", "_sold", "_sold_total")
+    return [MoneyRow(pk, status, cur, amount, paid or Decimal("0"), Order.open_debt_of(status, amount, paid, sold, sold_total))
+            for pk, status, cur, amount, paid, sold, sold_total in rows]
 
 
 def with_paid(qs):
@@ -57,7 +68,8 @@ def with_paid(qs):
     from apps.sales.models import Sale, SaleItem
 
     return qs.annotate(
-        _paid=Sum("transactions__order_amount", filter=Q(transactions__kind=Transaction.Kind.CLIENT_PAYMENT)),
+        _paid=Subquery(Transaction.objects.filter(order=OuterRef("pk"), kind=Transaction.Kind.CLIENT_PAYMENT).order_by()
+                       .values("order").annotate(s=Sum("order_amount")).values("s")),
         _sold=Exists(Sale.objects.filter(order=OuterRef("pk"), status="completed")),
         _sold_total=Coalesce(Subquery(SaleItem.objects.filter(sale__order=OuterRef("pk"), sale__status="completed").order_by()
                                       .values("sale__order").annotate(s=Sum("amount")).values("s")), ZERO_SUM)
@@ -83,13 +95,14 @@ def _copy_order(order, user):
 
 
 def totals(orders):
+    """orders — buyurtmalar yoki money_rows."""
     amount, paid, debt = MoneyBag(), MoneyBag(), MoneyBag()
     for o in orders:
         if o.status == Order.Status.CANCELLED:
             continue
         amount.add(o.amount, o.currency)
         paid.add(o.paid, o.currency)
-        debt.add(o.open_debt, o.currency)
+        debt.add(o.debt if isinstance(o, MoneyRow) else o.open_debt, o.currency)
     return {"amount": amount.as_dict(), "paid": paid.as_dict(), "debt": debt.as_dict()}
 
 
@@ -112,7 +125,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         _delete_order(instance)
 
     def get_queryset(self):
-        qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product", "production_orders")
+        qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product", "production_orders", "volumes__process")
         bid = current_branch_id()
         if bid:
             qs = qs.filter(branch_id=bid)
@@ -129,14 +142,14 @@ class OrderViewSet(viewsets.ModelViewSet):
             require_profit(request)
         qs = self.filter_queryset(self.get_queryset())
         if request.query_params.get("negative_profit") in ("1", "true"):
-            from .services import with_costing
+            from .services import iter_costings
 
-            qs = with_costing(qs)
-        orders = list(qs)
-        if request.query_params.get("negative_profit") in ("1", "true"):
-            orders = [o for o in orders if Decimal(order_costing(o)["profit"]) < 0]
-        data = self.get_serializer(orders, many=True).data
-        return Response({"count": len(orders), "results": data, "totals": totals(orders)})
+            rows = orders = [o for o, c in iter_costings(qs) if Decimal(c["profit"]) < 0]
+        else:
+            rows, orders = money_rows(qs), qs
+        # jami — filtrga tushgan hamma buyurtmadan, ro'yxat — so'ralgan sahifa
+        data = self.get_serializer(orders[page_slice(request, len(rows))], many=True).data
+        return Response({"count": len(rows), "results": data, "totals": totals(rows)})
 
     def perform_create(self, serializer):
         from apps.core.models import Branch

@@ -4,6 +4,7 @@ Asosiy qoida: so'm va USD hech qachon jim aylantirib qo'shilmaydi.
 Jamilar har doim valyuta bo'yicha alohida (MoneyBag) qaytariladi.
 Aylantirish faqat `convert()` orqali, aniq sana va kurs bilan.
 """
+from bisect import bisect_right
 from collections import defaultdict
 from contextvars import ContextVar
 from datetime import date as date_cls
@@ -95,6 +96,16 @@ def get_rate(on_date=None, currency="USD") -> Decimal:
     if cache is not None and key in cache:
         return cache[key]
     qs = ExchangeRate.objects.filter(currency=currency)
+    if cache is not None:
+        # bir so'rovda bir nechta sana kerak bo'lsa — shu valyutaning hamma kursi bir marta o'qiladi
+        misses = cache["misses", *key[:2]] = cache.get(("misses", *key[:2]), 0) + 1
+        if misses > 3:
+            rows = cache.get(("all", *key[:2]))
+            if rows is None:
+                rows = cache["all", *key[:2]] = list(qs.order_by("date").values_list("date", "usd_uzs"))
+            if rows:
+                cache[key] = rows[max(0, bisect_right(rows, on_date, key=lambda r: r[0]) - 1)][1]
+                return cache[key]
     rate = qs.filter(date__lte=on_date).order_by("-date").first()
     if rate is None:
         rate = qs.order_by("date").first()

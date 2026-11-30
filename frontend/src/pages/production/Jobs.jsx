@@ -7,7 +7,7 @@ import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '.
 import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import Icon, { IconBtn } from '../../components/Icon'
-import { SearchSelect } from '../../components/Controls'
+import { SearchSelect, useDebounced, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import ManualTaskForm from './ManualTask'
 import WageHint from './WageHint'
@@ -253,7 +253,8 @@ export function JobsTab({ onManual }) {
   const [manual, setManual] = useState(false)
   const [stamp, setStamp] = useState(0)
   const [f, setF] = useState({ search: '', status: '', kind: '' })
-  const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
+  const search = useDebounced(f.search)
+  const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, search, stamp }).filter(([, v]) => v !== '')), [f, search, stamp])
   const { data, error } = useFetch('/production/jobs/', params)
   const [sp, setSp] = useSearchParams()
   const [open, setOpen] = useState(() => Number(sp.get('job')) || null)   // havoladan: /production?tab=jobs&job=5
@@ -275,6 +276,7 @@ export function JobsTab({ onManual }) {
     }
     byOrder[key].jobs.push(j)
   }
+  const { rows: pageGroups, pager } = usePager(groups, 50, f.status + f.kind + search)
   return (
     <>
       <div className="stats">
@@ -301,7 +303,7 @@ export function JobsTab({ onManual }) {
           <table className="t">
             <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
-              {groups.map((g) => {
+              {pageGroups.map((g) => {
                 if (!g.code || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
                 const isOpen = !!exp[g.key]
                 const act = g.jobs.filter((j) => j.status !== 'cancelled')
@@ -334,6 +336,7 @@ export function JobsTab({ onManual }) {
             </tbody>
           </table>
         )}
+        {data && pager}
       </div>
       {open && <JobCard id={open} onClose={closeJob} onChanged={() => setStamp((s) => s + 1)} />}
       {manual && <ManualTaskForm onClose={() => setManual(false)} onSaved={(po) => { setManual(false); toast(tr('Topshiriq {n} yaratildi', { n: po.code })); onManual?.(po) }} />}

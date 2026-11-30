@@ -80,7 +80,7 @@ def client_debts():
             continue
         total = total + bag
         rows.append({"client": cid, "name": names[cid], "debt": bag.as_dict()})
-    rows.sort(key=lambda r: -Decimal(r["debt"]["UZS"]) - Decimal(r["debt"]["USD"]) * 10000)
+    rows.sort(key=lambda r: (-Decimal(r["debt"]["UZS"]) - Decimal(r["debt"]["USD"]) * 10000, r["name"], r["client"]))
     return {"rows": rows, "total": total.as_dict()}
 
 

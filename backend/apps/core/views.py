@@ -415,7 +415,7 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         from .models import AuditLog
 
-        qs = AuditLog.objects.select_related("user")
+        qs = AuditLog.objects.select_related("user__employee")
         p = self.request.query_params
         for f in ("entity", "entity_id", "user", "action"):
             if p.get(f):

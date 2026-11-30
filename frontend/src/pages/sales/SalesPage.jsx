@@ -10,7 +10,7 @@ import SaleForm from './SaleForm'
 import Profitability from './Profitability'
 import { PaymentDoc } from '../finance/Payments'
 import { printReceipt, printWaybill } from '../../components/Print'
-import { BulkMenu, DropMenu, SearchSelect, usePager } from '../../components/Controls'
+import { BulkMenu, DropMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions } from '../../currency'
@@ -231,13 +231,14 @@ function SalesList() {
   const openId = params.get('open')
   const fromOrderId = params.get('from_order')
   const fromOrder = useFetch(fromOrderId ? `/orders/${fromOrderId}/` : null)
-  const q = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
-  const { data, error } = useFetch('/sales/', q)
+  const search = useDebounced(f.search)
+  const q = useMemo(() => Object.fromEntries(Object.entries({ ...f, search }).filter(([, v]) => v !== '')), [f, search])
+  const pg = useServerPager(JSON.stringify(q))
+  const { data, error, loading } = useFetch('/sales/', { ...q, stamp, ...pg.params })
   const clients = useFetch(showFilter ? '/crm/counterparties/' : null, { is_active: true })
   const users = useFetch(showFilter ? '/auth/users-lookup/' : null)
   const warehouses = useFetch(showFilter ? '/warehouse/warehouses/' : null)
   const refresh = () => setStamp((s) => s + 1)
-  const { rows: pageRows, pager } = usePager(data?.results, 50, JSON.stringify(q))
   const toggleRow = (id) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   const bulk = async (action, confirmText) => {
     if (confirmText && !await confirmDialog(confirmText)) return
@@ -305,7 +306,7 @@ function SalesList() {
           <Stat label={tr("Qarz")} bag={data.totals.debt} />
         </div>
       )}
-      <div className="table-wrap">
+      <div className={'table-wrap' + (data && loading ? ' is-loading' : '')} aria-busy={loading}>
         <div className="table-toolbar">
           <b>{tr('Hammasi')} {data?.count ?? ''}</b>
           <BulkMenu count={selected.length} items={[
@@ -317,10 +318,9 @@ function SalesList() {
         </div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th style={{ width: 30 }}><input type="checkbox" checked={!!data.results.length && selected.length === data.results.length}
-              onChange={(e) => setSelected(e.target.checked ? data.results.map((x) => x.id) : [])} /></th><th>№</th><th>{tr("Sana")}</th><th>{tr("Mijoz")}</th><th>{tr("Asos")}</th><th className="num">{tr("Summa")}</th><th className="num">{tr("To'langan")}</th><th className="num">{tr("Qarz")}</th><th>{tr("Status")}</th><th>{tr("Sotuvchi")}</th></tr></thead>
+            <thead><tr><th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th><th>№</th><th>{tr("Sana")}</th><th>{tr("Mijoz")}</th><th>{tr("Asos")}</th><th className="num">{tr("Summa")}</th><th className="num">{tr("To'langan")}</th><th className="num">{tr("Qarz")}</th><th>{tr("Status")}</th><th>{tr("Sotuvchi")}</th></tr></thead>
             <tbody>
-              {pageRows.map((s) => (
+              {data.results.map((s) => (
                 <tr key={s.id} className="clickable" onClick={() => setParams({ open: s.id })}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggleRow(s.id)} /></td>
                   <td className="bold"><span className="link-like">{s.number}</span></td>
@@ -344,7 +344,7 @@ function SalesList() {
             </tfoot>
           </table>
         )}
-        {pager}
+        {pg.bar(data?.count)}
       </div>
       {fromOrderId && fromOrder.data && (
         <SaleForm order={fromOrder.data} onClose={() => setParams({})}

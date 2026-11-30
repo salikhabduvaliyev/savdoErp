@@ -10,7 +10,7 @@ from django.db.models import Q, Sum
 
 from apps.core.money import q2
 
-from .models import Employee, KpiResult, PayrollAdjustment, PieceworkEntry, Timesheet
+from .models import Employee, KpiResult, KpiScale, PayrollAdjustment, PieceworkEntry, Timesheet
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -44,17 +44,12 @@ def work_days(start, end, week_days=None, holidays=None):
     return sum(1 for d in days if d.isoweekday() in week_days and d.isoformat() not in once and d.isoformat()[5:] not in yearly)
 
 
-def employee_kpi_coefficient(employee, month):
-    """Xodimning shaxsiy KPI'lari, bo'lmasa bo'lim KPI'lari koeffitsiyentlari o'rtachasi."""
-    results = list(KpiResult.objects.filter(month=month, employee=employee, template__isnull=False).select_related("template"))
-    if not results and employee.department_id:
-        results = list(
-            KpiResult.objects.filter(month=month, employee__isnull=True, department=employee.department_id,
-                                     template__isnull=False).select_related("template")
-        )
+def kpi_coefficient(own, by_department, common_scale):
+    """Xodimning shaxsiy KPI'lari, bo'lmasa bo'lim KPI'lari koeffitsiyentlari o'rtachasi (shablonsiz KPI kirmaydi)."""
+    results = [r for r in own if r.template_id] or by_department
     if not results:
         return None
-    return sum((r.coefficient for r in results), ZERO) / len(results)
+    return sum((r.coefficient_by(common_scale) for r in results), ZERO) / len(results)
 
 
 def payroll_works(employee, month):
@@ -135,37 +130,49 @@ def payroll(month):
     # shu oyda ishlab, keyin ishdan ketgan xodimning haqi ham vedomostda qoladi
     worked = PieceworkEntry.objects.filter(date__gte=start, date__lt=end).values("employee_id")
     tabel = Timesheet.objects.filter(month=start).values("employee_id")
+    # hamma xodim bo'yicha bittadan so'rov (har xodimga alohida emas)
+    from apps.finance.models import Transaction
+
+    def by_employee(qs, *keys):
+        rows = qs.order_by().values_list("employee_id", *keys).annotate(s=Sum("amount"))
+        return {(r[:-1] if keys else r[0]): r[-1] or ZERO for r in rows}
+
+    pieces = by_employee(PieceworkEntry.objects.filter(date__gte=start, date__lt=end))
+    adjustments = by_employee(PayrollAdjustment.objects.filter(month=start), "kind")
+    payments = by_employee(Transaction.objects.filter(kind=Transaction.Kind.SALARY, date__gte=start, date__lt=end))  # kassadan, so'mda
+    sheets = {t.employee_id: t for t in Timesheet.objects.filter(month=start)}
+    own_kpi, dep_kpi = {}, {}
+    for r in KpiResult.objects.filter(month=start).select_related("template").prefetch_related("template__scale"):
+        if r.employee_id:
+            own_kpi.setdefault(r.employee_id, []).append(r)
+        elif r.department_id and r.template_id:
+            dep_kpi.setdefault(r.department_id, []).append(r)
+    common_scale = list(KpiScale.objects.filter(template__isnull=True))
     for emp in Employee.objects.filter(Q(is_active=True) | Q(pk__in=worked) | Q(pk__in=tabel)).select_related("department"):
-        piece = PieceworkEntry.objects.filter(employee=emp, date__gte=start, date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
+        piece = pieces.get(emp.id, ZERO)
         ts = None
         if emp.pay_system == Employee.PaySystem.PIECE:
             days = norm = None
             salary = ZERO
         else:
-            ts = Timesheet.objects.filter(employee=emp, month=start).first()
+            ts = sheets.get(emp.id)
             days = ts.days_worked if ts else auto_days(emp, start, end, cfg.week_days, cfg.holidays)
             norm = ts.working_days if ts else default_norm
             salary = (emp.base_salary * days / norm) if norm else ZERO
         salary, piece = q2(salary), q2(piece)
         accrued = salary + piece
 
-        coef = employee_kpi_coefficient(emp, start)
-        res = list(KpiResult.objects.filter(month=start, employee=emp).select_related("template"))
+        res = own_kpi.get(emp.id, [])
+        coef = kpi_coefficient(res, dep_kpi.get(emp.department_id, []), common_scale)
         kpis = [{"name": r.title, "plan": str(r.plan), "fact": str(r.fact), "unit": r.template.unit if r.template_id else "so'm",
                  "pct": str(r.achievement_pct),
                  "bonus_rate_pct": str(r.bonus_rate_pct) if r.bonus_rate_pct is not None else None,
                  "bonus": str(r.bonus_amount)} for r in res]
         bonus = emp.kpi_bonus_base * coef if coef is not None else ZERO
         bonus += sum((r.bonus_amount for r in res if r.rate_scale), ZERO)  # sotuv × foiz (shablonsiz KPI)
-        adj = {
-            k: PayrollAdjustment.objects.filter(employee=emp, month=start, kind=k).aggregate(s=Sum("amount"))["s"] or ZERO
-            for k in PayrollAdjustment.Kind.values
-        }
+        adj = {k: adjustments.get((emp.id, k), ZERO) for k in PayrollAdjustment.Kind.values}
         bonus += adj["bonus"]
-        from apps.finance.models import Transaction
-
-        paid = Transaction.objects.filter(kind=Transaction.Kind.SALARY, employee=emp, date__gte=start, date__lt=end) \
-            .aggregate(s=Sum("amount"))["s"] or ZERO  # kassadan to'langan (so'mda yuritiladi)
+        paid = payments.get(emp.id, ZERO)
         net = accrued + bonus - adj["advance"] - adj["deduction"] - paid
         row = {
             "employee": emp.id, "name": emp.full_name,
@@ -275,17 +282,16 @@ def accrue_order_tariffs(order, sale, fields=None):
     return n
 
 
-def planned_tariffs(order):
+def planned_tariffs(order, data):
     """Sotilmagan buyurtmada tanlangan komandalar (Montaj ...) haqi: [{name, people, kv, rate, amount}] — sotilganda yoziladi.
-    Komanda tanlanmagan maydon ro'yxatda bo'lmaydi; tarif kiritilmagan bo'lsa rate = 0."""
+    Komanda tanlanmagan maydon ro'yxatda bo'lmaydi; tarif kiritilmagan bo'lsa rate = 0. data — CostingData."""
     from apps.core.custom_fields import employee_ids
-    from apps.core.models import CustomField
     from apps.orders.services import order_kv
 
-    out, kv = [], order_kv(order)["total"]
-    for f in CustomField.objects.filter(entity="order", type=CustomField.Type.EMPLOYEES).select_related("tariff"):
-        ids = employee_ids((order.extra or {}).get(f.key))
-        people = list(Employee.objects.filter(pk__in=ids).values_list("full_name", flat=True)) if ids else []
+    out, kv = [], order_kv(order, data.production_fields)["total"]
+    for f in data.crew_fields:
+        ids = set(employee_ids((order.extra or {}).get(f.key)))
+        people = [name for pk, name in data.employees if pk in ids] if ids else []
         if not people:
             continue
         t = getattr(f, "tariff", None)

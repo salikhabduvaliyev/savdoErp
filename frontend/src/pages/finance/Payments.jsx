@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { BulkMenu, SearchSelect, usePager } from '../../components/Controls'
+import { BulkMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
@@ -305,15 +305,16 @@ export default function Payments({ onChanged }) {
   const [showFilter, setShowFilter] = useState(false)
   const empty = { date_from: '', date_to: '', account: '', direction: '', counterparty: '', search: '', category: '' }
   const [f, setF] = useState(empty)
-  const q = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, x]) => x !== '')), [f, stamp])
-  const { data, error } = useFetch('/finance/transactions/', q)
+  const search = useDebounced(f.search)
+  const q = useMemo(() => Object.fromEntries(Object.entries({ ...f, search }).filter(([, x]) => x !== '')), [f, search])
+  const pg = useServerPager(JSON.stringify(q))
+  const { data, error, loading } = useFetch('/finance/transactions/', { ...q, stamp, ...pg.params })
   const accounts = useFetch('/finance/accounts/', { stamp })
   const cps = useFetch(showFilter ? '/crm/counterparties/' : null, { is_active: true })
   const cats = useFetch(showFilter ? '/finance/categories/' : null)
   const [doc, setDoc] = useState(null)
   const [transfer, setTransfer] = useState(false)
   const [selected, setSelected] = useState([])
-  const { rows, pager } = usePager(data?.results, 50, JSON.stringify(q))
   const reload = () => { setStamp((s) => s + 1); onChanged?.() }
   const removeSel = async () => {
     if (!await confirmDialog(t("Tanlangan to'lovlar o'chirilsinmi?"))) return
@@ -360,21 +361,21 @@ export default function Payments({ onChanged }) {
         </div>
       )}
       {!data ? <Loading error={error} /> : (
-        <div className="table-wrap">
+        <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
           <div className="table-toolbar">
-            <b>{t('Hammasi')} {data.results.length}</b>
+            <b>{t('Hammasi')} {data.count}</b>
             {canDelete(user, 'finance') && <BulkMenu count={selected.length} items={[{ label: t("O'chirish"), danger: true, onClick: removeSel }]} />}
           </div>
           <table className="t">
             <thead>
               <tr>
-                <th style={{ width: 30 }}><input type="checkbox" checked={!!data.results.length && selected.length === data.results.length} onChange={(e) => setSelected(e.target.checked ? data.results.map((x) => x.id) : [])} /></th>
+                <th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th>
                 <th>{t('Hujjat turi')}</th><th>№</th><th>{t('Sana')}</th><th>{t('Kontragent')}</th><th>{t('Hisob')}</th>
                 <th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th>{t('Valyuta')}</th><th>{t('Asos')}</th><th>{t("To'lov maqsadi")}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((x) => (
+              {data.results.map((x) => (
                 <tr key={x.id} className="clickable" onClick={() => !x.pair && setDoc({ item: x })}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(x.id)} onChange={() => setSelected((s) => (s.includes(x.id) ? s.filter((y) => y !== x.id) : [...s, x.id]))} /></td>
                   <td>{t(x.doc_type)}</td>
@@ -399,7 +400,7 @@ export default function Payments({ onChanged }) {
               <tr><td colSpan={6}>{t('Jami (valyuta bo\'yicha)')}</td><td className="num green"><MoneyBag bag={data.in} /></td><td className="num red"><MoneyBag bag={data.out} /></td><td colSpan={3} /></tr>
             </tfoot>
           </table>
-          {pager}
+          {pg.bar(data.count)}
         </div>
       )}
       {doc && <PaymentDoc key={doc.item?.id || doc.direction + doc.kind} direction={doc.direction} accountKind={doc.kind} item={doc.item}

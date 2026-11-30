@@ -265,14 +265,16 @@ def default_warehouse():
     return Warehouse.objects.order_by("id").first()
 
 
-def sale_unit_price(material, client=None, currency=None, day=None):
-    """Tovarning sotuv narxi: mijozning narx turi, bo'lmasa standart narx turi (currency — kerakli valyuta); yo'q bo'lsa None."""
+def sale_unit_price(material, client=None, currency=None, day=None, data=None):
+    """Tovarning sotuv narxi: mijozning narx turi, bo'lmasa standart narx turi (currency — kerakli valyuta); yo'q bo'lsa None.
+    data — CostingData (narxlar oldindan yuklangan)."""
     from apps.core.money import RateNotFound, convert
 
     from .models import PriceType
 
-    for pt in (client.price_type if client is not None else None, PriceType.objects.filter(is_default=True).first()):
-        price = material.price_for(pt)
+    default = data.default_price_type if data is not None else PriceType.objects.filter(is_default=True).first()
+    for pt in (client.price_type if client is not None else None, default):
+        price = data.price(material, pt) if data is not None else material.price_for(pt)
         if price:
             try:
                 return Decimal(convert(price, pt.currency, currency or material.currency, day or timezone.localdate()))

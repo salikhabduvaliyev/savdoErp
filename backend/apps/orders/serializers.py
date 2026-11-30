@@ -77,9 +77,11 @@ class OrderSerializer(serializers.ModelSerializer):
     kv = serializers.SerializerMethodField()
 
     def get_kv(self, obj):
-        from .services import order_kv
+        from .services import order_kv, production_fields
 
-        r = order_kv(obj)
+        if not hasattr(self, "_kv_fields"):
+            self._kv_fields = production_fields()  # ro'yxatdagi hamma buyurtma uchun bir marta
+        r = order_kv(obj, self._kv_fields)
         return {k: str(v.normalize()) for k, v in r.items()}
     production_orders = serializers.SerializerMethodField()
     production_pending = serializers.SerializerMethodField()

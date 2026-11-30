@@ -79,18 +79,10 @@ export function SearchSelect({ value, onChange, options, placeholder, empty, dis
 const PAGE_KEY = 'erp.pageSize'
 const readSize = (d) => { try { return Number(localStorage.getItem(PAGE_KEY)) || d } catch { return d } }
 
-/** Sahifalash (MoySklad: 1–50 / 345, 25 · 50 · 100): const { rows, pager } = usePager(data, 50, resetKey) */
-export function usePager(items, size0 = 50, resetKey) {
-  const [page, setPage] = useState(0)
-  const [size, setSizeState] = useState(() => readSize(size0))
-  const setSize = (n) => { setSizeState(n); setPage(0); try { localStorage.setItem(PAGE_KEY, String(n)) } catch { /* ignore */ } }
-  const total = items?.length || 0
+function PagerBar({ total, page: p, size, setPage, setSize }) {
+  if (!total) return null
   const pages = Math.max(1, Math.ceil(total / size))
-  const [prevKey, setPrevKey] = useState(resetKey)
-  if (prevKey !== resetKey) { setPrevKey(resetKey); setPage(0) }
-  const p = Math.min(page, pages - 1)
-  const rows = (items || []).slice(p * size, p * size + size)
-  const pager = total ? (
+  return (
     <div className="pager">
       <span className="pager-sizes">
         {[25, 50, 100].map((n) => <button key={n} className={n === size ? 'active' : ''} onClick={() => setSize(n)}>{n}</button>)}
@@ -102,7 +94,58 @@ export function usePager(items, size0 = 50, resetKey) {
       <button className="icon-act" disabled={p >= pages - 1} onClick={() => setPage(p + 1)} title={t('Keyingi')}><Icon name="chevron-right" size={15} /></button>
       <button className="icon-act" disabled={p >= pages - 1} onClick={() => setPage(pages - 1)} title={t('Oxirgi')}>»</button>
     </div>
-  ) : null
+  )
+}
+
+/** Qiymat yozib bo'linguncha kutadi (qidiruvda har harfga so'rov ketmasin) */
+export function useDebounced(value, ms = 300) {
+  const [v, setV] = useState(value)
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms)
+    return () => clearTimeout(id)
+  }, [value, ms])
+  return v
+}
+
+/** Serverdan sahifalab olinadigan ro'yxat: const pg = useServerPager(filtr kaliti) → so'rovga ...pg.params, pastda pg.bar(data?.count).
+ *  stamp (qayta yuklash belgisi) kalitga kirmaydi — saqlashdan keyin shu sahifada qolinadi. */
+export function useServerPager(resetKey, size0 = 50) {
+  const [page, setPage] = useState(0)
+  const [size, setSizeState] = useState(() => readSize(size0))
+  const setSize = (n) => { setSizeState(n); setPage(0); try { localStorage.setItem(PAGE_KEY, String(n)) } catch { /* ignore */ } }
+  const [prevKey, setPrevKey] = useState(resetKey)
+  const changed = prevKey !== resetKey
+  if (changed) { setPrevKey(resetKey); setPage(0) }
+  const p = changed ? 0 : page
+  return {
+    params: { page: p + 1, page_size: size },
+    bar: (total) => {
+      const last = Math.max(0, Math.ceil((total || 0) / size) - 1) // oxirgi sahifadagi yozuvlar o'chirilgan bo'lsa server oxirgisini beradi
+      return <PagerBar total={total || 0} page={Math.min(p, last)} size={size} setPage={setPage} setSize={setSize} />
+    },
+  }
+}
+
+/** Sarlavhadagi belgi: ko'rinib turgan sahifadagi qatorlarni tanlash / bekor qilish */
+export function SelectPage({ rows, selected, setSelected }) {
+  const ids = rows.map((r) => r.id)
+  const all = ids.length > 0 && ids.every((id) => selected.includes(id))
+  return <input type="checkbox" checked={all} title={t('Shu sahifadagi hammasi')} aria-label={t('Shu sahifadagi hammasi')}
+    onChange={() => setSelected((s) => (all ? s.filter((id) => !ids.includes(id)) : [...new Set([...s, ...ids])]))} />
+}
+
+/** Sahifalash (MoySklad: 1–50 / 345, 25 · 50 · 100): const { rows, pager } = usePager(data, 50, resetKey) */
+export function usePager(items, size0 = 50, resetKey) {
+  const [page, setPage] = useState(0)
+  const [size, setSizeState] = useState(() => readSize(size0))
+  const setSize = (n) => { setSizeState(n); setPage(0); try { localStorage.setItem(PAGE_KEY, String(n)) } catch { /* ignore */ } }
+  const total = items?.length || 0
+  const pages = Math.max(1, Math.ceil(total / size))
+  const [prevKey, setPrevKey] = useState(resetKey)
+  if (prevKey !== resetKey) { setPrevKey(resetKey); setPage(0) }
+  const p = Math.min(page, pages - 1)
+  const rows = (items || []).slice(p * size, p * size + size)
+  const pager = <PagerBar total={total} page={p} size={size} setPage={setPage} setSize={setSize} />
   return { rows, pager, page: p, size }
 }
 

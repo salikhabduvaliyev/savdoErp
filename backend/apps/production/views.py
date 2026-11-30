@@ -446,6 +446,14 @@ class ProductionOrderItemSerializer(serializers.ModelSerializer):
         return obj.order_item.unit
 
     def get_produced(self, obj):
+        loaded = services.active_jobs(obj)
+        if loaded is not None:
+            if obj.techcard_id:
+                s = sum(j.produced_qty for j in loaded if j.po_item_id == obj.pk or (
+                    j.po_item_id is None and j.techcard_id == obj.techcard_id))
+            else:
+                s = sum(j.qty for j in loaded if j.po_item_id == obj.pk and j.status == ProductionJob.Status.DONE)
+            return str(s or 0)
         jobs = obj.production_order.jobs.exclude(status=ProductionJob.Status.CANCELLED)
         if obj.techcard_id:
             s = jobs.filter(Q(po_item=obj) | Q(po_item__isnull=True, techcard=obj.techcard)).aggregate(s=Sum("produced_qty"))["s"]
@@ -477,6 +485,8 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
         read_only_fields = ["status", "manual_number", "client"]
 
     def get_jobs_count(self, obj):
+        if "jobs" in getattr(obj, "_prefetched_objects_cache", {}):
+            return sum(1 for j in obj.jobs.all() if j.status != ProductionJob.Status.CANCELLED)
         return obj.jobs.exclude(status=ProductionJob.Status.CANCELLED).count()
 
     def get_stages(self, obj):
@@ -485,7 +495,8 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
                  "employee": ", ".join(e.full_name for e in s.operation.employees.all())
                  or (s.operation.employee.full_name if s.operation.employee_id else None),
                  "unit": s.operation.get_unit_display(), "qty": str(s.qty)}
-                for s in obj.stages.select_related("operation__department", "operation__employee")]
+                for s in (obj.stages.all() if "stages" in getattr(obj, "_prefetched_objects_cache", {})
+                          else obj.stages.select_related("operation__department", "operation__employee"))]
 
     def validate(self, attrs):
         items = attrs.get("items")
@@ -640,6 +651,10 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = ProductionOrder.objects.select_related("client_order", "client").prefetch_related("items__techcard__product")
+        if self.action == "list":  # faqat ro'yxatda: amallardan keyin kartochka doim bazadan o'qiladi
+            qs = qs.select_related("process").prefetch_related(
+                "jobs", "items__product", "items__process", "items__order_item", "stages__operation__department",
+                "stages__operation__employee", "stages__operation__employees")
         bid = current_branch_id()
         return qs.filter(branch_id=bid) if bid else qs
 
@@ -1023,6 +1038,9 @@ class JobViewSet(viewsets.ModelViewSet):
         qs = ProductionJob.objects.select_related(
             "techcard__product", "order__client", "production_order__client", "materials_warehouse", "products_warehouse", "po_item"
         ).prefetch_related("tasks__operation", "tasks__department")
+        if self.action == "list":
+            qs = qs.select_related("process", "po_item__order_item", "po_item__product", "po_item__techcard__product") \
+                .prefetch_related("order__files", "production_order__files")
         bid = current_branch_id()
         return qs.filter(branch_id=bid) if bid else qs
 
@@ -1067,6 +1085,9 @@ class TaskViewSet(viewsets.ModelViewSet):
                                                     "job__order__client", "job__production_order__client", "job__po_item")
               .prefetch_related("job__tasks__department", "job__techcard__materials__material", "job__tasks__operation",
                                 "order__estimates__materials__material", "order__reservations"))
+        if self.action == "list":
+            qs = qs.select_related("operation__employee", "job__po_item__order_item") \
+                .prefetch_related("employees", "operation__employees", "order__files", "job__production_order__files")
         user = self.request.user
         if user.own_department_only:
             qs = qs.filter(self._own_tasks(user))
@@ -1239,7 +1260,7 @@ def labor(request):
 def status_board(request):
     """Ishlab chiqarish holati: faol topshiriqlar × bosqichlar."""
     qs = ProductionJob.objects.exclude(status__in=[ProductionJob.Status.CANCELLED]).select_related(
-        "techcard__product", "order__client").prefetch_related("tasks__operation", "tasks__department")
+        "techcard__product", "order__client", "production_order", "po_item__order_item").prefetch_related("tasks__operation", "tasks__department")
     if request.query_params.get("all") not in ("1", "true"):
         qs = qs.exclude(status=ProductionJob.Status.DONE)
     bid = current_branch_id()

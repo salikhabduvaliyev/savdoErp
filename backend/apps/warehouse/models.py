@@ -109,6 +109,13 @@ class Material(TenantModel, TimeStamped):
     def save(self, *args, **kwargs):
         if not self.code:
             self.code = next_product_code()
+        if self.pk and not self.is_stocked:
+            old = type(self).objects.filter(pk=self.pk).values("purchase_price", "currency").first()
+            if old and old["purchase_price"] > 0 and (old["purchase_price"] != Decimal(str(self.purchase_price or 0))
+                                                      or old["currency"] != self.currency):
+                from apps.sales.services import freeze_service_cost
+
+                freeze_service_cost(self, old["purchase_price"], old["currency"])
         super().save(*args, **kwargs)
 
     @property

@@ -1745,11 +1745,8 @@
   "Olingan va ushlangan": "Получено и удержано",
   "Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling": "Заказ продан — сумму изменить нельзя. Чтобы изменить, снимите отметку «Проведено» в продаже",
   "Ombordagi haqiqiy sarf bilan farqi": "Разница с фактическим расходом со склада",
-  "Xizmat kirim narxi × kv (ish haqi va xarajat yozilmagan)": "Закупочная цена услуги × м² (зарплата и расходы не внесены)",
   "Sotuv summasi (foyda shundan)": "Сумма продажи (прибыль от неё)",
   "Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.": "Заказ продан: материалы и товары — по фактической себестоимости списания. Прибыль совпадает с отчётами «Прибыльность» и «Прибыли и убытки».",
-  "Foyda = sotuv − haqiqiy tannarx (material + ish haqi + montaj + buyurtma xarajatlari). Xizmat kirim narxi faqat buyurtmada ish haqi va xarajat yozilmagan bo'lsa ishlatiladi. Ijara, oklad kabi umumiy xarajatlar — Moliya → Foyda va zarar.": "Прибыль = продажа − фактическая себестоимость (материалы + зарплата + монтаж + расходы заказа). Закупочная цена услуги применяется, только если в заказе нет зарплаты и расходов. Общие расходы (аренда, оклады) — в разделе Финансы → Прибыли и убытки.",
-  "Tushum va tannarx buyurtma sotilganda hisoblanadi (Foydalilik bilan bir xil). Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish haqi — buyurtma tannarxida.": "Выручка и себестоимость учитываются при продаже заказа (как в «Прибыльности»). Оклады и KPI — по начислению; выплата сотруднику из кассы второй раз расходом не считается. Оплата выполненной работы — в себестоимости заказа.",
   "Hali sotilmagan buyurtmalar: {n}": "Ещё не проданные заказы: {n}",
   "Kutilayotgan foyda": "Ожидаемая прибыль",
   "sotilganda tushum va foydaga qo'shiladi": "войдут в выручку и прибыль после продажи",
@@ -1758,5 +1755,12 @@
   "Sotilgan buyurtmalar": "Проданные заказы",
   "Oylik: oklad va KPI (hisoblangan)": "Зарплата: оклады и KPI (начислено)",
   "Buyurtmasiz topshiriqlar (T-…)": "Задания без заказа (T-…)",
-  "Bekor qilingan buyurtmalar": "Отменённые заказы"
+  "Bekor qilingan buyurtmalar": "Отменённые заказы",
+  "Foyda = sotuv − tannarx. Ishlab chiqarish xizmati tannarxi = kv × kirim narxi (Tovarlar → Ishlab chiqarish xizmati → Xarid narxi), ish haqi va montaj shu narx ichida. Material, tovar va buyurtma xarajatlari haqiqiy summada. Ijara, oklad kabi umumiy xarajatlar — Moliya → Foyda va zarar.": "Прибыль = продажа − себестоимость. Себестоимость услуги производства = м² × закупочная цена (Товары → Ishlab chiqarish xizmati → Закупочная цена), зарплата и монтаж входят в эту цену. Материалы, товары и расходы заказа — по факту. Общие расходы (аренда, оклады) — в разделе Финансы → Прибыли и убытки.",
+  "Tushum va tannarx buyurtma sotilganda hisoblanadi (Foydalilik bilan bir xil). Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish haqi buyurtma tannarxida: xizmat kirim narxi (kv × narx) ichida, narx kiritilmagan bo'lsa haqiqiy summada.": "Выручка и себестоимость учитываются при продаже заказа (как в «Прибыльности»). Оклады и KPI — по начислению; выплата сотруднику из кассы второй раз расходом не считается. Оплата выполненной работы входит в себестоимость заказа: в закупочную цену услуги (м² × цена), а если цена не указана — по факту.",
+  "Ishlab chiqarish xizmati": "Услуга производства",
+  "Haqiqiy ish haqi va xizmatlar {s} — shu narx ichida, qayta qo'shilmaydi": "Фактическая зарплата и услуги {s} — входят в эту цену, повторно не добавляются",
+  "kirim narxidan ko'p — narxni tekshiring": "больше закупочной цены — проверьте цену",
+  "Boshqa xizmatlar (kirim narxida)": "Другие услуги (по закупочной цене)",
+  "Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati (kv × kirim narxi) + Xarajatlar + Tovarlar). Kirim narxi kiritilmagan bo'lsa — haqiqiy ish haqi va xizmatlar olinadi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.": "Чистая прибыль = сумма договора − (материалы + услуга производства (м² × закупочная цена) + расходы + товары). Если закупочная цена не указана — берутся фактическая зарплата и услуги. A, B — курс на дату заказа; C — на дату расхода; D — на дату сдельной записи."
 }

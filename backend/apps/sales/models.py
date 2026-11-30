@@ -106,6 +106,8 @@ class SaleItem(TenantModel):
     discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
     amount = money_field(editable=False)
     cost_amount = money_field(editable=False, help_text="Tannarx (sotuv valyutasida) — yakunlanganda yoziladi")
+    cost_price = money_field(null=True, blank=True, default=None, max_digits=18, decimal_places=4, editable=False,
+                             help_text="Xizmatning sotilgan paytdagi kirim narxi (1 birlik, sotuv valyutasida); bo'sh — hozirgi narx")
     no_stock = models.BooleanField(default=False, help_text="Ishlab chiqarishda ombordan chiqarilgan — sotuvda qayta chiqim qilinmaydi")
     position = models.PositiveSmallIntegerField(default=0)
 

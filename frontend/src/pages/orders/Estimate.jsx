@@ -259,12 +259,20 @@ export default function Estimate({ order }) {
         <table className="t cost-sum">
           <tbody>
             <tr><td>{t("Materiallar (smeta A + qo'shimcha)")}</td><td className="num">{money(sm.materials, data.currency)}</td></tr>
-            {Number(sm.services) > 0 && <tr><td>{t('Xizmatlar (smeta B)')}</td><td className="num">{money(sm.services, data.currency)}</td></tr>}
-            <tr><td>{t('Ish haqi (ishbay, D)')}</td><td className="num">{money(sm.labor, data.currency)}</td></tr>
+            {Number(sm.service_norm) > 0 ? (
+              <tr><td>{t('Ishlab chiqarish xizmati')}: {qty(sm.kv)} m² × {money(sm.service_unit, data.currency)}
+                <div className={'small ' + (Number(sm.labor_total) > Number(sm.service_norm) ? 'amber' : 'muted')}>
+                  {t("Haqiqiy ish haqi va xizmatlar {s} — shu narx ichida, qayta qo'shilmaydi", { s: money(sm.labor_total, data.currency) })}
+                  {Number(sm.labor_total) > Number(sm.service_norm) && <> · {t("kirim narxidan ko'p — narxni tekshiring")}</>}
+                </div></td><td className="num">{money(sm.service_norm, data.currency)}</td></tr>
+            ) : <>
+              {Number(sm.services) > 0 && <tr><td>{t('Xizmatlar (smeta B)')}</td><td className="num">{money(sm.services, data.currency)}</td></tr>}
+              <tr><td>{t('Ish haqi (ishbay, D)')}</td><td className="num">{money(sm.labor, data.currency)}</td></tr>
+            </>}
+            {Number(sm.other_services) > 0 && <tr><td>{t('Boshqa xizmatlar (kirim narxida)')}</td><td className="num">{money(sm.other_services, data.currency)}</td></tr>}
             <tr><td>{t('Xarajatlar (C)')}</td><td className="num">{money(sm.expenses, data.currency)}</td></tr>
             {Number(sm.goods) > 0 && <tr><td>{t('Tovar va mahsulotlar (P)')}</td><td className="num">{money(sm.goods, data.currency)}</td></tr>}
             {Math.abs(Number(sm.fact_diff)) >= 1 && <tr><td>{t("Ombordagi haqiqiy sarf bilan farqi")}</td><td className="num">{money(sm.fact_diff, data.currency, { sign: true })}</td></tr>}
-            {Number(sm.service_norm) > 0 && <tr><td>{t("Xizmat kirim narxi × kv (ish haqi va xarajat yozilmagan)")}</td><td className="num">{money(sm.service_norm, data.currency)}</td></tr>}
             <tr className="bold"><td>{t('Jami tannarx')}</td><td className="num">{money(data.cost, data.currency)}</td></tr>
             <tr><td>{t('Shartnoma summasi')}</td><td className="num">{money(data.amount, data.currency)}</td></tr>
             {data.sold_total !== null && Math.abs(Number(data.sold_total) - Number(data.amount)) >= 1 && (
@@ -275,7 +283,7 @@ export default function Estimate({ order }) {
         </table>
         {Object.keys(data.total).length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{t("Tannarx (valyuta bo'yicha)")}: <MoneyBag bag={data.total} inline /></div>}
         {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.")}</div>}
-        <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Xizmatlar + Ish haqi + Xarajatlar + Tovarlar). A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
+        <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati (kv × kirim narxi) + Xarajatlar + Tovarlar). Kirim narxi kiritilmagan bo'lsa — haqiqiy ish haqi va xizmatlar olinadi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>
     </>
   )

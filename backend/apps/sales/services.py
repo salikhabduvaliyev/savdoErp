@@ -208,11 +208,13 @@ def complete_sale(sale):
         else:
             # buyurtmali sotuvda xizmat tannarxi jonli hisoblanadi (sale_line_costs): keyin yozilgan haq va xarajat ham kiradi;
             # buyurtmasiz xizmat — kirim narxi bo'yicha
-            it.cost_amount = ZERO
-            if not sale.order_id and it.product_id and it.product.purchase_price:
-                it.cost_amount = convert(it.qty * it.product.purchase_price, it.product.currency, sale.currency,
-                                         sale.date).quantize(Decimal("0.01"))
-            it.save(update_fields=["cost_amount"])
+            it.cost_amount, it.cost_price = ZERO, None
+            unit = service_unit_cost(it, sale)
+            if unit > 0:
+                it.cost_price = unit.quantize(Decimal("0.0001"))  # narx keyin o'zgarsa, bu sotuv foydasi o'zgarmaydi
+                if not sale.order_id:
+                    it.cost_amount = (it.qty * it.cost_price).quantize(Decimal("0.01"))
+            it.save(update_fields=["cost_amount", "cost_price"])
     sale.status = Sale.Status.COMPLETED
     sale.completed_at = timezone.now()
     sale.save(update_fields=["status", "completed_at", "updated_at"])
@@ -280,11 +282,31 @@ def register_payment(sale, *, account, amount, date=None, description="", user=N
     return t
 
 
+def service_unit_cost(item, sale=None):
+    """Sotuvdagi xizmat qatorining 1 birlik kirim narxi (sotuv valyutasida); narx yo'q bo'lsa 0."""
+    if not item.product_id or item.product.is_stocked:
+        return ZERO
+    if item.cost_price is not None:
+        return item.cost_price
+    if not item.product.purchase_price:
+        return ZERO
+    sale = sale or item.sale
+    return Decimal(convert(item.product.purchase_price, item.product.currency, sale.currency, sale.date))
+
+
+def freeze_service_cost(product, price, currency):
+    """Xizmat kirim narxi o'zgaryapti: narxi hali saqlanmagan sotilgan qatorlar eski narxda qoladi."""
+    for i in SaleItem.objects.filter(product=product, sale__status=Sale.Status.COMPLETED, cost_price__isnull=True) \
+            .select_related("sale"):
+        unit = Decimal(convert(price, currency, i.sale.currency, i.sale.date)).quantize(Decimal("0.0001"))
+        SaleItem.objects.filter(pk=i.pk).update(cost_price=unit)
+
+
 def sale_line_costs(sale):
     """Yakunlangan sotuv qatorlari tannarxi: {item_id: summa} (sotuv valyutasida). Foydaning yagona manbasi.
 
     Ombordagi tovar/material — haqiqiy chiqim tannarxi. Buyurtmali sotuvda jami = buyurtma tannarxi (order_costing):
-    materialdan tashqari qismi (ish haqi, montaj, xarajatlar ...) xizmat qatorlariga summasi ulushida bo'linadi."""
+    "Ishlab chiqarish xizmati" qatoriga kv × kirim narxi va buyurtma xarajatlari tushadi, boshqa xizmatga — o'z kirim narxi."""
     items = list(sale.items.all())
     costs = {i.id: i.cost_amount for i in items}
     if sale.status != Sale.Status.COMPLETED or not sale.order_id or not items:
@@ -297,10 +319,12 @@ def sale_line_costs(sale):
 
     target = Decimal(order_costing(sale.order)["cost"]) - sum((i.cost_amount for o in others for i in o.items.all()), ZERO)
     services = [i for i in items if not i.no_stock and not (i.product_id and i.product.is_stocked)]
+    made = [i for i in services if i.product_id and i.product.system_code == "production_service"]
+    priced = [i for i in services if i not in made and service_unit_cost(i, sale) > 0]
     for i in services:
-        costs[i.id] = ZERO
+        costs[i.id] = (i.qty * service_unit_cost(i, sale)).quantize(Decimal("0.01")) if i in priced else ZERO
     rest = target - sum(costs.values(), ZERO)
-    lines = services or items
+    lines = made or [i for i in services if i not in priced] or services or items
     weight = sum((i.amount for i in lines), ZERO)
     given = ZERO
     for n, i in enumerate(lines):
@@ -364,7 +388,7 @@ def unpost_sale(sale):
     allow = SystemSettings.load().allow_negative_stock
     for mv in StockMove.objects.filter(sale=sale).select_related("material", "warehouse").order_by("-id"):
         _reverse(mv, allow)
-    sale.items.update(cost_amount=ZERO)
+    sale.items.update(cost_amount=ZERO, cost_price=None)
     sale.tariff_entries.all().delete()
     sale.status = Sale.Status.DRAFT
     sale.completed_at = None

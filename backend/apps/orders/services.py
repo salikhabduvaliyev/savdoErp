@@ -224,7 +224,7 @@ def order_costing(order: Order) -> dict:
     # Sotilgan buyurtma: material va tovarlar — ombordan haqiqatda chiqqani bo'yicha (reja bilan farqi alohida qator).
     # Ombor harakati umuman yo'q smeta materiali (hisobi yuritilmagan) smeta narxida qoladi.
     sold = [s for s in order.sales.all() if s.status == Sale.Status.COMPLETED]
-    revenue, fact_diff, norm_cost = order.amount, ZERO, ZERO
+    revenue, fact_diff = order.amount, ZERO
     if sold:
         revenue = sum((i.amount for s in sold for i in s.items.all()), ZERO) - sum((s.discount or ZERO for s in sold), ZERO)
         real, used, sold_qty, pos_qty = {}, set(), {}, {}
@@ -247,13 +247,41 @@ def order_costing(order: Order) -> dict:
             if not tracked:
                 fact += conv(m.amount, m.currency, order.date)
         fact_diff = fact - (a_conv + x_conv + p_conv)
-        if not (b_conv or c_conv or d_conv):
-            # ish haqi ham, xarajat ham yozilmagan — xizmatning kirim narxi × miqdor
-            norm_cost = sum((conv(i.qty * i.product.purchase_price, i.product.currency, s.date)
-                             for s in sold for i in s.items.all() if i.product_id and not i.product.is_stocked), ZERO)
-        if q2(fact_diff) or norm_cost:
-            total_bag.add(fact_diff + norm_cost, cur)
-        cost += fact_diff + norm_cost
+
+    # "Ishlab chiqarish xizmati" tannarxi = jami kv × kirim narxi. Ish haqi (bosqich, montaj) va smeta xizmatlari (B) shu narx
+    # ichida — tannarxga qayta qo'shilmaydi (oylikda hisoblanaveradi). Kirim narxi yo'q bo'lsa — haqiqiy ish haqi va B.
+    from apps.sales.services import service_unit_cost
+    from apps.warehouse.models import Material
+
+    def sold_unit(item, sale):
+        try:
+            return service_unit_cost(item, sale)
+        except RateNotFound as e:
+            warnings.append(str(e))
+            return ZERO
+
+    kv = order_kv(order)["total"]
+    norm_unit = extra_services = ZERO
+    sold_services = [(i, s) for s in sold for i in s.items.all() if i.product_id and not i.product.is_stocked]
+    made = [(i, s) for i, s in sold_services if i.product.system_code == "production_service"]
+    if kv > 0 and made:
+        norm_unit = sold_unit(*made[0])
+    elif kv > 0:
+        svc = Material.objects.filter(system_code="production_service", purchase_price__gt=0).first()
+        norm_unit = conv(svc.purchase_price, svc.currency, order.date) if svc else ZERO
+    norm_cost = kv * norm_unit
+    if sold:
+        extra_services = sum((i.qty * sold_unit(i, s) for i, s in sold_services if i.product.system_code != "production_service"), ZERO)
+    else:
+        extra_services = sum((conv(i.qty * i.product.purchase_price, i.product.currency, order.date) for i in order.items.all()
+                              if i.product_id and not i.product.is_stocked and i.product.system_code != "production_service"), ZERO)
+    labor_total = b_conv + d_conv
+    if norm_cost:
+        total_bag = a_bag + x_bag + c_bag + p_bag
+        cost -= labor_total
+    cost += fact_diff + norm_cost + extra_services
+    if q2(fact_diff + norm_cost + extra_services):
+        total_bag.add(fact_diff + norm_cost + extra_services, cur)
     profit = revenue - cost
     margin = (profit / revenue * 100) if revenue else ZERO
     try:
@@ -278,7 +306,9 @@ def order_costing(order: Order) -> dict:
         },
         "summary": {"materials": str(q2(a_conv + x_conv)), "services": str(q2(b_conv)), "labor": str(q2(d_conv)),
                     "expenses": str(q2(c_conv)), "goods": str(q2(p_conv)),
-                    "fact_diff": str(q2(fact_diff)), "service_norm": str(q2(norm_cost))},
+                    "fact_diff": str(q2(fact_diff)), "service_norm": str(q2(norm_cost)),
+                    "service_unit": str(q2(norm_unit)), "kv": f"{kv.normalize():f}", "other_services": str(q2(extra_services)),
+                    "labor_total": str(q2(labor_total))},
         "sold_total": str(q2(revenue)) if sold else None,
         "total": total_bag.as_dict(),
         "cost": str(q2(cost)),

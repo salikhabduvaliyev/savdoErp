@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
+from apps.core.models import now_time
 from apps.core.money import convert
 
 from apps.orders.models import apply_order_event
@@ -261,7 +262,7 @@ def job_materials(job):
     return rows
 
 
-def _issue(material, qty, *, job, order=None, warehouse=None, date=None, user=None, note=""):
+def _issue(material, qty, *, job, order=None, warehouse=None, date=None, time=None, user=None, note=""):
     from apps.warehouse.models import Reservation, Stock, StockMove
     from apps.warehouse.services import post_move
 
@@ -285,7 +286,7 @@ def _issue(material, qty, *, job, order=None, warehouse=None, date=None, user=No
         wh = st.warehouse if st else default_warehouse()
     if wh is None:
         raise ValidationError(f"{material.name}: omborda qoldiq yo'q")
-    return post_move(StockMove(date=date or timezone.localdate(), type=StockMove.Type.OUT, material=material,
+    return post_move(StockMove(date=date or timezone.localdate(), time=time or now_time(), type=StockMove.Type.OUT, material=material,
                                warehouse=wh, qty=qty, order=order, job=job, created_by=user, note=note), allow_negative=allow)
 
 
@@ -314,7 +315,7 @@ def net_issued(moves):
     return out
 
 
-def _return(material, qty, *, job=None, order=None, warehouse=None, date=None, user=None, note=""):
+def _return(material, qty, *, job=None, order=None, warehouse=None, date=None, time=None, user=None, note=""):
     """Berilgan materialni omborga qaytarish: berilganidan ko'p qaytarib bo'lmaydi, narx — berilgan o'rtacha narx."""
     from apps.warehouse.models import StockMove
     from apps.warehouse.services import default_warehouse, post_move
@@ -337,7 +338,7 @@ def _return(material, qty, *, job=None, order=None, warehouse=None, date=None, u
     oq = sum((m.qty for m in outs), ZERO)
     price = (sum((m.qty * m.price for m in outs), ZERO) / oq) if oq else ZERO
     wh = warehouse or (outs[-1].warehouse if outs else None) or default_warehouse()
-    return post_move(StockMove(date=date or timezone.localdate(), type=StockMove.Type.IN, material=material, warehouse=wh,
+    return post_move(StockMove(date=date or timezone.localdate(), time=time or now_time(), type=StockMove.Type.IN, material=material, warehouse=wh,
                                qty=qty, price=price, order=order, job=job, is_return=True, created_by=user,
                                note=note or "Omborga qaytarildi"))
 
@@ -427,7 +428,7 @@ def estimate_material_diff(order):
     return {mid: (target.get(mid, ZERO), given.get(mid, ZERO)) for mid in set(target) | set(given)}
 
 
-def sync_estimate_materials(order, *, job=None, date=None, user=None):
+def sync_estimate_materials(order, *, job=None, date=None, time=None, user=None):
     """Smeta materiallarini bajarilgan ulushga tenglaydi: kam berilgani — chiqim, ortig'i (smeta kamaygan) — qaytarish."""
     from apps.warehouse.models import Material
 
@@ -443,10 +444,11 @@ def sync_estimate_materials(order, *, job=None, date=None, user=None):
             continue
         mat = Material.objects.get(pk=mid)
         if d > 0:
-            _issue(mat, d, job=job, order=order, warehouse=job.materials_warehouse if job else None, date=date, user=user,
+            _issue(mat, d, job=job, order=order, warehouse=job.materials_warehouse if job else None, date=date, time=time, user=user,
                    note=f"Buyurtma №{order.number} · smeta bo'yicha")
         else:
-            _return(mat, -d, job=job, order=order, date=date, user=user, note=f"Buyurtma №{order.number} · smeta bo'yicha qaytarildi")
+            _return(mat, -d, job=job, order=order, date=date, time=time, user=user,
+                    note=f"Buyurtma №{order.number} · smeta bo'yicha qaytarildi")
         n += 1
     return n
 
@@ -469,7 +471,7 @@ def _job_cost(job, currency, on_date):
 
 
 @transaction.atomic
-def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user=None, note="", extra_materials=None):
+def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, time=None, user=None, note="", extra_materials=None):
     """extra_materials: [(Material, qty)] — texkartadan tashqari sarflangan qo'shimcha materiallar."""
     sync_est = False
     from apps.hr.models import PieceworkEntry
@@ -478,7 +480,7 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
 
     task = ProductionTask.objects.select_for_update().get(pk=task.pk)
     qty = _q(qty)
-    date = date or timezone.localdate()
+    date, time = date or timezone.localdate(), time or now_time()
     if qty <= 0:
         raise ValidationError("Miqdor musbat bo'lishi kerak")
     if qty > task.remaining + Q3:
@@ -496,7 +498,7 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
     # 1) materiallar chiqimi
     if job and job.techcard_id:
         for mat, need in techcard_requirements(job, task=task, qty=qty):
-            _issue(mat, need, job=job, order=job.order, warehouse=job.materials_warehouse, date=date, user=user, note=tag)
+            _issue(mat, need, job=job, order=job.order, warehouse=job.materials_warehouse, date=date, time=time, user=user, note=tag)
     elif task.order_id:
         est = task.order.active_estimate
         if job is not None:
@@ -514,10 +516,10 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
         q = _q(q)
         if q > 0:
             _issue(mat, q, job=job, order=job.order if job else task.order,
-                   warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qo'shimcha")
+                   warehouse=job.materials_warehouse if job else None, date=date, time=time, user=user, note=f"{tag} · qo'shimcha")
         elif q < 0:  # ortib qolgani omborga qaytariladi
             _return(mat, -q, job=job, order=(job.order if job else None) or task.order,
-                    warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qaytarildi")
+                    warehouse=job.materials_warehouse if job else None, date=date, time=time, user=user, note=f"{tag} · qaytarildi")
 
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
     # ijrochi: ish boshlanganda tanlangan bitta xodim — haq avtomatik shunga; tanlanmagan (eski) topshiriqda:
@@ -539,9 +541,9 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
     rate = task.operation.piece_rate or ZERO
     amount = ZERO
     if employee is not None and rate:
-        pw = PieceworkEntry.objects.create(employee=employee, task=task, date=date, qty=qty, rate=rate)
+        pw = PieceworkEntry.objects.create(employee=employee, task=task, date=date, time=time, qty=qty, rate=rate)
         amount = pw.amount
-    StageCompletion.objects.create(task=task, date=date, qty=qty, defect_qty=defect_qty, employee=employee,
+    StageCompletion.objects.create(task=task, date=date, time=time, qty=qty, defect_qty=defect_qty, employee=employee,
                                    piece_rate=rate if employee else ZERO, amount=amount, note=note, created_by=user)
 
     # 3) bosqich holati
@@ -556,7 +558,7 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
     task.blocked_reason = ""
     task.save()
     if sync_est:
-        sync_estimate_materials(task.order, job=job, date=date, user=user)
+        sync_estimate_materials(task.order, job=job, date=date, time=time, user=user)
 
     # 4) oxirgi bosqich → mahsulot omborga (texkarta topshiriqlari)
     if job and job.techcard_id:
@@ -568,7 +570,7 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
                 raise ValidationError("Mahsulot ombori tanlanmagan")
             value = _job_cost(job, product.currency, date) - job.capitalized
             price = (value / qty) if qty else ZERO
-            post_move(StockMove(date=date, type=StockMove.Type.IN, material=product, warehouse=wh, qty=qty,
+            post_move(StockMove(date=date, time=time, type=StockMove.Type.IN, material=product, warehouse=wh, qty=qty,
                                 price=max(price, ZERO), job=job, created_by=user, note=f"Topshiriq №{job.number}: tayyor mahsulot"))
             job.produced_qty += qty
             job.capitalized += max(value, ZERO)

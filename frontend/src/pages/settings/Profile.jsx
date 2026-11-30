@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { useAuth } from '../../auth'
 import { Badge, Field, Modal, toast } from '../../components/ui'
-import { date } from '../../format'
+import { dateTime } from '../../format'
 import { t } from '../../i18n'
 
 export function Avatar({ user, size = 36 }) {
@@ -118,7 +118,7 @@ export function UserModal({ user: u, roles, branches, onClose, onSaved }) {
         <Avatar user={u} size={52} />
         <div>
           <div className="bold" style={{ fontSize: 16 }}>{u.employee?.full_name || u.full_name}</div>
-          <div className="muted small">{u.username} · {t('oxirgi kirish')}: {u.last_login ? date(u.last_login) : t('hech qachon')}</div>
+          <div className="muted small">{u.username} · {t('oxirgi kirish')}: {u.last_login ? dateTime(u.last_login) : t('hech qachon')}</div>
         </div>
         <span className="grow" />
         {u.is_owner ? <Badge kind="near_min">{t('egasi')}</Badge> : <Badge kind={u.is_active ? 'ok' : 'low'}>{u.is_active ? t('Faol') : t('Bloklangan')}</Badge>}

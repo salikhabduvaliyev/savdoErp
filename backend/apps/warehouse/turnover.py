@@ -180,7 +180,7 @@ def material_moves(p):
 
     qs = base.filter(date__range=(d1, d2)).select_related("warehouse", "to_warehouse", "supplier", "doc", "sale",
                                                           "sale__client", "job", "order", "doc__counterparty") \
-        .order_by("date", "id")
+        .order_by("date", "time", "id")
     rows, bal = [], opening
     for mv in qs:
         flow = _flow(mv.type, mv.warehouse_id, mv.to_warehouse_id, Decimal(mv.qty), W)
@@ -194,7 +194,7 @@ def material_moves(p):
             or (mv.sale.client.name if mv.sale_id and mv.sale.client_id else None) \
             or (mv.supplier.name if mv.supplier_id else None)
         wh = mv.warehouse.name + (f" → {mv.to_warehouse.name}" if mv.to_warehouse_id else "")
-        rows.append({"id": mv.id, "date": mv.date, "type": mv.type, "type_display": mv.get_type_display(),
+        rows.append({"id": mv.id, "date": mv.date, "time": mv.time, "type": mv.type, "type_display": mv.get_type_display(),
                      "ref": _doc_ref(mv), "counterparty": party, "warehouse": wh,
                      "income": _n(inc), "outcome": _n(out), "price": str(q2(mv.price)), "currency": mv.currency,
                      "balance": _n(bal), "note": mv.note})

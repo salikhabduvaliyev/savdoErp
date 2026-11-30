@@ -1,9 +1,15 @@
+from collections import defaultdict
+from decimal import Decimal
+
 from django.db.models import Count, ProtectedError, Q
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
+from apps.core.importer import ImportExportMixin
+
+from .excel import CounterpartyTable
 from .models import Counterparty, CounterpartyGroup, CounterpartyNote, CounterpartyStatus
 
 
@@ -60,9 +66,29 @@ class CounterpartySerializer(serializers.ModelSerializer):
         return super().create(data)
 
 
-class CounterpartyViewSet(viewsets.ModelViewSet):
+def net_balances():
+    """Har kontragent balansi valyuta bo'yicha: {id: {valyuta: summa}}."""
+    from apps.finance.settlements import _entries
+
+    net = defaultdict(lambda: defaultdict(Decimal))
+    for cp, _d, cur, inc, out, *_ in _entries():
+        net[cp][cur] += Decimal(inc) - Decimal(out)
+    return net
+
+
+def split_balance(bal):
+    """(balans, bizga qarzi, bizning qarzimiz) — har biri {valyuta: "summa"}."""
+    curs = ["UZS", "USD", *sorted(set(bal) - {"UZS", "USD"})]
+    zero = Decimal(0)
+    return tuple({c: f"{f(bal.get(c, zero)):.2f}" for c in curs}
+                 for f in (lambda x: x, lambda x: max(-x, zero), lambda x: max(x, zero)))
+
+
+class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """?role=client|supplier  ?with_debt=1"""
 
+    table_class = CounterpartyTable
+    action_perms = {"import_file": "create"}
     serializer_class = CounterpartySerializer
     module = "counterparties"
     public_read = True  # tanlash ro'yxatlari (buyurtma, sotuv, ombor, moliya) uchun
@@ -91,21 +117,19 @@ class CounterpartyViewSet(viewsets.ModelViewSet):
         if request.query_params.get("with_debt") in ("1", "true") and request.user.can_view("counterparties"):
             # Sof balans (o'zaro hisob-kitob): kontragent ham mijoz, ham yetkazuvchi bo'lsa — qarzlar bir-biridan ayriladi.
             # Manfiy — u bizga qarzdor (receivable), musbat — biz unga qarzdormiz (payable).
-            from collections import defaultdict
-            from decimal import Decimal
-
-            from apps.finance.settlements import _entries
-
-            net = defaultdict(lambda: defaultdict(Decimal))
-            for cp, _d, cur, inc, out, _l, _k in _entries():
-                net[cp][cur] += Decimal(inc) - Decimal(out)
+            net = net_balances()
             for r in rows:
-                bal = net.get(r["id"], {})
-                curs = {"UZS", "USD", *bal.keys()}
-                r["balance"] = {c: f"{bal.get(c, Decimal(0)):.2f}" for c in curs}
-                r["receivable"] = {c: f"{max(-bal.get(c, Decimal(0)), Decimal(0)):.2f}" for c in curs}
-                r["payable"] = {c: f"{max(bal.get(c, Decimal(0)), Decimal(0)):.2f}" for c in curs}
+                r["balance"], r["receivable"], r["payable"] = split_balance(net.get(r["id"], {}))
         return Response(rows)
+
+    def export_rows(self):
+        """Ro'yxatdagi filtrlar (?debt=1 — faqat qarzi borlar), qarzlari bilan."""
+        net, rows = net_balances(), []
+        for o in super().export_rows():
+            _bal, o._receivable, o._payable = split_balance(net.get(o.pk, {}))
+            if self.request.query_params.get("debt") != "1" or any(float(v) for v in [*o._receivable.values(), *o._payable.values()]):
+                rows.append(o)
+        return rows
 
     def perform_destroy(self, instance):
         try:

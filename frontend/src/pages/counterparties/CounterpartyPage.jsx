@@ -4,7 +4,7 @@ import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { CustomFieldInputs, useCustomFields } from '../../components/CustomFields'
 import { Badge, Loading, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, qty } from '../../format'
+import { money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 
 const KIND_OPTIONS = [['individual', t("Jismoniy shaxs")], ['legal', t("Yuridik shaxs")]]
@@ -95,7 +95,7 @@ function Notes({ cpId, notes, onAdded, user }) {
       <div style={{ marginTop: 8 }}>
         {notes.map((n) => (
           <div key={n.id} className="note">
-            <div className="meta">{n.author || '—'} · {date(n.created_at)} {new Date(n.created_at).toLocaleTimeString().slice(0, 5)}
+            <div className="meta">{n.author || '—'} · {dateTime(n.created_at)}
               {(n.author === user.full_name || canDelete(user, 'counterparties')) && <> · <button className="link-btn small red" onClick={() => remove(n)}>{t("o'chirish")}</button></>}
             </div>
             <div style={{ whiteSpace: 'pre-wrap' }}>{n.text}</div>
@@ -116,7 +116,7 @@ function Documents({ card }) {
           <thead><tr><th>№</th><th>{t('Sana')}</th><th className="num">{t('Summa')}</th><th className="num">{t('Qarz')}</th><th>{t('Status')}</th></tr></thead>
           <tbody>
             {card.orders.map((o) => (
-              <tr key={o.id}><td><Link to={`/orders/${o.id}`}>{o.number}</Link></td><td>{date(o.date)}</td>
+              <tr key={o.id}><td><Link to={`/orders/${o.id}`}>{o.number}</Link></td><td className="dt-cell">{dateTime(o.date, o.time)}</td>
                 <td className="num">{money(o.amount, o.currency)}</td>
                 <td className="num bold">{Number(o.debt) ? money(o.debt, o.currency) : (o.is_sold ? <span className="small muted">{t('sotuvda')}</span> : '—')}</td>
                 <td><Badge kind={o.status}>{t(o.status_display)}</Badge></td></tr>
@@ -131,7 +131,7 @@ function Documents({ card }) {
           <thead><tr><th>№</th><th>{t('Sana')}</th><th className="num">{t('Summa')}</th><th className="num">{t('Qarz')}</th><th>{t('Status')}</th></tr></thead>
           <tbody>
             {card.sales.map((s) => (
-              <tr key={s.id}><td><Link to={`/sales?open=${s.id}`}>{s.number}</Link></td><td>{date(s.date)}</td>
+              <tr key={s.id}><td><Link to={`/sales?open=${s.id}`}>{s.number}</Link></td><td className="dt-cell">{dateTime(s.date, s.time)}</td>
                 <td className="num">{money(s.total, s.currency)}</td><td className="num bold">{Number(s.debt) ? money(s.debt, s.currency) : '—'}</td>
                 <td><Badge kind={s.status}>{t(s.status_display)}</Badge></td></tr>
             ))}
@@ -145,7 +145,7 @@ function Documents({ card }) {
           <thead><tr><th>{t('Sana')}</th><th>{t('Tovar')}</th><th className="num">{t('Miqdor')}</th><th className="num">{t('Summa')}</th></tr></thead>
           <tbody>
             {card.moves.map((m) => (
-              <tr key={m.id}><td>{date(m.date)}</td><td>{m.material_name}</td><td className="num">{qty(m.qty)} {m.unit}</td><td className="num">{money(m.amount, m.currency)}</td></tr>
+              <tr key={m.id}><td className="dt-cell">{dateTime(m.date, m.time)}</td><td>{m.material_name}</td><td className="num">{qty(m.qty)} {m.unit}</td><td className="num">{money(m.amount, m.currency)}</td></tr>
             ))}
             {!card.moves.length && <tr><td colSpan={4} className="empty">{t("Kirimlar yo'q")}</td></tr>}
           </tbody>
@@ -157,7 +157,7 @@ function Documents({ card }) {
           <thead><tr><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Izoh')}</th><th>{t('Hisob')}</th><th className="num">{t('Summa')}</th></tr></thead>
           <tbody>
             {card.transactions.map((x) => (
-              <tr key={x.id}><td>{date(x.date)}</td><td className="small">{t(x.kind_display)}</td>
+              <tr key={x.id}><td className="dt-cell">{dateTime(x.date, x.time)}</td><td className="small">{t(x.kind_display)}</td>
                 <td>{x.description || '—'}</td><td>{x.account_name}</td>
                 <td className={'num ' + (x.direction === 'in' ? 'green' : 'red')}>{money(x.direction === 'in' ? x.amount : -x.amount, x.currency, { sign: true })}</td></tr>
             ))}
@@ -228,7 +228,7 @@ export default function CounterpartyPage() {
         {editable && <button className="btn" disabled={busy || !v.name.trim()} onClick={() => save(true)}>{t('Saqlash va yopish')}</button>}
         <button className="btn ghost" onClick={() => nav('/counterparties')}>{t('Yopish')}</button>
         <span style={{ flex: 1 }} />
-        {!isNew && card.data && <span className="small muted">{t('Yaratilgan')}: {date(card.data.counterparty.created_at)}</span>}
+        {!isNew && card.data && <span className="small muted">{t('Yaratilgan')}: {dateTime(card.data.counterparty.created_at)}</span>}
       </div>
       {error && <div className="error">{error}</div>}
       <div className="small muted" style={{ marginBottom: 4 }}>* {t('Nomi')}</div>

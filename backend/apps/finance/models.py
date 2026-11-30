@@ -105,7 +105,7 @@ class Transaction(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-time", "-id"]
 
     def clean(self):
         if self.amount is None or self.amount <= 0:
@@ -169,6 +169,7 @@ class Adjustment(TenantModel, TimeStamped):
 
     number = models.PositiveIntegerField(editable=False)
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     kind = models.CharField(max_length=14, choices=Kind.choices)
     account = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT, related_name="adjustments")
     counterparty = models.ForeignKey("crm.Counterparty", null=True, blank=True, on_delete=models.PROTECT, related_name="adjustments")
@@ -178,7 +179,7 @@ class Adjustment(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
 
     def clean(self):
         if not self.amount:

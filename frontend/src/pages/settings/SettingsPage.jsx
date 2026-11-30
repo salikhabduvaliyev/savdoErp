@@ -6,7 +6,7 @@ import { STANDARD_FIELDS } from '../../components/FieldConfig'
 import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch, DialogMode } from '../../components/ui'
-import { date } from '../../format'
+import { dateTime } from '../../format'
 import { t } from '../../i18n'
 import Currencies from './Currencies'
 import { confirmDialog } from '../../components/Confirm'
@@ -164,7 +164,7 @@ function Users({ roles, branches, editable }) {
                     {u.branch_names.length ? u.branch_names.join(', ') : <span className="muted">{t("barchasi")}</span>}
                     {editable && branches.length > 1 && <span onClick={(e) => e.stopPropagation()}> <IconBtn icon="edit" size={14} title="Filiallarni o\'zgartirish" onClick={() => setBranchFor(u)} /></span>}
                   </td>
-                  <td className="small">{u.last_login ? date(u.last_login) : <span className="muted">{t("hech qachon")}</span>}</td>
+                  <td className="small">{u.last_login ? dateTime(u.last_login) : <span className="muted">{t("hech qachon")}</span>}</td>
                   <td><Badge kind={u.is_active ? 'ok' : 'low'}>{u.is_active ? 'Faol' : 'Bloklangan'}</Badge></td>
                   <td className="num" onClick={(e) => e.stopPropagation()}>
                     {editable && (

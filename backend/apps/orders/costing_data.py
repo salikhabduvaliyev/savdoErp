@@ -161,7 +161,7 @@ class CostingData:
         from apps.hr.models import PieceworkEntry
 
         out = defaultdict(list)
-        for p in (PieceworkEntry.objects.filter(task__order__in=self.ids).select_related("employee").order_by("-date", "id")):
+        for p in (PieceworkEntry.objects.filter(task__order__in=self.ids).select_related("employee").order_by("-date", "-time", "id")):
             out[p.task_id].append(p)
         return out
 
@@ -174,7 +174,7 @@ class CostingData:
 
         out = defaultdict(list)
         for p in (PieceworkEntry.objects.filter(order__in=self.ids, task__isnull=True, estimate_service__isnull=True)
-                  .select_related("employee").order_by("-date", "id")):
+                  .select_related("employee").order_by("-date", "-time", "id")):
             out[p.order_id].append(p)
         return out
 
@@ -187,7 +187,7 @@ class CostingData:
 
         out = defaultdict(list)
         for p in (PieceworkEntry.objects.filter(estimate_service__estimate__order__in=self.ids)
-                  .select_related("employee", "estimate_service__operation").order_by("-date", "id")):
+                  .select_related("employee", "estimate_service__operation").order_by("-date", "-time", "id")):
             out[p.estimate_service.estimate_id].append(p)
         return out
 

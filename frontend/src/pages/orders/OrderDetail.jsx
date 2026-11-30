@@ -236,7 +236,7 @@ export default function OrderDetail() {
               <tbody>
                 {(txs.data?.results || []).map((t) => (
                   <tr key={t.id}>
-                    <td>{date(t.date)}</td>
+                    <td className="dt-cell">{dateTime(t.date, t.time)}</td>
                     <td>{tr(t.kind_display)}</td>
                     <td>{t.description || t.category_name}</td>
                     <td>{t.account_name}</td>

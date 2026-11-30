@@ -90,7 +90,7 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
         c_bag.add(t.amount, t.currency)
         c_conv += t.order_amount or ZERO
         c_rows.append({
-            "id": t.id, "date": t.date.isoformat(),
+            "id": t.id, "date": t.date.isoformat(), "time": t.time.isoformat(),
             "name": t.description or (t.category.name if t.category else t.get_kind_display()),
             "currency": t.currency, "amount": str(q2(t.amount)),
         })
@@ -102,7 +102,7 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
         d_bag.add(p.amount, "UZS")
         d_conv += conv(p.amount, "UZS", p.date)
         d_rows.append({
-            "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "task",
+            "id": p.id, "date": p.date.isoformat(), "time": p.time.isoformat(), "employee": p.employee.full_name, "source": "task",
             "operation": task.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)), "currency": "UZS", "amount": str(q2(p.amount)),
         })
     crews = {}  # sotilgandan keyin yozilgan tarif haqi (montaj ...)
@@ -112,13 +112,13 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
         crew = crews.setdefault(p.note.split(":")[0] if p.note else "Tarif", {"people": [], "amount": ZERO, "rate": p.rate})
         crew["people"].append(p.employee.full_name)
         crew["amount"] += p.amount
-        d_rows.append({"id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "tariff",
+        d_rows.append({"id": p.id, "date": p.date.isoformat(), "time": p.time.isoformat(), "employee": p.employee.full_name, "source": "tariff",
                        "operation": p.note.split(":")[0] if p.note else "Tarif", "qty": str(p.qty), "rate": str(q2(p.rate)),
                        "currency": "UZS", "amount": str(q2(p.amount))})
     if estimate:
         for p in data.estimate_pieces(estimate):
             d_rows.append({
-                "id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "estimate",
+                "id": p.id, "date": p.date.isoformat(), "time": p.time.isoformat(), "employee": p.employee.full_name, "source": "estimate",
                 "operation": p.estimate_service.operation.name, "qty": str(p.qty), "rate": str(q2(p.rate)),
                 "currency": "UZS", "amount": str(q2(p.amount)),
             })
@@ -348,9 +348,9 @@ def orders_profit(orders, date_from, date_to, currency, state="all", losses=Fals
     from apps.sales.models import Sale
 
     sold_on = {}
-    for oid, day in Sale.objects.filter(status=Sale.Status.COMPLETED, order__isnull=False).order_by("-pk").values_list("order_id", "date"):
-        sold_on[oid] = day  # bir nechta bo'lsa — birinchi sotuv
-    in_period = [k for k, d in sold_on.items() if date_from <= d <= date_to]
+    for oid, day, at in Sale.objects.filter(status=Sale.Status.COMPLETED, order__isnull=False).order_by("-pk").values_list("order_id", "date", "time"):
+        sold_on[oid] = day, at  # bir nechta bo'lsa — birinchi sotuv
+    in_period = [k for k, (d, _t) in sold_on.items() if date_from <= d <= date_to]
     qs = orders.exclude(status=Order.Status.CANCELLED)
     sold_q, open_q = Q(pk__in=in_period), Q(date__range=(date_from, date_to)) & ~Q(pk__in=list(sold_on))
     qs = qs.filter(sold_q if state == "sold" else open_q if state == "open" else sold_q | open_q)
@@ -359,7 +359,7 @@ def orders_profit(orders, date_from, date_to, currency, state="all", losses=Fals
     totals = {g: dict.fromkeys(keys, ZERO) | {"count": 0} for g in ("sold", "open", "all")}
     for o, c in iter_costings(qs.select_related("client", "state")):
         s = {k: Decimal(v) for k, v in c["summary"].items()}
-        day = sold_on.get(o.pk, o.date)
+        day, at = sold_on.get(o.pk, (o.date, o.time))
         amount, cost, expenses = Decimal(c["sold_total"] or c["amount"]), Decimal(c["cost"]), s["expenses"]
         service = s["service_total"] + s["other_services"]
         profit = amount - cost
@@ -378,11 +378,11 @@ def orders_profit(orders, date_from, date_to, currency, state="all", losses=Fals
             totals[g]["count"] += 1
             for k in keys:
                 totals[g][k] += values[k]
-        rows.append({"id": o.pk, "number": o.number, "date": day.isoformat(), "client": o.client.name, "sold": sold,
+        rows.append({"id": o.pk, "number": o.number, "date": day.isoformat(), "time": at.isoformat(), "client": o.client.name, "sold": sold,
                      "state": o.state_name, "state_kind": o.status, "currency": o.currency, "original_profit": str(q2(profit)),
                      "incomplete": c["not_planned"], **{k: str(q2(v)) for k, v in values.items()},
                      "margin_pct": str((profit / amount * 100).quantize(Decimal("0.1"))) if amount else None})
-    rows.sort(key=lambda r: (r["date"], r["number"]), reverse=True)
+    rows.sort(key=lambda r: (r["date"], r["time"], r["number"]), reverse=True)
     out = {}
     for g, t in totals.items():
         out[g] = {"count": t["count"], **{k: str(q2(t[k])) for k in keys},

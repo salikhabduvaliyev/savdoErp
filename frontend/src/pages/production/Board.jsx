@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { useAuth } from '../../auth'
 import { Badge, Loading, Modal, MoneyBag, Progress, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, pct, qty, shortDate } from '../../format'
+import { date, money, pct, qty, shortDate, todayISO, dateTime } from '../../format'
 import { DateInput } from '../../components/Inputs'
 import { cleanNum } from '../../components/DocEditor'
 import { t as tr } from '../../i18n'
@@ -136,7 +136,7 @@ export function DeptBoard() {
       <div className="board-head">
         <div>
           <h1>{current ? current.name : worker ? tr('Mening ishlarim') : tr('Barcha bosqichlar')}</h1>
-          <div className="muted">{tr('Bugun')}, {date(new Date().toISOString())} · {me ? me.full_name : user.full_name}</div>
+          <div className="muted">{tr('Bugun')}, {date(todayISO())} · {me ? me.full_name : user.full_name}</div>
         </div>
         <span className="grow" />
         {stages.length > 1 && (
@@ -172,7 +172,7 @@ function StatusOrders({ st, onClose }) {
               <tr key={o.id}>
                 <td><Link to={`/orders/${o.id}`}>{o.number}</Link></td>
                 <td>{o.client}</td>
-                <td className="small">{date(o.date)}</td>
+                <td className="small dt-cell">{dateTime(o.date, o.time)}</td>
                 <td className={'small' + (o.overdue_days ? ' red' : '')}>{date(o.plan_date)}{o.overdue_days ? ` · ${o.overdue_days} ${tr('kun kechikkan')}` : ''}</td>
                 <td className="small">{o.manager || '—'}</td>
                 <td className="num bold">{money(o.amount, o.currency)}</td>
@@ -325,7 +325,7 @@ export function PurchaseRequests() {
         <tbody>
           {data.map((r) => (
             <tr key={r.id}>
-              <td>{date(r.created_at)}</td>
+              <td className="dt-cell">{dateTime(r.created_at)}</td>
               <td>{r.material_name}</td>
               <td className="num">{qty(r.qty)}</td>
               <td>{r.order ? <Link to={`/orders/${r.order}`}>{r.order_number}</Link> : '—'}</td>

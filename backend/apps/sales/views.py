@@ -197,7 +197,8 @@ class SaleViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def pay(self, request, pk=None):
-        """Sotuv oynasidan to'lov qabul qilish: {account, amount, date?, description?}"""
+        """Sotuv oynasidan to'lov qabul qilish: {account, amount, date?, time?, description?}"""
+        from apps.core.models import parse_time
         from apps.finance.models import Account
 
         sale = self.get_object()
@@ -208,7 +209,7 @@ class SaleViewSet(viewsets.ModelViewSet):
             amount = Decimal(str(request.data.get("amount")))
         except Exception:
             raise serializers.ValidationError({"amount": "Summani kiriting"})
-        services.register_payment(sale, account=account, amount=amount, date=request.data.get("date") or None,
+        services.register_payment(sale, account=account, amount=amount, date=request.data.get("date") or None, time=parse_time(request.data.get("time")),
                                   description=request.data.get("description", ""), user=request.user)
         return self._detail(sale)
 

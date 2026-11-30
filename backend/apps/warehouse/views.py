@@ -6,10 +6,12 @@ from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.core.importer import ImportExportMixin
 from apps.core.money import MoneyBag
 from apps.core.tenancy import current_branch_id
 
 from .models import Material, MaterialGroup, PriceType, ProductPrice, Stock, StockMove, Warehouse
+from .product_excel import ProductTable
 from .services import post_move
 
 STATE_LABELS = {"ok": "Yetarli", "near_min": "Minimalga yaqin", "low": "Kam"}
@@ -169,7 +171,7 @@ class StockMoveSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockMove
-        fields = ["id", "date", "type", "type_display", "material", "material_name", "unit", "warehouse", "warehouse_name",
+        fields = ["id", "date", "time", "type", "type_display", "material", "material_name", "unit", "warehouse", "warehouse_name",
                   "to_warehouse", "to_warehouse_name", "qty", "price", "currency", "amount", "supplier", "supplier_name",
                   "order", "order_number", "sale", "sale_number", "note", "created_at"]
         read_only_fields = ["currency", "sale"]
@@ -234,9 +236,11 @@ class PriceTypeViewSet(viewsets.ModelViewSet):
     perform_update = perform_save
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """Tovarlar (nomenklatura). ?type=raw,product  ?for_sale=1 (xomashyosiz)"""
 
+    table_class = ProductTable
+    action_perms = {"import_file": "create"}
     serializer_class = ProductSerializer
     search_fields = ["name", "sku", "barcode", "code"]
     filterset_fields = ["currency", "is_active", "supplier"]

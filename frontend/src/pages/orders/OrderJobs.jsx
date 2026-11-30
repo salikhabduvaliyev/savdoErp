@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { Field, Loading, Modal, toast, useFetch } from '../../components/ui'
-import { date, qty } from '../../format'
+import { qty, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import Icon, { IconBtn } from '../../components/Icon'
 import { confirmDialog } from '../../components/Confirm'
@@ -67,7 +67,7 @@ export function OrderFiles({ orderId, base = `/orders/${orderId}`, editable, onC
               <td><a href={f.url} target="_blank" rel="noreferrer">{f.name}</a></td>
               <td className="num muted small">{fileSize(f.size)}</td>
               <td className="small">{f.uploaded_by || '—'}</td>
-              <td className="small">{date(f.created_at)}</td>
+              <td className="small dt-cell">{dateTime(f.created_at)}</td>
               <td className="num">{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(f)} />}</td>
             </tr>
           ))}

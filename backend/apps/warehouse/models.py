@@ -197,6 +197,7 @@ class StockMove(TenantModel, TimeStamped):
         ADJUST = "adjust", "Inventarizatsiya tuzatmasi"
 
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     type = models.CharField(max_length=10, choices=Type.choices)
     material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="moves")
     warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="moves")
@@ -216,7 +217,7 @@ class StockMove(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-time", "-id"]
 
     @property
     def amount(self):
@@ -273,7 +274,7 @@ class StockDoc(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "type", "number"], name="uniq_stockdoc_number")]
 
     def __str__(self):

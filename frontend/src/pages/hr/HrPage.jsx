@@ -5,10 +5,11 @@ import { Field, Loading, Modal, Stat, toast, useFetch } from '../../components/u
 import { ChipPicker } from '../../components/Controls'
 import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
+import { ExportButton } from '../../components/Export'
 import Icon, { IconBtn } from '../../components/Icon'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
-import { date, MONTHS, money, monthStartISO, num, qty } from '../../format'
+import { MONTHS, money, monthLabel, monthStartISO, num, qty, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 
 function MonthPicker({ value, onChange }) {
@@ -301,7 +302,7 @@ function WorkDetails({ employee, month, name }) {
       <ul className="pw-list">
         {rows.map((r) => (
           <li key={r.id}>
-            <span className="pw-date">{date(r.date)}</span>
+            <span className="pw-date">{dateTime(r.date, r.time)}</span>
             <span className="pw-what"><b>{r.work ? `${r.work} · ` : ''}{r.name}</b>
               <small>{WORK_KIND[r.kind]}
                 {r.code && <> · {r.order && can(user, 'orders') ? <Link to={`/orders/${r.order}`}>{tr('Buyurtma')} {r.code}</Link>
@@ -333,6 +334,19 @@ function Payroll({ month, onMonth }) {
     && (!f.system || r.pay_system === f.system) && (!f.due || Number(r.net) > 0))
   const t = Object.fromEntries(PAY_KEYS.map((k) => [k, rows.reduce((a, r) => a + Number(r[k] || 0), 0)]))
   const filtered = rows.length !== data.rows.length
+  const report = () => ({
+    title: `${tr('Oylik vedomost')}: ${monthLabel(month)}`, name: `oylik-vedomost-${month.slice(0, 7)}`,
+    info: [`${tr('{n} xodim', { n: rows.length })} · ${tr("so'm")}`,
+      ...(f.department ? [`${tr("Bo'lim")}: ${f.department === '__none' ? tr("Bo'limsiz") : f.department}`] : []),
+      ...(f.system ? [`${tr('Tizim')}: ${tr(Object.fromEntries(systems)[f.system])}`] : []),
+      ...(f.search.trim() ? [`${tr('Qidiruv')}: ${f.search.trim()}`] : []), ...(f.due ? [tr("Faqat to'lanadiganlar")] : [])],
+    columns: [[tr('Xodim')], [tr("Bo'lim")], [tr('Tizim')], [tr('Kun'), 'int'], [tr('Norma'), 'int'], [tr('Oklad'), 'money'], [tr('Bajarilgan ish'), 'money'],
+      [tr('Hisoblangan'), 'money'], [tr('KPI bonus'), 'money'], [tr('Avans'), 'money'], [tr('Ushlanma'), 'money'], [tr("Kassadan to'langan"), 'money'],
+      [tr("To'lanadi"), 'money'], [tr('Imzo')]],
+    rows: rows.map((r) => [r.name + (r.is_active ? '' : ` (${tr('ishdan ketgan')})`), r.department, tr(r.pay_system_display), r.days, r.norm, r.days === null ? null : r.salary,
+      r.piece, r.accrued, r.bonus, r.advance, r.deduction, r.paid, r.net]),
+    total: [tr('Jami'), null, null, null, null, t.salary, t.piece, t.accrued, t.bonus, t.advance, t.deduction, t.paid, t.net],
+  })
   return (
     <>
       <div className="table-toolbar filters payroll-filter">
@@ -349,6 +363,7 @@ function Payroll({ month, onMonth }) {
         </select>
         <label className="check"><input type="checkbox" checked={f.due} onChange={(e) => setF({ ...f, due: e.target.checked })} /> {tr("Faqat to'lanadiganlar")}</label>
         {filtered && <button type="button" className="link-btn small" onClick={() => setF({ search: '', department: '', system: '', due: false })}>{tr('Tozalash')}</button>}
+        <span className="grow" /><ExportButton build={report} />
       </div>
       <div className="stats">
         <Stat label={tr("Jami hisoblangan")} value={money(t.accrued, 'UZS')} sub={`${tr('{n} xodim', { n: rows.length })} · ${tr('oklad')} ${num(t.salary)} + ${tr('bajarilgan ish')} ${num(t.piece)}`} />

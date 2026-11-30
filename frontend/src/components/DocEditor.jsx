@@ -1,11 +1,11 @@
 // MoySklad uslubidagi hujjat tahrirlovchisi: tepada amallar, rekvizitlar, pozitsiyalar, pastda jami.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api'
-import { money, qty as fmtQty, hhmm } from '../format'
+import { money, qty as fmtQty } from '../format'
 import { t } from '../i18n'
 import Icon, { IconBtn } from './Icon'
 import { FullPage, Modal } from './ui'
-import { DateInput, NumInput } from './Inputs'
+import { DateTimeInput, NumInput } from './Inputs'
 import { newProductDialog } from './NewProduct'
 
 let keySeq = 0
@@ -31,14 +31,12 @@ export function DocPage({ onClose, toolbar, children }) {
 /** "Buyurtma № [  ] dan [sana]" sarlavhasi */
 export function DocTitle({ label, number, date, time, onDate, children }) {
   // MoySklad: hujjat sanasi va soati (yangi hujjatda — hozirgi vaqt); onDate(sana, soat)
-  const tm = hhmm(time) || hhmm(new Date().toISOString())
   return (
     <div className="doc-titlebar">
       <h1>{t(label)} №</h1>
       <input className="doc-num" value={number ?? ''} readOnly placeholder={t('avto')} title={t('Raqam saqlanganda beriladi')} />
       <span className="doc-from">{t('dan')}</span>
-      <DateInput className="doc-date" time value={date ? `${String(date).slice(0, 10)}T${tm}` : ''} disabled={!onDate}
-        onChange={(e) => { const [d, h] = String(e.target.value || '').split('T'); if (d) onDate?.(d, (h || tm).slice(0, 5)) }} />
+      <DateTimeInput className="doc-date" date={date} time={time} disabled={!onDate} onChange={onDate} />
       {children}
     </div>
   )

@@ -18,7 +18,7 @@ ZERO = Decimal("0")
 
 
 def _entries(counterparty_ids=None, date_to=None):
-    """Barcha hisob-kitob yozuvlari: (cp_id, sana, valyuta, kirim, chiqim, hujjat yorlig'i, havola)."""
+    """Barcha hisob-kitob yozuvlari: (cp_id, sana, valyuta, kirim, chiqim, hujjat yorlig'i, havola, soat)."""
     from apps.orders.models import Order
     from apps.sales.models import Sale
     from apps.warehouse.models import StockDoc, StockMove
@@ -40,9 +40,9 @@ def _entries(counterparty_ids=None, date_to=None):
     if bid:
         sales, orders = sales.filter(branch_id=bid), orders.filter(branch_id=bid)
     for s in sales:
-        yield s.client_id, s.date, s.currency, ZERO, s.total, f"Sotuv №{s.number}", {"kind": "sale", "id": s.id}
+        yield s.client_id, s.date, s.currency, ZERO, s.total, f"Sotuv №{s.number}", {"kind": "sale", "id": s.id}, s.time
     for o in orders.distinct():
-        yield o.client_id, o.date, o.currency, ZERO, o.amount, f"Buyurtma №{o.number}", {"kind": "order", "id": o.id}
+        yield o.client_id, o.date, o.currency, ZERO, o.amount, f"Buyurtma №{o.number}", {"kind": "order", "id": o.id}, o.time
 
     # ombor hujjatlari
     docs = scope(StockDoc.objects.filter(posted=True, counterparty__isnull=False,
@@ -50,10 +50,10 @@ def _entries(counterparty_ids=None, date_to=None):
     for d in docs.prefetch_related("items"):
         inc = d.type in ("supply", "sales_return")
         yield (d.counterparty_id, d.date, d.currency, d.total if inc else ZERO, ZERO if inc else d.total,
-               f"{d.get_type_display()} №{d.number}", {"kind": "doc", "id": d.id, "doc_type": d.type})
+               f"{d.get_type_display()} №{d.number}", {"kind": "doc", "id": d.id, "doc_type": d.type}, d.time)
     legacy = scope(StockMove.objects.filter(type=StockMove.Type.IN, supplier__isnull=False, doc__isnull=True), "supplier_id").select_related("material")
     for m in legacy:
-        yield m.supplier_id, m.date, m.currency, m.qty * m.price, ZERO, f"Kirim: {m.material.name}", {"kind": None, "id": None}
+        yield m.supplier_id, m.date, m.currency, m.qty * m.price, ZERO, f"Kirim: {m.material.name}", {"kind": None, "id": None}, m.time
 
     # pul: kontragent ko'rsatilgan barcha to'lovlar
     txs = Transaction.objects.filter(Q(client__isnull=False) | Q(supplier__isnull=False)).select_related("sale", "order")
@@ -70,14 +70,14 @@ def _entries(counterparty_ids=None, date_to=None):
         label = f"{'Kirim' if t.direction == 'in' else 'Chiqim'} №{t.number}"
         link = {"kind": "payment", "id": t.id}
         if t.direction == Transaction.Direction.IN:
-            yield cp, t.date, cur, amt, ZERO, label, link
+            yield cp, t.date, cur, amt, ZERO, label, link, t.time
         else:
-            yield cp, t.date, cur, ZERO, amt, label, link
+            yield cp, t.date, cur, ZERO, amt, label, link, t.time
 
     adjs = scope(Adjustment.objects.filter(kind=Adjustment.Kind.COUNTERPARTY), "counterparty_id")
     for a in adjs:
         yield (a.counterparty_id, a.date, a.currency, a.amount if a.amount > 0 else ZERO, -a.amount if a.amount < 0 else ZERO,
-               f"Korrektirovka №{a.number}", {"kind": "adjustment", "id": a.id})
+               f"Korrektirovka №{a.number}", {"kind": "adjustment", "id": a.id}, a.time)
 
 
 def settlements(date_from, date_to, counterparty=None, group=None, currency=None, show_zero=False, search=None):
@@ -95,7 +95,7 @@ def settlements(date_from, date_to, counterparty=None, group=None, currency=None
     ids = list(names) if (counterparty or group or search) else None
 
     acc = defaultdict(lambda: [ZERO, ZERO, ZERO])  # (cp, cur) -> [opening, kirim, chiqim]
-    for cp, d, cur, inc, out, _l, _k in _entries(ids, date_to):
+    for cp, d, cur, inc, out, *_ in _entries(ids, date_to):
         if cp not in names or (currency and cur != currency):
             continue
         a = acc[(cp, cur)]
@@ -121,18 +121,18 @@ def settlements(date_from, date_to, counterparty=None, group=None, currency=None
 def balance(counterparty, until=None):
     """Kontragent balansi valyuta bo'yicha (to'lov oynasida ko'rsatish uchun)."""
     bag = MoneyBag()
-    for _cp, _d, cur, inc, out, _l, _k in _entries([int(counterparty)], until):
+    for _cp, _d, cur, inc, out, *_ in _entries([int(counterparty)], until):
         bag.add(Decimal(inc) - Decimal(out), cur)
     return {k: str(q2(v)) for k, v in bag.items() if q2(v)}
 
 
 def statement(counterparty, date_from, date_to, currency=None):
     """Kontragent bo'yicha hujjatlar ro'yxati (akt-sverka) — davr boshidagi qoldiq va har yozuvdan keyingi qoldiq."""
-    entries = sorted(_entries([int(counterparty)], date_to), key=lambda e: (e[1], e[5]))
+    entries = sorted(_entries([int(counterparty)], date_to), key=lambda e: (e[1], e[7], e[5]))
     opening = defaultdict(lambda: ZERO)
     rows = []
     bal = defaultdict(lambda: ZERO)
-    for _cp, d, cur, inc, out, label, link in entries:
+    for _cp, d, cur, inc, out, label, link, at in entries:
         if currency and cur != currency:
             continue
         if d < date_from:
@@ -140,7 +140,7 @@ def statement(counterparty, date_from, date_to, currency=None):
             bal[cur] = opening[cur]
             continue
         bal[cur] += Decimal(inc) - Decimal(out)
-        rows.append({"date": d, "currency": cur, "income": str(q2(inc)), "outcome": str(q2(out)), "label": label,
+        rows.append({"date": d, "time": at, "currency": cur, "income": str(q2(inc)), "outcome": str(q2(out)), "label": label,
                      "ref": link, "balance": str(q2(bal[cur]))})
     return {"opening": {k: str(q2(v)) for k, v in opening.items()}, "rows": rows,
             "closing": {k: str(q2(v)) for k, v in bal.items()}}

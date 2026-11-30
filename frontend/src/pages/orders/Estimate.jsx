@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import api, { errorText } from '../../api'
 import { Loading, MoneyBag, toast, useFetch } from '../../components/ui'
-import { date, money, qty, shortDate } from '../../format'
+import { date, money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { SearchSelect } from '../../components/Controls'
 import { ProductPicker, ProductSearch } from '../../components/DocEditor'
@@ -220,7 +220,7 @@ export default function Estimate({ order }) {
           <thead><tr><th>{t("Xarajat")}</th><th>{t("Sana")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th></tr></thead>
           <tbody>
             {C.rows.map((r) => (
-              <tr key={r.id}><td>{r.name}</td><td>{shortDate(r.date)}</td><td>{cur(r.currency)}</td><td className="num">{money(r.amount, r.currency)}</td></tr>
+              <tr key={r.id}><td>{r.name}</td><td className="dt-cell">{dateTime(r.date, r.time)}</td><td>{cur(r.currency)}</td><td className="num">{money(r.amount, r.currency)}</td></tr>
             ))}
             {!C.rows.length && <tr><td colSpan={4} className="muted small">{t("Xarajat yo'q. Moliya → Chiqim/Xarajat kiritishda shu buyurtmani tanlang.")}</td></tr>}
           </tbody>
@@ -236,7 +236,7 @@ export default function Estimate({ order }) {
               <tr key={r.id}>
                 <td>{r.employee}</td><td>{r.operation}</td>
                 <td className="small muted">{r.source === 'estimate' ? t('smeta xizmati (tannarx B blokida)') : r.source === 'tariff' ? t('tarif (sotuvda)') : t('ishlab chiqarish topshirig\'i')}</td>
-                <td>{shortDate(r.date)}</td><td className="num">{qty(r.qty)}</td>
+                <td className="dt-cell">{dateTime(r.date, r.time)}</td><td className="num">{qty(r.qty)}</td>
                 <td className="num">{money(r.rate, 'UZS')}</td><td className="num">{money(r.amount, 'UZS')}</td>
               </tr>
             ))}

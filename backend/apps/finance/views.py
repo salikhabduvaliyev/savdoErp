@@ -198,11 +198,12 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"])
     def transfer(self, request):
-        """Hisoblar orasida ko'chirish (MoySklad "Перемещение"): {from_account, to_account, amount, to_amount?, date?, description?}"""
+        """Hisoblar orasida ko'chirish (MoySklad "Перемещение"): {from_account, to_account, amount, to_amount?, date?, time?, description?}"""
         from decimal import Decimal, InvalidOperation
 
         from django.db import transaction as db_tx
 
+        from apps.core.models import now_time, parse_time
         from apps.core.money import RateNotFound, convert
 
         d = request.data
@@ -217,15 +218,16 @@ class TransactionViewSet(viewsets.ModelViewSet):
         if amount <= 0:
             raise serializers.ValidationError({"amount": "Summa musbat bo'lishi kerak"})
         day = date.fromisoformat(d["date"]) if d.get("date") else timezone.localdate()
+        at = parse_time(d.get("time")) or now_time()
         try:
             to_amount = Decimal(str(d["to_amount"])) if d.get("to_amount") else convert(amount, src.currency, dst.currency, day)
         except RateNotFound as e:
             raise serializers.ValidationError({"detail": str(e)})
         desc = d.get("description") or f"{src.name} → {dst.name}"
         with db_tx.atomic():
-            out = Transaction.objects.create(date=day, account=src, kind=Transaction.Kind.TRANSFER_OUT, amount=amount,
+            out = Transaction.objects.create(date=day, time=at, account=src, kind=Transaction.Kind.TRANSFER_OUT, amount=amount,
                                              description=desc, created_by=request.user)
-            inn = Transaction.objects.create(date=day, account=dst, kind=Transaction.Kind.TRANSFER_IN,
+            inn = Transaction.objects.create(date=day, time=at, account=dst, kind=Transaction.Kind.TRANSFER_IN,
                                              amount=to_amount.quantize(Decimal("0.01")), description=desc,
                                              created_by=request.user, pair=out)
             out.pair = inn
@@ -251,20 +253,20 @@ class TransactionViewSet(viewsets.ModelViewSet):
         if direction == "in":
             for o in with_paid(Order.objects.filter(client_id=cp).exclude(status=Order.Status.CANCELLED)):
                 if o.debt > 0 and not o.is_sold:
-                    rows.append({"type": "order", "id": o.id, "label": f"Buyurtma №{o.number}", "date": o.date,
+                    rows.append({"type": "order", "id": o.id, "label": f"Buyurtma №{o.number}", "date": o.date, "time": o.time,
                                  "amount": str(o.amount), "debt": str(o.debt), "paid": str(o.amount - o.debt), "currency": o.currency})
             for s in with_totals(Sale.objects.filter(client_id=cp, status=Sale.Status.COMPLETED)):
                 if s.debt > 0:
-                    rows.append({"type": "sale", "id": s.id, "label": f"Sotuv №{s.number}", "date": s.date,
+                    rows.append({"type": "sale", "id": s.id, "label": f"Sotuv №{s.number}", "date": s.date, "time": s.time,
                                  "amount": str(s.total), "debt": str(s.debt), "paid": str(s.total - s.debt), "currency": s.currency})
         else:
             for doc in StockDoc.objects.filter(counterparty_id=cp, type="supply", posted=True).prefetch_related("items"):
                 paid = sum((p.amount for p in doc.payments.all() if p.currency == doc.currency), Decimal("0"))
                 debt = doc.total - paid
                 if debt > 0:
-                    rows.append({"type": "supply", "id": doc.id, "label": f"Qabul qilish №{doc.number}", "date": doc.date,
+                    rows.append({"type": "supply", "id": doc.id, "label": f"Qabul qilish №{doc.number}", "date": doc.date, "time": doc.time,
                                  "amount": str(doc.total), "debt": str(debt), "paid": str(paid), "currency": doc.currency})
-        rows.sort(key=lambda r: r["date"])
+        rows.sort(key=lambda r: (r["date"], r["time"]))
         return Response(rows)
 
 
@@ -382,7 +384,7 @@ class AdjustmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Adjustment
-        fields = ["id", "number", "date", "kind", "kind_display", "account", "account_name", "counterparty",
+        fields = ["id", "number", "date", "time", "kind", "kind_display", "account", "account_name", "counterparty",
                   "counterparty_name", "amount", "currency", "note", "created_at"]
         read_only_fields = ["number"]
         extra_kwargs = {"currency": {"required": False}}

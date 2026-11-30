@@ -1,10 +1,13 @@
 """Excel (xlsx) / CSV: qoldiqlarni yuklab olish va hujjat pozitsiyalarini import qilish (MoySklad "Импорт")."""
 import csv
 import io
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.http import HttpResponse
 
+ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # Excel fayliga yozib bo'lmaydigan belgilar
+PLAIN = re.compile(r"[+-][\d\s().,-]*")
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -32,19 +35,34 @@ def _autowidth(ws):
         ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 8), 60)
 
 
+def safe_append(ws, row):
+    """Qator qo'shish: "=" bilan boshlangan matn formula emas, matn bo'lib yoziladi (begona formula Excel'da ishlamasin)."""
+    ws.append([ILLEGAL.sub("", v) if isinstance(v, str) else v for v in row])
+    for c in ws[ws.max_row]:
+        if c.data_type == "f":
+            c.data_type = "s"
+
+
+def safe_csv(v):
+    """CSV'da formula bo'lib ketadigan matn oldiga ' qo'yiladi ("+998 90 ..." kabi telefon o'zgarmaydi)."""
+    if isinstance(v, str) and (v[:1] in ("=", "@", "\t", "\r") or (v[:1] in ("+", "-") and not PLAIN.fullmatch(v))):
+        return "'" + v
+    return v
+
+
 def xlsx_response(sheets, filename):
     """sheets: [(title, headers, rows, totals_row|None)]"""
     wb = _book()
     wb.remove(wb.active)
     for title, headers, rows, total in sheets:
         ws = wb.create_sheet(title[:31])
-        ws.append(headers)
+        safe_append(ws, headers)
         for r in rows:
-            ws.append(r)
+            safe_append(ws, r)
         if total:
             from openpyxl.styles import Font
 
-            ws.append(total)
+            safe_append(ws, total)
             for c in ws[ws.max_row]:
                 c.font = Font(bold=True)
         _style_header(ws, len(headers))
@@ -60,9 +78,9 @@ def csv_response(headers, rows, filename):
     buf = io.StringIO()
     buf.write("﻿")  # Excel UTF-8 ni to'g'ri ochishi uchun
     w = csv.writer(buf, delimiter=";")
-    w.writerow(headers)
+    w.writerow([safe_csv(h) for h in headers])
     for r in rows:
-        w.writerow(["" if v is None else str(v).replace(".", ",") if isinstance(v, (Decimal, float)) else v for v in r])
+        w.writerow(["" if v is None else str(v).replace(".", ",") if isinstance(v, (Decimal, float)) else safe_csv(v) for v in r])
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
     return resp

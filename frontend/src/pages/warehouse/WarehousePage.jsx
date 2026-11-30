@@ -5,12 +5,13 @@ import { Warehouses } from '../company/CompanyPage'
 import { DocList } from './StockDocs'
 import { groupOptions, Turnover } from './Turnover'
 import { Link } from 'react-router-dom'
-import { Badge, Loading, Modal, MoneyBag, useFetch } from '../../components/ui'
+import { Badge, Loading, MoneyBag, useFetch } from '../../components/ui'
 import Icon from '../../components/Icon'
 import { downloadFile } from '../../components/Download'
+import { FormatDialog } from '../../components/Export'
 import { esc, openPrint } from '../../components/Print'
 import { curLabel } from '../../currency'
-import { date, money, qty, todayISO } from '../../format'
+import { date, money, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
@@ -18,22 +19,12 @@ import { DateInput } from '../../components/Inputs'
 const STOCK_MODES = [['all', 'Hammasi'], ['positive', 'Musbat'], ['nonzero', 'Noldan farqli'], ['zero', 'Nol'], ['negative', 'Manfiy']]
 const MAT_TYPES = [['raw', 'Xomashyo / material'], ['product', 'Tayyor mahsulot'], ['goods', 'Tovar (qayta sotish)']]
 const EMPTY_F = { date: '', warehouse: '', group: '', type: '', stock: 'all', below_min: '', search: '' }
-const EXPORT_FMTS = [
-  ['browser', 'Brauzerda ochish', 'view'],
-  ['xlsx', 'Excel (.xlsx) formatida yuklab olish', 'download'],
-  ['pdf', 'PDF formatida (chop etish → PDF sifatida saqlash)', 'print'],
-  ['csv', 'CSV formatida yuklab olish', 'download'],
-]
 
 /* Qoldiqlarni yuklab olish (MoySklad "Печать / Экспорт": brauzerda, Excel, PDF, CSV) */
 function StockExport({ params, rows, totals, title, onClose }) {
-  const [fmt, setFmt] = useState('xlsx')
-  const [busy, setBusy] = useState(false)
-  const go = async () => {
+  const go = async (fmt) => {
     if (fmt === 'xlsx' || fmt === 'csv') {
-      setBusy(true)
       await downloadFile('/warehouse/stock/export/', { ...params, fmt }, `qoldiqlar.${fmt}`)
-      setBusy(false)
     } else {
       const body = rows.map((r, n) => `<tr><td>${n + 1}</td><td>${esc(r.code)}</td><td>${esc(r.material_name)}</td><td>${esc(r.warehouse_name)}</td><td>${esc(r.unit)}</td>
         <td class="num">${qty(r.qty)}</td><td class="num">${money(r.avg_cost, r.currency)}</td><td class="num">${money(r.value, r.currency)}</td></tr>`).join('')
@@ -44,24 +35,9 @@ function StockExport({ params, rows, totals, title, onClose }) {
         <th>${esc(t('Qoldiq'))}</th><th>${esc(t("O'rtacha narx"))}</th><th>${esc(t('Qiymati'))}</th></tr></thead>
         <tbody>${body}</tbody><tfoot>${tot}</tfoot></table>`, undefined, fmt === 'pdf')
     }
-    onClose()
   }
-  return (
-    <Modal dialog title={t('Qoldiqlarni yuklab olish')} onClose={onClose}>
-      <p className="muted" style={{ marginTop: 0 }}>{title} · {t('Pozitsiyalar')}: {rows.length}</p>
-      <div className="export-opts">
-        {EXPORT_FMTS.map(([k, l, ic]) => (
-          <label key={k} className={'export-opt' + (fmt === k ? ' on' : '')}>
-            <input type="radio" name="fmt" checked={fmt === k} onChange={() => setFmt(k)} /><Icon name={ic} size={16} /> {t(l)}
-          </label>
-        ))}
-      </div>
-      <div className="form-actions">
-        <button className="btn" onClick={onClose}>{t('Bekor qilish')}</button>
-        <button className="btn primary" disabled={busy || !rows.length} onClick={go}>{busy ? t('Tayyorlanmoqda…') : t('Yuklab olish')}</button>
-      </div>
-    </Modal>
-  )
+  return <FormatDialog title={t('Qoldiqlarni yuklab olish')} sub={`${title} · ${t('Pozitsiyalar')}: ${rows.length}`}
+    disabled={!rows.length} onGo={go} onClose={onClose} />
 }
 
 function Stocks({ stamp }) {
@@ -184,7 +160,7 @@ function Moves({ type, stamp }) {
         <tbody>
           {data.results.map((m) => (
             <tr key={m.id}>
-              <td>{date(m.date)}</td>
+              <td className="dt-cell">{dateTime(m.date, m.time)}</td>
               <td>{m.type_display}</td>
               <td>{m.material_name}</td>
               <td>{m.warehouse_name}{m.to_warehouse_name && ` → ${m.to_warehouse_name}`}</td>

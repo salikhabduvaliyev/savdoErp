@@ -8,7 +8,7 @@ import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
 import { convertPrice, CurrencyOptions, curLabel, baseCurrency } from '../../currency'
-import { date, dateTime, money, qty, todayISO } from '../../format'
+import { date, dateTime, money, qty, todayISO, isoDate } from '../../format'
 import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
 import { DropMenu, SearchSelect, usePager } from '../../components/Controls'
@@ -382,7 +382,7 @@ export function DocList({ type }) {
   const reload = () => setStamp((s) => s + 1)
   const period = (days) => {
     const to = todayISO()
-    const from = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+    const from = isoDate(new Date(Date.now() - days * 86400000))
     setF({ ...f, date_from: days === 0 ? to : from, date_to: to })
   }
 

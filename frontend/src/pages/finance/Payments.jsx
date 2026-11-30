@@ -13,7 +13,7 @@ import PartyPicker from '../../components/PartyPicker'
 import { money, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { confirmDialog } from '../../components/Confirm'
-import { DateInput, NumInput } from '../../components/Inputs'
+import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 
 /* Hujjat turlari: yo'nalish + hisob turi (kassa/bank) */
@@ -277,7 +277,7 @@ function TransferForm({ onClose, onSaved }) {
         {src && dst && src.currency !== dst.currency && (
           <label className="field"><span>{t('Kelgan summa')} ({curLabel(dst.currency)})</span><NumInput step="any" placeholder={t("bo'sh — kurs bo'yicha")} value={v.to_amount} onChange={(e) => setV({ ...v, to_amount: e.target.value })} /></label>
         )}
-        <label className="field"><span>{t('Sana')}</span><DateInput value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
+        <label className="field"><span>{t('Sana')}</span><DateTimeInput date={v.date} time={v.time} onChange={(date, time) => setV((x) => ({ ...x, date, time }))} /></label>
         <label className="field full"><span>{t('Izoh')}</span><input value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></label>
         <div className="full form-actions">
           <button className="btn ghost" onClick={onClose}>{t('Bekor')}</button>

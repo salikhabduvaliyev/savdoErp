@@ -185,7 +185,7 @@ class ProductionOrder(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_prod_order_number"),
                        models.UniqueConstraint(fields=["company", "manual_number"], name="uniq_prod_order_manual")]
 
@@ -240,6 +240,7 @@ class ProductionJob(TenantModel, TimeStamped):
 
     number = models.PositiveIntegerField(editable=False)
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     branch = models.ForeignKey("core.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     production_order = models.ForeignKey(ProductionOrder, null=True, blank=True, on_delete=models.SET_NULL, related_name="jobs")
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.CASCADE, related_name="jobs",
@@ -264,7 +265,7 @@ class ProductionJob(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_job_number")]
 
     @numbered("production_job")
@@ -451,6 +452,7 @@ class StageCompletion(TenantModel, TimeStamped):
 
     task = models.ForeignKey(ProductionTask, on_delete=models.CASCADE, related_name="completions")
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     qty = qty_field()
     defect_qty = qty_field()
     employee = models.ForeignKey("hr.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="stage_completions")
@@ -460,7 +462,7 @@ class StageCompletion(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-time", "-id"]
 
 
 class PurchaseRequest(TenantModel, TimeStamped):

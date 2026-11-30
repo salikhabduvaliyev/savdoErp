@@ -64,7 +64,9 @@ export function pct(v) {
   return `${num(v, Number.isInteger(Number(v)) ? 0 : 1)}%`
 }
 
-export const todayISO = () => new Date().toISOString().slice(0, 10)
+/** Mahalliy sana (toISOString UTC beradi — tunda kechagi kun chiqib qoladi) */
+export const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const todayISO = () => isoDate(new Date())
 
 export function monthStartISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`

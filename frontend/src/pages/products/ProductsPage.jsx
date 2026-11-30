@@ -2,14 +2,15 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { cleanNum, DocPage } from '../../components/DocEditor'
 import { usePager } from '../../components/Controls'
+import { ExportMenu, ImportMenu } from '../../components/Export'
 import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
 import { curLabel, CurrencyOptions, currencyOptions, baseCurrency } from '../../currency'
-import { date, money, qty } from '../../format'
+import { money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import GroupTree, { flatTree } from '../../components/GroupTree'
 import { confirmDialog } from '../../components/Confirm'
@@ -216,7 +217,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
                   <thead><tr><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Ombor')}</th><th className="num">{t('Miqdor')}</th><th className="num">{t('Narx')}</th><th>{t('Izoh')}</th></tr></thead>
                   <tbody>
                     {(moves.data.results || moves.data).map((m) => (
-                      <tr key={m.id}><td>{date(m.date)}</td><td>{t(m.type_display)}</td><td>{m.warehouse_name}{m.to_warehouse_name && ` → ${m.to_warehouse_name}`}</td>
+                      <tr key={m.id}><td className="dt-cell">{dateTime(m.date, m.time)}</td><td>{t(m.type_display)}</td><td>{m.warehouse_name}{m.to_warehouse_name && ` → ${m.to_warehouse_name}`}</td>
                         <td className={'num ' + (m.type === 'out' ? 'red' : 'green')}>{m.type === 'out' ? '−' : '+'}{qty(Math.abs(m.qty))}</td>
                         <td className="num">{money(m.price, m.currency)}</td><td className="small muted">{m.note}</td></tr>
                     ))}
@@ -268,6 +269,8 @@ function Products({ user }) {
         </>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((s) => !s)}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <span className="grow" />
+        {canCreate(user, 'products') && <ImportMenu url="/warehouse/products/" name="tovarlar" canUpdate={canEdit(user, 'products')} onDone={reload} />}
+        {can(user, 'products') && <ExportMenu url="/warehouse/products/" name="tovarlar" params={q} />}
         <div className="psearch" style={{ maxWidth: 340, minWidth: 220 }}>
           <Icon name="search" size={16} className="psearch-ic" />
           <input placeholder={t('Nomi, kod yoki artikul')} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />

@@ -135,7 +135,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         from apps.core.custom_fields import filter_by_extra
 
         # GROUP BY so'rovlarida Meta.ordering qo'llanmaydi — tartib aniq beriladi (eng yangisi tepada)
-        return with_paid(filter_by_extra(qs, self.request.query_params)).order_by("-date", "-number")
+        return with_paid(filter_by_extra(qs, self.request.query_params)).order_by("-date", "-time", "-number")
 
     def list(self, request, *args, **kwargs):
         if request.query_params.get("negative_profit") in ("1", "true"):

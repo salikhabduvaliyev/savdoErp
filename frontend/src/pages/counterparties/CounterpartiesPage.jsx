@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { CustomFieldFilter, CustomFieldsManager, formatExtra, useCustomFields } from '../../components/CustomFields'
+import { ExportMenu, ImportMenu } from '../../components/Export'
 import EntityForm from '../../components/EntityForm'
 import PageSettings, { usePageSettings } from '../../components/PageSettings'
 import { Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
@@ -127,9 +128,12 @@ export default function CounterpartiesPage() {
           <h1>{t('Kontragentlar')}</h1>
           <div className="page-sub">{t('Mijozlar, yetkazuvchilar, dilerlar — guruhlar bo\'yicha')}</div>
         </div>
-        {canCreate(user, 'counterparties') && <button className="btn primary" onClick={() => nav('/counterparties/new')}>+ {t('Kontragent')}</button>}
-        {canEdit(user, 'counterparties') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}
         <span className="grow" />
+        {canCreate(user, 'counterparties') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')}
+          onDone={() => setStamp((s) => s + 1)} />}
+        <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />
+        {canEdit(user, 'counterparties') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}
+        {canCreate(user, 'counterparties') && <button className="btn primary" onClick={() => nav('/counterparties/new')}>+ {t('Kontragent')}</button>}
         <PageSettings view={view} extra={canEdit(user, 'settings') && (
           <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>
         )} />

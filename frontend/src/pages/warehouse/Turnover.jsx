@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Loading, MoneyBag, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
-import { date, money, qty, todayISO } from '../../format'
+import { date, money, qty, todayISO, isoDate, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { StockDocForm } from './StockDocs'
 import { DateInput } from '../../components/Inputs'
@@ -24,7 +24,7 @@ export function groupOptions(groups) {
 }
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== '' && x != null && x !== false))
-const iso = (d) => d.toISOString().slice(0, 10)
+const iso = isoDate
 function periodOf(kind) {
   const now = new Date()
   const to = iso(now)
@@ -181,7 +181,7 @@ function MovesPanel({ material, params, onClose }) {
                   <tr className="muted"><td>{date(data.date_from)}</td><td colSpan={6}>{t('Davr boshidagi qoldiq')}</td><td className="num">{qty(data.opening)}</td></tr>
                   {data.rows.map((r) => (
                     <tr key={r.id}>
-                      <td className="small">{date(r.date)}</td>
+                      <td className="small dt-cell">{dateTime(r.date, r.time)}</td>
                       <td>
                         {r.ref.kind ? <button type="button" className="link-btn" onClick={() => open(r.ref)}>{t(r.ref.label.split(' №')[0])} №{r.ref.label.split(' №')[1]}</button> : t(r.ref.label)}
                         {r.note && r.note !== r.ref.label && <div className="small muted">{r.note}</div>}

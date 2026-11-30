@@ -55,7 +55,7 @@ def post_doc(doc: StockDoc):
     items = list(doc.items.select_related("material"))
     if not items:
         raise ValidationError("Hujjatda pozitsiyalar yo'q")
-    base = dict(date=doc.date, warehouse=doc.warehouse, doc=doc, created_by=doc.created_by,
+    base = dict(date=doc.date, time=doc.time, warehouse=doc.warehouse, doc=doc, created_by=doc.created_by,
                 note=f"{doc.get_type_display()} №{doc.number}")
     for it in items:
         m = it.material

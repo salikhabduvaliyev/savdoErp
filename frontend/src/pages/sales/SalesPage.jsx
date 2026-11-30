@@ -4,7 +4,7 @@ import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, canPost, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, qty, todayISO, dateTime } from '../../format'
+import { money, qty, todayISO, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import SaleForm from './SaleForm'
 import Profitability from './Profitability'
@@ -15,7 +15,7 @@ import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
-import { DateInput, NumInput } from '../../components/Inputs'
+import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
 
 const STATUSES = [['draft', tr("Qoralama")], ['completed', tr("Yakunlangan")], ['cancelled', tr("Bekor qilingan")]]
 const cur = curLabel
@@ -48,7 +48,7 @@ function PayForm({ sale, onClose, onSaved }) {
           </select>
         </Field>
         <Field label={`Summa${acc ? ` (${cur(acc.currency)})` : ''}`}><NumInput step="any" min="0" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} required /></Field>
-        <Field label={tr("Sana")}><DateInput value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
+        <Field label={tr("Sana")}><DateTimeInput date={v.date} time={v.time} onChange={(date, time) => setV((x) => ({ ...x, date, time }))} /></Field>
         <Field label={tr("Izoh")}><input value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></Field>
         {acc && acc.currency !== sale.currency && <p className="hint full">{tr("Hisob valyutasi sotuv valyutasidan farq qiladi — summa to'lov sanasidagi kurs bo'yicha aylantiriladi.")}</p>}
         <div className="full form-actions">
@@ -64,10 +64,10 @@ function PayForm({ sale, onClose, onSaved }) {
 /* Sotuv kartasi (MoySklad "Отгрузка"): o'tkazish, tahrirlash, o'chirish, yaratish (to'lov, qaytarish), pechat, bog'liq hujjatlar */
 
 function RelatedDocs({ s, pays, rets }) {
-  const card = (kind, title, num, d, sum, cur, to, status) => (
+  const card = (kind, title, num, d, sum, cur, to, status, tm) => (
     <Link to={to} className={'rel-card ' + kind}>
       <div className="rel-title">{status === 'ok' ? '✓ ' : ''}{title}</div>
-      <div>№{num}</div>{d && <div className="muted small">{date(d)}</div>}{sum != null && <b>{money(sum, cur)}</b>}
+      <div>№{num}</div>{d && <div className="muted small">{dateTime(d, tm)}</div>}{sum != null && <b>{money(sum, cur)}</b>}
     </Link>
   )
   return (
@@ -77,8 +77,8 @@ function RelatedDocs({ s, pays, rets }) {
         <div className="muted small">{dateTime(s.date, s.time || s.created_at)}</div><b>{money(s.total, s.currency)}</b><div className="rel-status">{tr(s.status_display)}</div></div>
       {(pays.length > 0 || rets.length > 0) && <span className="rel-arrow">→</span>}
       <div className="rel-col">
-        {pays.map((x) => card('pay', tr(x.doc_type || (x.account_kind === 'bank' ? "Kiruvchi to'lov" : 'Kirim orderi')), String(x.number || '').padStart(5, '0'), x.date, x.amount, x.currency, '/finance', 'ok'))}
-        {rets.map((x) => card('ret', tr('Mijoz qaytarishi'), String(x.number).padStart(5, '0'), x.date, x.total, x.currency, `/sales/returns?open=${x.id}`, x.posted ? 'ok' : ''))}
+        {pays.map((x) => card('pay', tr(x.doc_type || (x.account_kind === 'bank' ? "Kiruvchi to'lov" : 'Kirim orderi')), String(x.number || '').padStart(5, '0'), x.date, x.amount, x.currency, '/finance', 'ok', x.time))}
+        {rets.map((x) => card('ret', tr('Mijoz qaytarishi'), String(x.number).padStart(5, '0'), x.date, x.total, x.currency, `/sales/returns?open=${x.id}`, x.posted ? 'ok' : '', x.time))}
       </div>
       {!s.order && !pays.length && !rets.length && <p className="muted">{tr("Bog'liq hujjatlar yo'q")}</p>}
     </div>

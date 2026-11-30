@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Loading, Stat, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
+import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { DateInput } from '../../components/Inputs'
-import { CurrencyOptions, baseCurrency } from '../../currency'
-import { date, money, todayISO } from '../../format'
+import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
+import { date, dateTime, money, todayISO } from '../../format'
 import { t } from '../../i18n'
 
 const STATES = [['all', t('Hammasi')], ['sold', t('Sotilgan')], ['open', t('Sotilmagan')]]
@@ -24,7 +25,7 @@ export default function OrdersProfit() {
     const q = search.trim().toLowerCase().replace(/^№/, '')
     const list = (data?.rows || []).filter((r) => !q || String(r.number).includes(q) || r.client.toLowerCase().includes(q))
     const [k, d] = sort
-    const val = (r) => (k === 'date' ? r.date + String(r.number).padStart(9, '0') : k === 'client' ? r.client.toLowerCase() : Number(r[k] ?? -1e18))
+    const val = (r) => (k === 'date' ? r.date + r.time + String(r.number).padStart(9, '0') : k === 'client' ? r.client.toLowerCase() : Number(r[k] ?? -1e18))
     return [...list].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * d)
   }, [data, search, sort])
   const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f) + search)
@@ -40,10 +41,24 @@ export default function OrdersProfit() {
     </th>
   )
 
+  const report = () => ({
+    title: t('Buyurtmalar foydasi'), name: `buyurtmalar-foydasi-${f.date_from}-${f.date_to}`,
+    info: [`${t('Davr')}: ${date(f.date_from)} — ${date(f.date_to)}`,
+      `${t('Valyuta')}: ${curLabel(cur)} · ${t('Holat')}: ${STATES.find(([k]) => k === f.state)[1]}${f.losses ? ' · ' + t('Faqat zararlilar') : ''}${search.trim() ? ` · ${t('Qidiruv')}: ${search.trim()}` : ''}`,
+      ...(incomplete ? [t("⚠ {n} ta buyurtmada boshlanmagan ish hisobga kirmagan — foydasi kamayishi mumkin.", { n: incomplete })] : [])],
+    columns: [[t('Buyurtma')], [t('Sana'), 'date'], [t('Mijoz')], [t('Holat')], [t('Summa'), 'money'], [t('Material'), 'money'], [t('Xizmat'), 'money'],
+      [t('Tannarx'), 'money'], [t('Xarajat'), 'money'], [t('Foyda'), 'money'], [t('Rentabellik'), 'pct'], [t('Izoh')]],
+    rows: rows.map((r) => [`№${r.number}`, `${r.date}T${r.time}`, r.client, r.sold ? t('Sotilgan') : `${t(r.state)} (${t('kutilayotgan')})`,
+      r.amount, r.materials, r.service, r.base_cost, r.expenses, r.profit, r.margin_pct, r.incomplete.length ? `${t("to'liq emas")}: ${r.incomplete.join(', ')}` : '']),
+    total: [`${t('Jami')} (${rows.length})`, null, null, null, total.amount, sum('materials'), sum('service'), total.base_cost, total.expenses, total.profit,
+      total.amount ? (total.profit / total.amount * 100).toFixed(1) : null],
+  })
+
   return (
     <>
       <div className="page-head"><div><h1>{t('Buyurtmalar foydasi')}</h1>
-        <div className="page-sub">{t("Har bir buyurtma foydasi — buyurtma ichidagi Smeta hisobi bilan bir xil, xarajatlari ayirilgan")}</div></div></div>
+        <div className="page-sub">{t("Har bir buyurtma foydasi — buyurtma ichidagi Smeta hisobi bilan bir xil, xarajatlari ayirilgan")}</div></div>
+        <span className="grow" /><ExportButton build={report} disabled={!data} /></div>
       <div className="prof-bar">
         <div className="segmented" role="group" aria-label={t('Holat')}>
           {STATES.map(([k, l]) => <button type="button" key={k} aria-pressed={f.state === k} className={f.state === k ? 'active' : ''} onClick={() => setF({ ...f, state: k })}>{l}</button>)}
@@ -86,7 +101,7 @@ export default function OrdersProfit() {
               {pageRows.map((r) => (
                 <tr key={r.id} className="clickable" onClick={() => nav(`/orders/${r.id}?tab=estimate`)}>
                   <td><a href={`/orders/${r.id}?tab=estimate`} className="bold" onClick={(e) => { if (!e.ctrlKey && !e.metaKey) e.preventDefault(); else e.stopPropagation() }}>№{r.number}</a>
-                    <div className="small muted">{date(r.date)}</div></td>
+                    <div className="small muted nowrap">{dateTime(r.date, r.time)}</div></td>
                   <td className="prof-name">{r.client}</td>
                   <td>{r.sold ? <Badge kind="ok">{t('Sotilgan')}</Badge> : <><Badge kind={r.state_kind}>{t(r.state)}</Badge><div className="small muted">{t('kutilayotgan')}</div></>}
                     {r.incomplete.length > 0 && <div className="small amber" title={r.incomplete.join(', ')}>⚠ {t("to'liq emas")}</div>}</td>

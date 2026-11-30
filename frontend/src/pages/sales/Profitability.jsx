@@ -2,9 +2,10 @@
 import { useMemo, useState } from 'react'
 import { Loading, Stat, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
+import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
-import { CurrencyOptions, baseCurrency } from '../../currency'
-import { money, qty, todayISO } from '../../format'
+import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
+import { date, money, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import { DateInput } from '../../components/Inputs'
 
@@ -31,10 +32,29 @@ export default function Profitability() {
     </th>
   )
   const T = data?.totals
+  const report = () => {
+    const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0)
+    const net = sum('revenue') - sum('ret_amount')
+    const goods = (a) => (isProduct ? a : [])
+    return {
+      title: `${tr('Foydalilik')}: ${BY.find(([k]) => k === f.by)[1]}`, name: `foydalilik-${f.date_from}-${f.date_to}`,
+      info: [`${tr('Davr')}: ${date(f.date_from)} — ${date(f.date_to)}`,
+        `${tr('Valyuta')}: ${curLabel(cur)}${search.trim() ? ` · ${tr('Qidiruv')}: ${search.trim()}` : ''}`,
+        ...(data.no_cost?.length ? [`${tr("Tannarxi kiritilmagan (0 deb olindi)")}: ${data.no_cost.join(', ')}`] : [])],
+      columns: [...goods([[tr('Kod')]]), [isProduct ? tr('Tovar') : f.by === 'client' ? tr('Mijoz') : tr('Sotuvchi')], [tr('Hujjat'), 'int'],
+        ...goods([[tr('Miqdor'), 'qty'], [tr('Birlik')], [tr("O'rt. narx"), 'money'], [tr('1 birlik tannarxi'), 'money']]),
+        [tr('Sotuv summasi'), 'money'], [tr('Tannarx'), 'money'], [tr('Qaytarish hujjatlari'), 'int'], [tr('Qaytarishlar'), 'money'],
+        [tr('Qaytarish tannarxi'), 'money'], [tr('Foyda'), 'money'], [tr('Rentabellik'), 'pct']],
+      rows: rows.map((r) => [...goods([r.code]), r.name, r.docs, ...goods([r.qty, tr(r.unit || ''), r.price, r.cost_unit]),
+        r.revenue, r.cost, r.ret_docs, r.ret_amount, r.ret_cost, r.profit, r.margin_pct]),
+      total: [...goods(['']), tr('Jami'), null, ...goods([null, null, null, null]), sum('revenue'), sum('cost'), null, sum('ret_amount'), sum('ret_cost'),
+        sum('profit'), net ? (sum('profit') / net * 100).toFixed(1) : null],
+    }
+  }
 
   return (
     <div className="page">
-      <div className="page-head"><h1>{tr('Foydalilik')}</h1></div>
+      <div className="page-head"><h1>{tr('Foydalilik')}</h1><span className="grow" /><ExportButton build={report} disabled={!data} /></div>
       <div className="prof-bar">
         <div className="tabs">
           {BY.map(([k, l]) => <button key={k} className={'btn' + (f.by === k ? ' active' : '')} onClick={() => setF({ ...f, by: k })}>{l}</button>)}

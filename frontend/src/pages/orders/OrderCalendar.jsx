@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { Loading, toast, useFetch } from '../../components/ui'
-import { money, pct, shortDate, todayISO, WEEKDAYS } from '../../format'
+import { money, pct, shortDate, todayISO, WEEKDAYS, isoDate } from '../../format'
 import { t } from '../../i18n'
 
 function addDays(iso, n) {
   const d = new Date(iso + 'T00:00:00')
   d.setDate(d.getDate() + n)
-  return d.toISOString().slice(0, 10)
+  return isoDate(d)
 }
 
 function mondayOf(iso) {

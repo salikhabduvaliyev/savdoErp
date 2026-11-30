@@ -234,7 +234,7 @@ def complete_sale(sale):
             if rest > 0:
                 if not sale.warehouse_id:
                     raise ValidationError("Tovar sotish uchun omborni tanlang")
-                move = post_move(StockMove(date=sale.date, type=StockMove.Type.OUT, material=it.product, warehouse=sale.warehouse,
+                move = post_move(StockMove(date=sale.date, time=sale.time, type=StockMove.Type.OUT, material=it.product, warehouse=sale.warehouse,
                                            qty=rest, sale=sale, created_by=sale.created_by, note=f"Sotuv №{sale.number}"),
                                  allow_negative=allow_negative)
                 cost += convert(move.amount, move.currency, sale.currency, sale.date)
@@ -245,7 +245,7 @@ def complete_sale(sale):
             if not sale.warehouse_id:
                 raise ValidationError("Tovar sotish uchun omborni tanlang")
             move = post_move(StockMove(
-                date=sale.date, type=StockMove.Type.OUT, material=it.product, warehouse=sale.warehouse,
+                date=sale.date, time=sale.time, type=StockMove.Type.OUT, material=it.product, warehouse=sale.warehouse,
                 qty=it.qty, sale=sale, created_by=sale.created_by, note=f"Sotuv №{sale.number}",
             ), allow_negative=allow_negative)
             it.cost_amount = convert(move.amount, move.currency, sale.currency, sale.date).quantize(Decimal("0.01"))
@@ -302,7 +302,8 @@ def cancel_sale(sale):
     return sale
 
 
-def register_payment(sale, *, account, amount, date=None, description="", user=None):
+def register_payment(sale, *, account, amount, date=None, time=None, description="", user=None):
+    from apps.core.models import now_time
     from apps.finance.models import Transaction
 
     if sale.status == Sale.Status.CANCELLED:
@@ -318,7 +319,7 @@ def register_payment(sale, *, account, amount, date=None, description="", user=N
             f"To'lov qoldiqdan katta: {in_sale_cur:,.2f} {sale.currency} > qoldiq {remaining:,.2f} {sale.currency}. "
             f"Hisob valyutasini tekshiring ({account.currency})."
         )
-    t = Transaction(date=date or timezone.localdate(), account=account, kind=Transaction.Kind.CLIENT_PAYMENT,
+    t = Transaction(date=date or timezone.localdate(), time=time or now_time(), account=account, kind=Transaction.Kind.CLIENT_PAYMENT,
                     amount=amount, sale=sale, client=sale.client, order=sale.order,
                     description=description or f"Sotuv №{sale.number} — to'lov", created_by=user)
     t.full_clean(exclude=["company", "direction", "currency"])

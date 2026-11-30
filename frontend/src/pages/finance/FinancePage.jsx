@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { can, useAuth } from '../../auth'
 import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, monthLabel } from '../../format'
+import { date, money, monthLabel, isoDate } from '../../format'
 import TransactionForm from './TransactionForm'
 import Payments from './Payments'
 import { Adjustments, Settlements } from './Settlements'
 import { t as tr } from '../../i18n'
 import { CurrencyOptions, curLabel, baseCurrency } from '../../currency'
+import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { DateInput } from '../../components/Inputs'
 
 /* MoySklad "Прибыли и убытки": bitta hisobot valyutasida, moddalar bo'yicha */
-const iso = (d) => d.toISOString().slice(0, 10)
+const iso = isoDate
 function periodOf(kind) {
   const now = new Date()
   const to = iso(now)
@@ -29,6 +30,13 @@ function Pnl() {
   const [open, setOpen] = useState({ revenue: true, opex: true, other: true })
   const { data, error } = useFetch('/finance/pnl/', { ...period, currency })
   const groupOf = (rows, i) => { for (let j = i; j >= 0; j--) if (rows[j].level === 0) return rows[j].key; return null }
+  const report = () => ({
+    title: tr('Foyda va zarar'), name: `foyda-va-zarar-${data.date_from}-${data.date_to}`,
+    info: [`${tr('Davr')}: ${date(data.date_from)} — ${date(data.date_to)}`,
+      `${tr('Yalpi rentabellik')}: ${data.gross_margin_pct ?? '—'}% · ${tr('Sof rentabellik')}: ${data.net_margin_pct ?? '—'}%`, ...(data.warnings || [])],
+    columns: [[tr('Modda')], [`${tr('Foyda (zarar)')}, ${curLabel(data.currency)}`, 'money']],
+    rows: data.rows.map((r) => ({ cells: [tr(r.label), r.amount], bold: !!r.bold, indent: r.level })),
+  })
   return (
     <>
       <div className="filter-panel card">
@@ -47,6 +55,7 @@ function Pnl() {
           <label>{tr('Hisobot valyutasi')}
             <select value={currency} onChange={(e) => setCurrency(e.target.value)}><CurrencyOptions withName value={currency} /></select>
           </label>
+          <span className="grow" /><ExportButton build={report} disabled={!data} />
         </div>
       </div>
       {!data ? <Loading error={error} /> : (

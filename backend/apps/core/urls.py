@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .report_export import export_table
 from .views import (AuditLogViewSet, BranchViewSet, CurrencyDefViewSet, CustomFieldViewSet, ExchangeRateViewSet, FieldTariffViewSet,
                     company, meta, public_info, system_settings, work_schedule)
 
@@ -13,6 +14,7 @@ router.register("custom-fields", CustomFieldViewSet, basename="custom-field")
 router.register("field-tariffs", FieldTariffViewSet, basename="field-tariff")
 
 urlpatterns = [
+    path("export/", export_table),
     path("work-schedule/", work_schedule),
     path("meta/", meta),
     path("public/", public_info),

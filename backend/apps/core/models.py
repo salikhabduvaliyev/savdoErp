@@ -56,6 +56,20 @@ def now_time():
     return timezone.localtime().time().replace(second=0, microsecond=0)
 
 
+def parse_time(value):
+    """So'rovdagi soat ("14:05") — bo'sh bo'lsa None (hozirgi soat qo'yiladi); noto'g'ri bo'lsa xato."""
+    from datetime import time
+
+    from rest_framework.serializers import ValidationError
+
+    if not value:
+        return None
+    try:
+        return time.fromisoformat(str(value)).replace(second=0, microsecond=0, tzinfo=None)
+    except ValueError:
+        raise ValidationError({"time": "Vaqt noto'g'ri"})
+
+
 class TimeStamped(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

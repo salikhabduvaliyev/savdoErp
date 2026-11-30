@@ -5,7 +5,7 @@ import { money, todayISO } from '../../format'
 import { t } from '../../i18n'
 import { curLabel } from '../../currency'
 import { SearchSelect } from '../../components/Controls'
-import { DateInput, NumInput } from '../../components/Inputs'
+import { DateTimeInput, NumInput } from '../../components/Inputs'
 
 const KINDS = [
   ['client_payment', t("Mijoz to'lovi (kirim)")],
@@ -16,7 +16,7 @@ const KINDS = [
 ]
 
 export default function TransactionForm({ kind = 'client_payment', order, onClose, onSaved }) {
-  const { values, bind } = useForm({
+  const { values, setValues, bind } = useForm({
     date: todayISO(), kind, account: '', amount: '', order: order?.id || '', client: order?.client || '',
     supplier: '', category: '', description: '', order_amount: '',
   })
@@ -61,7 +61,7 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
             <select {...bind('kind')}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </Field>
         )}
-        <Field label={t("Sana")}><DateInput {...bind('date')} required /></Field>
+        <Field label={t("Sana")}><DateTimeInput date={values.date} time={values.time} onChange={(date, time) => setValues((x) => ({ ...x, date, time }))} /></Field>
         <Field label={t("Hisob (kassa/bank)")}>
           <select {...bind('account')} required>
             <option value="">{t("— tanlang —")}</option>

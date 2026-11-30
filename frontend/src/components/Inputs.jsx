@@ -4,6 +4,7 @@
 // Ikkalasi ham oddiy <input> o'rnini bosadi: onChange({ target: { value, name } }) — value ISO sana / toza raqam.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { hhmm } from '../format'
 import { t } from '../i18n'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -133,6 +134,15 @@ export function DateInput({ value, onChange, time = false, disabled, className =
       )}
     </span>
   )
+}
+
+/** Hujjat sanasi va soati bitta maydonda: date — "2026-11-30", time — "14:05"; onChange(sana, soat).
+ *  Soat hali yo'q bo'lsa (yangi hujjat) hozirgi vaqt ko'rinadi, saqlanganda ham server hozirgi vaqtni qo'yadi. */
+export function DateTimeInput({ date, time, onChange, disabled, ...rest }) {
+  const now = new Date()
+  const tm = hhmm(time) || `${pad(now.getHours())}:${pad(now.getMinutes())}`
+  return <DateInput {...rest} time required value={date ? `${String(date).slice(0, 10)}T${tm}` : ''} disabled={disabled}
+    onChange={(e) => { const [d, h] = String(e.target.value || '').split('T'); if (d) onChange?.(d, (h || tm).slice(0, 5)) }} />
 }
 
 /* ------------------------------------------------------------------ raqamlar */

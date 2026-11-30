@@ -3295,3 +3295,249 @@ class PerformanceTests(Base):
         self.assertEqual(api.get("/api/orders/").get("Content-Encoding"), "gzip")
         self.assertIsNone(api.get("/api/auth/me/").get("Content-Encoding"))  # kirish ma'lumotlari siqilmaydi
         self.assertIsNone(api.get("/media/yoq.png").get("Content-Encoding"))
+
+
+class DocumentTimeTests(Base):
+    """Hujjat soati: ombor harakati, to'lov, korrektirovka, bosqich va ish haqi yozuvi."""
+
+    def setUp(self):
+        super().setUp()
+        self.acc = Account.objects.create(name="Kassa T", currency="UZS", opening_balance=1000000)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def test_moves_follow_document_time(self):
+        from datetime import time
+
+        doc = self.api.post("/api/warehouse/docs/?type=enter", {
+            "type": "enter", "date": T.isoformat(), "time": "09:15", "warehouse": self.wh.id, "currency": "UZS",
+            "items": [{"material": self.oyna.id, "qty": 50, "price": 1000}]}, format="json").json()
+        mv = StockMove.objects.get(doc_id=doc["id"])
+        self.assertEqual(mv.time, time(9, 15))
+        self.assertEqual(self.api.get("/api/warehouse/moves/").json()[0]["time"], "09:15:00")
+        self.api.patch(f"/api/warehouse/docs/{doc['id']}/?type=enter", {"time": "10:40"}, format="json")
+        self.assertEqual(StockMove.objects.get(doc_id=doc["id"]).time, time(10, 40))
+        set_context(self.company.pk, None)
+        sale = Sale.objects.create(client=self.client_obj, warehouse=self.wh, currency="UZS", time=time(8, 5))
+        SaleItem.objects.create(sale=sale, product=self.oyna, qty=2, price=3000)
+        sales.complete_sale(sale)
+        self.assertEqual(StockMove.objects.get(sale=sale).time, time(8, 5))
+        # tovar tarixi soat bo'yicha, qoldiq hisobi esa yozilgan tartibda qoladi
+        rows = self.api.get("/api/warehouse/turnover/moves/", {"material": self.oyna.id}).json()["rows"]
+        self.assertEqual([r["time"] for r in rows], ["08:05:00", "10:40:00"])
+
+    def test_payments_transfer_adjustment(self):
+        other = Account.objects.create(name="Kassa 2", currency="UZS", opening_balance=0)
+        r = self.api.post("/api/finance/transactions/transfer/", {"from_account": self.acc.id, "to_account": other.id, "amount": 1000,
+                                                                  "date": T.isoformat(), "time": "11:20"}, format="json")
+        self.assertEqual((r.status_code, set(Transaction.objects.values_list("time", flat=True).distinct())), (201, {r_time("11:20")}))
+        bad = self.api.post("/api/finance/transactions/transfer/", {"from_account": self.acc.id, "to_account": other.id, "amount": 1, "time": "25:99"},
+                            format="json")
+        self.assertEqual(bad.status_code, 400)
+        a = self.api.post("/api/finance/adjustments/", {"kind": "counterparty", "counterparty": self.client_obj.id, "amount": "-500", "currency": "UZS",
+                                                        "date": T.isoformat(), "time": "07:30"}, format="json").json()
+        self.assertEqual(a["time"], "07:30:00")
+        self.api.post("/api/finance/adjustments/", {"kind": "counterparty", "counterparty": self.client_obj.id, "amount": "200", "currency": "UZS",
+                                                    "date": T.isoformat(), "time": "06:10"}, format="json")
+        st = self.api.get("/api/finance/settlements/statement/", {"counterparty": self.client_obj.id, "currency": "UZS"}).json()
+        self.assertEqual([(x["time"], x["balance"]) for x in st["rows"]], [("06:10:00", "200.00"), ("07:30:00", "-300.00")])
+
+    def test_stage_completion_time(self):
+        from apps.hr.models import Employee, PieceworkEntry
+        from apps.hr.services import payroll_works
+        from apps.production.services import _job_from_stages
+
+        usta = Employee.objects.create(full_name="Usta")
+        self.op_cut.piece_rate = 1000
+        self.op_cut.save()
+        task = _job_from_stages(self.order, None, [(self.op_cut, D("5"), usta)]).tasks.get()
+        for body in ({"qty": 2, "date": T.isoformat(), "time": "09:00"}, {"qty": 1, "date": T.isoformat(), "time": "16:45"}):
+            self.assertEqual(self.api.post(f"/api/production/tasks/{task.id}/complete/", body, format="json").status_code, 200)
+        self.assertEqual([c["time"] for c in self.api.get("/api/production/completions/").json()], ["16:45:00", "09:00:00"])
+        self.assertEqual([r["time"] for r in payroll_works(usta, T)["rows"]], ["16:45:00", "09:00:00"])
+        self.assertEqual(PieceworkEntry.objects.filter(time=r_time("09:00")).get().amount, D("2000"))
+        self.assertTrue(self.api.get("/api/production/jobs/").json()[0]["time"])
+
+
+def r_time(text):
+    from datetime import time
+
+    return time.fromisoformat(text)
+
+
+class ImportExportTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def sheet(self, response):
+        import io
+
+        from openpyxl import load_workbook
+
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return [list(r) for r in load_workbook(io.BytesIO(response.content)).worksheets[0].iter_rows(values_only=True)]
+
+    def upload(self, url, rows, **data):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        for r in rows:
+            wb.active.append(r)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return self.api.post(f"{url}import_file/", {"file": SimpleUploadedFile("a.xlsx", buf.getvalue()), **data}, format="multipart")
+
+    def test_counterparties(self):
+        from apps.core.models import CustomField
+        from apps.crm.models import CounterpartyGroup
+
+        url = "/api/crm/counterparties/"
+        CustomField.objects.create(entity="counterparty", key="hudud", name="Hudud", type="select", options=["Toshkent", "Buxoro"])
+        rows = [["Номи", "Телефон", "Тури", "Гуруҳлар", "СТИР", "Hudud", "Begona ustun", "Email"],
+                ["Ali", "+998 90 111-22-33", "Жисмоний шахс", "Mijozlar; VIP", None, "Toshkent", "x", None],
+                ["Vali MChJ", 998901234567, "Юридическое лицо", None, 301234567, None, None, None],
+                ["Xato", None, "noma'lum tur", None, None, None, None, None],
+                ["Xato 2", None, None, "Yangi guruh", None, None, None, "email-emas"],
+                [None, "+99890", None, None, None, None, None, None]]
+        before = Counterparty.objects.count()
+        r = self.upload(url, rows).json()
+        self.assertEqual((r["create"], r["update"], r["errors_count"], r["saved"], r["unknown"]), (2, 0, 3, False, ["Begona ustun"]))
+        self.assertEqual(Counterparty.objects.count(), before)  # tekshirish hech narsani saqlamaydi
+        self.assertFalse(CounterpartyGroup.objects.filter(name="VIP").exists())
+        r = self.upload(url, rows, commit="1").json()
+        self.assertEqual((r["create"], Counterparty.objects.count()), (2, before + 2))
+        self.assertFalse(CounterpartyGroup.objects.filter(name="Yangi guruh").exists())  # xato qator guruhi ham qolmaydi
+        ali, vali = Counterparty.objects.get(name="Ali"), Counterparty.objects.get(name="Vali MChJ")
+        self.assertEqual((ali.extra, ali.owner, set(ali.groups.values_list("name", flat=True))), ({"hudud": "Toshkent"}, self.owner, {"Mijozlar", "VIP"}))
+        self.assertEqual((vali.kind, vali.phone, vali.inn), ("legal", "998901234567", "301234567"))
+        # qayta yuklansa takror yaratilmaydi; bo'sh katak o'chirmaydi; faqat farqi yoziladi
+        self.assertEqual({k: self.upload(url, rows[:3], commit="1").json()[k] for k in ("create", "update", "same")}, {"create": 0, "update": 0, "same": 2})
+        r = self.upload(url, [["Nomi", "STIR", "Manzil", "Hudud"], ["Vali Group", "301234567", "Chilonzor", "Buxoro"], ["Ali", None, None, None]],
+                        commit="1").json()
+        self.assertEqual((r["update"], r["same"]), (1, 1))
+        self.assertEqual(r["rows"][0]["changes"], [["Nomi", "Vali MChJ", "Vali Group"], ["Manzil", "", "Chilonzor"], ["Hudud", "", "Buxoro"]])
+        self.assertEqual(Counterparty.objects.get(pk=vali.pk).phone, "998901234567")
+        self.assertEqual(self.upload(url, [["Nomi", "Telefon"], ["Ali", "+998 99 000-00-00"]], commit="1").json()["create"], 1)  # boshqa odam
+        self.assertEqual(self.upload(url, [["Nomi"], ["Ali"]]).json()["errors_count"], 1)  # endi ikkita Ali bor
+        r = self.upload(url, [["STIR", "Nomi", "Bank"], ["301234567", "Vali Group", "NBU"]], commit="1", update="0").json()
+        self.assertEqual((r["skip"], Counterparty.objects.get(pk=vali.pk).bank_name), (1, ""))
+        # eksport fayli o'zgarishsiz qaytib import bo'ladi
+        out = self.sheet(self.api.get(url + "export_file/", {"search": "Vali"}))
+        self.assertEqual((len(out), out[1][0]), (2, "Vali Group"))
+        self.assertEqual({k: self.upload(url, out, commit="1").json()[k] for k in ("create", "update", "same", "errors_count")},
+                         {"create": 0, "update": 0, "same": 1, "errors_count": 0})
+        # o'zimiz eksport qilgan faylda nomi va telefoni o'zgarsa ham takror yozuv yaratilmaydi (ID bo'yicha)
+        edited = list(out[1])
+        edited[0], edited[out[0].index("Telefon")], edited[out[0].index("STIR")] = "Vali Yangi", "+998 95 555-55-55", None
+        r = self.upload(url, [out[0], edited], commit="1").json()
+        self.assertEqual((r["create"], r["update"], Counterparty.objects.get(pk=vali.pk).name), (0, 1, "Vali Yangi"))
+        edited[0], edited[-1] = "Vali Soxta", edited[-1][:-1] + ("0" if edited[-1][-1] != "0" else "1")  # imzosi buzilgan ID e'tiborga olinmaydi
+        self.assertEqual(self.upload(url, [out[0], edited]).json()["create"], 1)
+        Counterparty.objects.filter(pk=vali.pk).update(name="Vali Group")
+        self.assertIn("Vali Group", self.api.get(url + "export_file/", {"fmt": "csv"}).content.decode("utf-8-sig"))
+        self.assertEqual(self.sheet(self.api.get(url + "import_template/"))[0][0], "Nomi*")
+
+    def test_debt_export(self):
+        Order.objects.create(client=Counterparty.objects.create(name="Qarzdor"), currency="UZS", amount=70000, plan_date=T)
+        out = self.sheet(self.api.get("/api/crm/counterparties/export_file/", {"debt": "1"}))
+        row = next(r for r in out if r[0] == "Qarzdor")
+        self.assertEqual(row[out[0].index("Bizga qarzi")], "70000.00 UZS")
+
+    def test_products(self):
+        from apps.warehouse.models import MaterialGroup, PriceType
+
+        url = "/api/warehouse/products/"
+        PriceType.objects.all().delete()
+        pt = PriceType.objects.create(name="Chakana", currency="UZS", is_default=True)
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=10, price=1000))
+        top = max(int(c) for c in Material.objects.values_list("code", flat=True))
+        rows = [["Код", "Наименование", "Тип", "Группа", "Ед. изм.", "Закупочная цена", "Валюта", "Цена продажи", "Фаол"],
+                [None, "Ручка", "Товар", "Furnitura", "шт", "12 500,50", "сум", 20000, None],
+                [None, "Montaj ishi", "Услуга", None, "м2", 5000, None, None, "ha"],
+                [top + 5, "Kodli tovar", None, "furnitura", None, None, None, None, None],
+                [None, "Yomon narx", None, None, None, "abc", None, None, None],
+                [None, "Manfiy", None, None, None, -5, None, None, None],
+                [None, "Ручка", None, None, None, 1, None, None, None]]
+        r = self.upload(url, rows).json()
+        self.assertEqual((r["create"], r["errors_count"]), (3, 3), r["errors"])
+        self.assertFalse(Material.objects.filter(name="Ручка").exists())
+        self.upload(url, rows, commit="1")
+        ruchka = Material.objects.get(name="Ручка")
+        self.assertEqual((ruchka.purchase_price, ruchka.unit, ruchka.type, ruchka.price_for(pt)), (D("12500.5"), "pcs", "goods", D("20000")))
+        self.assertEqual(MaterialGroup.objects.filter(name__iexact="furnitura").count(), 1)
+        self.assertEqual(Material.objects.get(name="Kodli tovar").code, str(top + 5).zfill(5))
+        self.assertEqual(len(set(Material.objects.values_list("code", flat=True))), Material.objects.count())
+        # kod bo'yicha yangilanadi (Excel oldidagi nollarni olib tashlagan bo'lsa ham)
+        r = self.upload(url, [["Kod", "Nomi", "Sotuv narxi: Chakana", "Xarid narxi"], [int(ruchka.code), "Ручка оқ", 21000, None]], commit="1").json()
+        self.assertEqual(r["rows"][0]["changes"], [["Nomi", "Ручка", "Ручка оқ"], ["Sotuv narxi: Chakana (UZS)", "20000", "21000"]])
+        self.assertEqual(Material.objects.get(pk=ruchka.pk).purchase_price, D("12500.5"))
+        # harakati bor tovarning birligi va valyutasi, tizim xizmatining turi o'zgarmaydi
+        r = self.upload(url, [["Nomi", "Valyuta"], ["Oyna", "USD"]], commit="1").json()
+        self.assertEqual((r["errors_count"], Material.objects.get(pk=self.oyna.pk).currency), (1, "UZS"))
+        from apps.warehouse.services import production_service
+
+        svc = production_service()
+        r = self.upload(url, [["Nomi", "Turi", "Xarid narxi"], [svc.name, "Tovar", 5], ["Oyna", None, 1500]], commit="1").json()
+        self.assertEqual((r["errors_count"], r["update"], Material.objects.get(pk=svc.pk).type), (1, 1, "service"))
+        self.assertEqual(self.upload(url, [["Kod", "Nomi"], ["99999", "Oyna"]]).json()["errors_count"], 1)  # nomi bor, kodi boshqa
+        out = self.sheet(self.api.get(url + "export_file/"))
+        self.assertEqual(len(out) - 1, Material.objects.count())
+        r = self.upload(url, out, commit="1").json()
+        self.assertEqual((r["create"], r["update"], r["same"], r["errors_count"]), (0, 0, len(out) - 1, 0), r["errors"])
+        self.assertEqual(self.upload(url, [["Kod"], ["1"]]).status_code, 400)  # "Nomi" ustuni yo'q
+
+    def test_bad_file_rights_and_tenant(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        url = "/api/crm/counterparties/"
+        r = self.api.post(url + "import_file/", {"file": SimpleUploadedFile("a.xlsx", b"salom")}, format="multipart")
+        self.assertEqual(r.status_code, 400)
+        set_context(self.company.pk, None)
+        role = Role.objects.create(name="Ko'ruvchi X", permissions={"counterparties": {"view": True}})
+        worker = User.objects.create_user("w1", password="x", company=self.company, role=role)
+        self.api.force_authenticate(User.objects.get(pk=worker.pk))
+        self.assertEqual(self.upload(url, [["Nomi"], ["Yangi"]], commit="1").status_code, 403)
+        self.assertEqual(self.api.get(url + "export_file/").status_code, 200)
+        self.assertEqual(self.api.get("/api/warehouse/products/export_file/").status_code, 403)  # tanlash ro'yxati ochiq, eksport emas
+        set_context(self.company.pk, None)
+        role.permissions = {"counterparties": {"view": True, "create": True}}
+        role.save()
+        self.api.force_authenticate(User.objects.get(pk=worker.pk))
+        r = self.upload(url, [["Nomi", "Manzil"], ["Yangi", "A"], ["Mijoz B", "O'zgardi"]], commit="1").json()
+        self.assertEqual((r["create"], r["skip"]), (1, 1))  # tahrirlash huquqi yo'q — mavjudiga tegilmaydi
+        other, owner2 = register_company(company_name="Boshqa", full_name="B", phone="2", username="other_i", password="Parol12345!")
+        api = APIClient()
+        api.force_authenticate(owner2)
+        self.assertNotIn("Mijoz B", api.get(url + "export_file/", {"fmt": "csv"}).content.decode("utf-8-sig"))
+        set_context(self.company.pk, None)
+
+    def test_report_export(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        body = {"fmt": "xlsx", "name": "buyurtmalar foydasi/../x", "title": "Фойда: ҳисобот [1]", "info": ["01.11.2026 — 30.11.2026"],
+                "columns": [{"label": "Nomi"}, {"label": "Sana", "kind": "date"}, {"label": "Summa", "kind": "money"}, {"label": "%", "kind": "pct"}],
+                "rows": [["=HYPERLINK(1)", "2026-11-30T20:49", "1200000.00", "12.5"],
+                         {"cells": ["Ichki", "2026-11-30", "-5", None], "bold": True, "indent": 1}], "total": ["Jami", None, "1199995", None]}
+        r = self.api.post("/api/core/export/", body, format="json")
+        self.assertEqual(r.status_code, 200, r.content[:200])
+        self.assertIn('filename="buyurtmalar-foydasi-..-x.xlsx"', r["Content-Disposition"])
+        ws = load_workbook(io.BytesIO(r.content)).active
+        rows = [c for c in ws.iter_rows() if c[0].value == "=HYPERLINK(1)"]
+        self.assertEqual((rows[0][0].data_type, rows[0][2].value, rows[0][2].number_format, rows[0][1].number_format),
+                         ("s", 1200000, "#,##0", "dd.mm.yyyy hh:mm"))
+        csv = self.api.post("/api/core/export/", {**body, "fmt": "csv"}, format="json").content.decode("utf-8-sig")
+        self.assertIn("'=HYPERLINK(1);30.11.2026 20:49;1200000,00", csv)
+        for bad in ({}, {**body, "columns": []}, {**body, "rows": 5}, {**body, "rows": [[]] * 20001}):
+            self.assertEqual(self.api.post("/api/core/export/", bad, format="json").status_code, 400)
+        self.assertEqual(APIClient().post("/api/core/export/", body, format="json").status_code, 401)
+        Company.objects.filter(pk=self.company.pk).update(status="trial", trial_ends=T - timedelta(days=1), paid_until=None)
+        self.api.force_authenticate(User.objects.get(pk=self.owner.pk))
+        self.assertEqual(self.api.post("/api/core/export/", body, format="json").status_code, 200)  # muddat tugasa ham ko'rish va yuklab olish ochiq
+        self.assertEqual(self.upload("/api/crm/counterparties/", [["Nomi"], ["A"]]).status_code, 402)

@@ -110,7 +110,7 @@ class PieceworkSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PieceworkEntry
-        fields = ["id", "employee", "employee_name", "task", "order_number", "operation_name", "date", "qty", "rate", "amount"]
+        fields = ["id", "employee", "employee_name", "task", "order_number", "operation_name", "date", "time", "qty", "rate", "amount"]
         read_only_fields = ["amount"]
         extra_kwargs = {"rate": {"required": False}}
 

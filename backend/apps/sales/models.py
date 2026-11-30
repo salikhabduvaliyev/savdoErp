@@ -42,7 +42,7 @@ class Sale(TenantModel, TimeStamped):
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_sale_number")]
 
     def __str__(self):

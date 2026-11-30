@@ -60,7 +60,7 @@ def payroll_works(employee, month):
         .select_related("task__operation", "task__order__client", "task__job__po_item", "task__job__order__client",
                         "task__job__production_order__client", "task__job__production_order__client_order__client",
                         "estimate_service__operation", "estimate_service__estimate__order__client", "order__client")
-        .order_by("-date", "-id"))
+        .order_by("-date", "-time", "-id"))
     teams = {}  # komandaga bo'lingan haq (montaj ...): nechta xodim va umumiy summa
     for e in PieceworkEntry.objects.filter(sale__in={p.sale_id for p in entries if p.sale_id}):
         t = teams.setdefault((e.sale_id, e.order_id, e.tariff_field_id or e.note), {"people": 0, "qty": ZERO, "amount": ZERO})
@@ -90,7 +90,7 @@ def payroll_works(employee, month):
                 team = {"people": t["people"], "qty": f"{t['qty'].quantize(Decimal('0.01')).normalize():f}", "amount": str(q2(t["amount"]))}
         if order is not None:
             code, client = f"№{order.number}", order.client.name
-        rows.append({"id": p.pk, "date": p.date.isoformat(), "kind": kind, "name": name, "work": work, "order": order.pk if order else None,
+        rows.append({"id": p.pk, "date": p.date.isoformat(), "time": p.time.isoformat(), "kind": kind, "name": name, "work": work, "order": order.pk if order else None,
                      "job": job, "code": code, "client": client, "unit": unit, "qty": f"{p.qty.normalize():f}",
                      "rate": str(q2(p.rate)), "amount": str(q2(p.amount)), "team": team})
         g = groups.setdefault((kind, name, unit), {"kind": kind, "name": name, "unit": unit, "count": 0, "qty": ZERO, "amount": ZERO})
@@ -274,7 +274,7 @@ def accrue_order_tariffs(order, sale, fields=None):
         for p in old:
             p.delete()
         for e in emps:
-            p = PieceworkEntry.objects.create(employee=e, order=order, sale=sale, tariff_field=t.field, date=sale.date,
+            p = PieceworkEntry.objects.create(employee=e, order=order, sale=sale, tariff_field=t.field, date=sale.date, time=sale.time,
                                               qty=(kv / len(emps)).quantize(Decimal("0.001")), rate=rate, note=tag)
             if p.amount != want[e.id]:  # miqdor yaxlitlangani summaga ta'sir qilmasin
                 PieceworkEntry.objects.filter(pk=p.pk).update(amount=want[e.id])

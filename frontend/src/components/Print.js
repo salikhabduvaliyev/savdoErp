@@ -1,6 +1,6 @@
 // Chop etish shakllari (MoySklad "Печать"): yuk xati (nakladnoy), tovar cheki — alohida oynada, brauzer orqali chop etiladi
 import api from '../api'
-import { date, money, qty } from '../format'
+import { money, qty, dateTime } from '../format'
 import { t } from '../i18n'
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -33,7 +33,7 @@ export async function printWaybill(s) {
   const rows = s.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td>${esc(t(i.unit || ''))}</td>
     <td class="num">${money(i.price, s.currency)}</td><td class="num">${Number(i.discount_pct) ? qty(i.discount_pct) + '%' : '—'}</td><td class="num">${money(i.amount, s.currency)}</td></tr>`).join('')
   openPrint(`${t('Yuk xati')} №${s.number}`, `
-    <h1>${esc(t('Yuk xati (nakladnoy)'))} №${s.number} ${esc(t('dan'))} ${date(s.date)}</h1>
+    <h1>${esc(t('Yuk xati (nakladnoy)'))} №${s.number} ${esc(t('dan'))} ${dateTime(s.date, s.time)}</h1>
     <div class="row">
       <div><b>${esc(t('Yetkazib beruvchi'))}:</b> ${esc(c.legal_name || c.name || '')}<br>${c.inn ? `${esc(t('STIR'))}: ${esc(c.inn)}<br>` : ''}${esc(c.address || '')}<br>${esc(c.phone || '')}</div>
       <div><b>${esc(t('Qabul qiluvchi'))}:</b> ${esc(s.client_name)}<br>${s.warehouse_name ? `${esc(t('Ombor'))}: ${esc(s.warehouse_name)}` : ''}</div>
@@ -52,7 +52,7 @@ export async function printReceipt(s) {
   const rows = s.items.map((i) => `<div class="it"><div>${esc(i.name)}</div><div class="r"><span>${qty(i.qty)} × ${money(i.price, s.currency)}</span><b>${money(i.amount, s.currency)}</b></div></div>`).join('')
   openPrint(`${t('Tovar cheki')} №${s.number}`, `
     <div class="c"><b>${esc(c.name || '')}</b><br>${esc(c.address || '')}<br>${esc(c.phone || '')}</div><hr>
-    <div>${esc(t('Chek'))} №${s.number} · ${date(s.date)}<br>${esc(t('Mijoz'))}: ${esc(s.client_name)}</div><hr>${rows}<hr>
+    <div>${esc(t('Chek'))} №${s.number} · ${dateTime(s.date, s.time)}<br>${esc(t('Mijoz'))}: ${esc(s.client_name)}</div><hr>${rows}<hr>
     ${Number(s.discount) ? `<div class="r"><span>${esc(t('Chegirma'))}</span><b>− ${money(s.discount, s.currency)}</b></div>` : ''}
     <div class="r big"><span>${esc(t('Jami'))}</span><b>${money(s.total, s.currency)}</b></div>
     <div class="r"><span>${esc(t("To'langan"))}</span><span>${money(s.paid, s.currency)}</span></div><hr><div class="c">${esc(t('Xaridingiz uchun rahmat!'))}</div>`,
@@ -65,7 +65,7 @@ export async function printStockDoc(doc, cfg, variant = 'full') {
   const c = await company()
   const num = String(doc.number ?? '').padStart(5, '0')
   const title = `${t(cfg.one)} №${num}`
-  const when = `${date(doc.date)}${doc.created_at ? ' ' + new Date(doc.created_at).toTimeString().slice(0, 5) : ''}`
+  const when = dateTime(doc.date, doc.time || doc.created_at)
   const head = `<h1>${esc(title)} ${esc(t('dan'))} ${esc(when)}</h1>
     <div class="row"><div><b>${esc(c.legal_name || c.name || '')}</b>${c.inn ? `<br>${esc(t('STIR'))}: ${esc(c.inn)}` : ''}</div>
     <div>${doc.warehouse_name ? `<b>${esc(t('Ombor'))}:</b> ${esc(doc.warehouse_name)}` : ''}${doc.to_warehouse_name ? ` → ${esc(doc.to_warehouse_name)}` : ''}

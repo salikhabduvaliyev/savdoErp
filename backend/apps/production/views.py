@@ -1,7 +1,6 @@
 import re
 from collections import defaultdict
 from datetime import date as date_cls
-from datetime import time as time_cls
 from decimal import Decimal
 
 from django.db import transaction
@@ -15,6 +14,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.permissions import module_perm
+from apps.core.models import parse_time
 from apps.core.money import q2
 from apps.core.tenancy import current_branch_id
 from apps.hr.models import Employee
@@ -583,7 +583,7 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
     def linkable(self, request, pk=None):
         from apps.orders.services import order_production_fields
 
-        qs = services.linkable_orders(self._manual(), self._orders()).select_related("client").order_by("-date", "-number")[:200]
+        qs = services.linkable_orders(self._manual(), self._orders()).select_related("client").order_by("-date", "-time", "-number")[:200]
         return Response([{"id": o.id, "number": o.number, "client": o.client.name,
                           "fields": [{"name": f.name, "qty": str(q)} for f, q in order_production_fields(o)]} for o in qs])
 
@@ -616,10 +616,7 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
         if attrs.get("date", True) is None:
             attrs.pop("date")
         if d.get("time"):
-            try:
-                attrs["time"] = time_cls.fromisoformat(str(d["time"]))
-            except ValueError:
-                raise serializers.ValidationError({"time": "Vaqt noto'g'ri"})
+            attrs["time"] = parse_time(d["time"])
         if "note" in d:
             attrs["note"] = str(d.get("note") or "")[:500]
         if "client" in d:
@@ -896,7 +893,7 @@ class JobSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductionJob
-        fields = ["id", "number", "date", "created_at", "title", "po_item", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
+        fields = ["id", "number", "date", "time", "created_at", "title", "po_item", "status", "status_display", "techcard", "techcard_name", "process", "process_name",
                   "order_files", "order",
                   "order_number", "client_name", "work_name", "production_order", "production_order_number", "manual_code", "qty", "produced_qty", "product_unit",
                   "materials_warehouse", "materials_warehouse_name", "products_warehouse", "products_warehouse_name",
@@ -1174,13 +1171,13 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
-        """Bosqichni bajarish: {qty, defect_qty?, employee?, date?, note?}"""
+        """Bosqichni bajarish: {qty, defect_qty?, employee?, date?, time?, note?}"""
         task = self.get_object()
         d = request.data
         services.complete_stage(
             task, Decimal(str(d.get("qty") or 0)), defect_qty=Decimal(str(d.get("defect_qty") or 0)),
             employee=self._employee(task), date=date_cls.fromisoformat(d["date"]) if d.get("date") else None,
-            user=request.user, note=d.get("note", ""), extra_materials=self._extra(),
+            time=parse_time(d.get("time")), user=request.user, note=d.get("note", ""), extra_materials=self._extra(),
         )
         return self._done(task)
 
@@ -1201,7 +1198,7 @@ class CompletionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StageCompletion
-        fields = ["id", "date", "task", "job_number", "job_title", "operation_name", "department_name", "unit", "qty",
+        fields = ["id", "date", "time", "task", "job_number", "job_title", "operation_name", "department_name", "unit", "qty",
                   "defect_qty", "employee", "employee_name", "piece_rate", "amount", "note", "created_at"]
 
     def get_job_title(self, obj):

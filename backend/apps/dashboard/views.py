@@ -298,7 +298,7 @@ def production(request):
         g["amount"].add(o.amount, o.currency)
         debt = o.open_debt
         g["debt"].add(debt, o.currency)
-        g["orders"].append({"id": o.id, "number": o.number, "client": o.client.name, "date": o.date, "plan_date": o.plan_date,
+        g["orders"].append({"id": o.id, "number": o.number, "client": o.client.name, "date": o.date, "time": o.time, "plan_date": o.plan_date,
                             "amount": str(q2(o.amount)), "debt": str(q2(debt)), "currency": o.currency,
                             "manager": o.manager.full_name if o.manager_id else None, "overdue_days": o.overdue_days})
     statuses = []

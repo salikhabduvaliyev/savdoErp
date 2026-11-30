@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import api, { errorText } from '../../api'
 import { Badge, Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
-import { date } from '../../format'
+import { date, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { confirmDialog } from '../../components/Confirm'
@@ -44,7 +44,7 @@ function CompanyUsers({ company }) {
                 <td>{u.full_name}</td>
                 <td className="small">{t(u.role || '—')}</td>
                 <td className="small">{u.phone || '—'}</td>
-                <td className="small">{u.last_login ? date(u.last_login) : <span className="muted">{t('hech qachon')}</span>}</td>
+                <td className="small">{u.last_login ? dateTime(u.last_login) : <span className="muted">{t('hech qachon')}</span>}</td>
                 <td><Badge kind={u.is_active ? 'ok' : 'low'}>{u.is_active ? t('Faol') : t('Bloklangan')}</Badge></td>
                 <td className="num"><button type="button" className="btn small" onClick={() => reset(u)}>{t('Parolni tiklash')}</button></td>
               </tr>
@@ -96,7 +96,7 @@ function Manage({ c, onClose, onSaved }) {
       {error && <div className="error">{error}</div>}
       <dl className="kv" style={{ marginBottom: 16 }}>
         <dt>{t("Egasi")}</dt><dd>{c.owner ? `${c.owner.full_name} (${c.owner.username}) · ${c.owner.phone || '—'}` : '—'}</dd>
-        <dt>{t("Ro'yxatdan o'tgan")}</dt><dd>{date(c.created_at)}</dd>
+        <dt>{t("Ro'yxatdan o'tgan")}</dt><dd>{dateTime(c.created_at)}</dd>
         <dt>{t("Foydalanuvchilar / filiallar")}</dt><dd>{c.users_count} / {c.branches_count}</dd>
       </dl>
       <div className="tabs">
@@ -174,7 +174,7 @@ export default function PlatformPage() {
                 <tr key={c.id} className="clickable" onClick={() => setSel(c)}>
                   <td><div className="bold">{c.name}</div><div className="small muted">{c.phone}</div></td>
                   <td>{c.owner ? <>{c.owner.full_name}<div className="small muted">{c.owner.username}</div></> : '—'}</td>
-                  <td>{date(c.created_at)}</td>
+                  <td className="dt-cell">{dateTime(c.created_at)}</td>
                   <td><Badge kind={c.is_accessible ? c.status : 'low'}>{c.is_accessible ? c.status_display : (c.status === 'blocked' ? 'Bloklangan' : 'Muddati tugagan')}</Badge></td>
                   <td>{date(c.access_until)}</td>
                   <td className={'num ' + (c.days_left <= 3 ? 'red bold' : '')}>{c.access_until ? t('{n} kun', { n: c.days_left }) : '—'}</td>

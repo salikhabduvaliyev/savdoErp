@@ -139,7 +139,7 @@ class Order(TenantModel, TimeStamped):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
-        ordering = ["-date", "-number"]
+        ordering = ["-date", "-time", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_order_number")]
 
     def __str__(self):

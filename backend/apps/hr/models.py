@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from apps.core.models import TimeStamped, money_field, qty_field
+from apps.core.models import TimeStamped, money_field, now_time, qty_field
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -64,12 +64,13 @@ class PieceworkEntry(TenantModel, TimeStamped):
                                      help_text="Qaysi maydon tarifi (Montaj komandasi ...)")
     note = models.CharField(max_length=200, blank=True)
     date = models.DateField(default=timezone.localdate)
+    time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     qty = qty_field()
     rate = money_field(help_text="so'm / birlik")
     amount = money_field(editable=False)
 
     class Meta:
-        ordering = ["-date"]
+        ordering = ["-date", "-time", "-id"]
 
     def save(self, *args, **kwargs):
         if not self.rate:

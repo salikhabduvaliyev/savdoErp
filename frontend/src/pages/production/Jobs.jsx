@@ -12,7 +12,7 @@ import { confirmDialog } from '../../components/Confirm'
 import ManualTaskForm from './ManualTask'
 import WageHint from './WageHint'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
-import { DateInput, NumInput } from '../../components/Inputs'
+import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
 
 const JOB_STATUSES = [['new', tr("Yangi")], ['in_progress', tr("Jarayonda")], ['done', tr("Bajarildi")], ['cancelled', tr("Bekor qilindi")]]
 const JOB_BADGE = { new: 'new', in_progress: 'in_production', done: 'done', cancelled: 'cancelled' }
@@ -59,7 +59,7 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
             {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
           </select>
         </Field>
-        <Field label={tr("Sana")}><DateInput value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
+        <Field label={tr("Sana")}><DateTimeInput date={v.date} time={v.time} onChange={(date, time) => setV((x) => ({ ...x, date, time }))} /></Field>
         <Field label={tr("Izoh")} full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
         {task.piece_rate !== undefined && <div className="full"><WageHint rate={task.piece_rate} amount={v.qty} unit={task.unit}
           name={pool.find((x) => String(x.id) === String(v.employee))?.full_name || (!assigned.length && user.employee?.full_name)} /></div>}
@@ -134,7 +134,7 @@ function JobRow({ j, onOpen, child }) {
   return (
     <tr className={'clickable' + (child ? ' job-child' : '')} onClick={() => onOpen(j.id)}>
       <td className="bold">{child ? <span className="muted small">№{j.number}</span> : j.number}</td>
-      <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
+      <td className="dt-cell">{dateTime(j.date, j.time)}</td>
       <td>{child ? <b>{j.work_name || j.title}</b> : j.title}{!child && !j.manual_code && j.production_order_number && <div className="small muted">{tr('Ishlab chiqarish buyurtmasi №{n}', { n: j.production_order_number })}</div>}</td>
       <td className="num">{qty(j.qty)} {j.product_unit}</td>
       <td style={{ minWidth: 200 }}>
@@ -316,7 +316,7 @@ export function JobsTab({ onManual }) {
                 return [
                   <tr key={g.key} className="clickable job-group" onClick={() => setExp((e) => ({ ...e, [g.key]: !e[g.key] }))}>
                     <td className="bold"><Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={13} /> {g.code}</td>
-                    <td className="dt-cell">{dateTime(g.jobs[0].date, g.jobs[0].created_at)}</td>
+                    <td className="dt-cell">{dateTime(g.jobs[0].date, g.jobs[0].time)}</td>
                     <td>
                       <b>{g.title}</b>{g.client && <span className="muted"> · {g.client}</span>}
                       <div className="small muted">{g.jobs.map((j) => `${j.work_name || j.title} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
@@ -366,7 +366,7 @@ export function CompletionsTab() {
           <tbody>
             {data.map((c) => (
               <tr key={c.id}>
-                <td>{date(c.date)}</td>
+                <td className="dt-cell">{dateTime(c.date, c.time)}</td>
                 <td>{c.job_number ? `№${c.job_number} · ` : ''}{c.job_title}</td>
                 <td className="bold">{c.operation_name}</td>
                 <td>{c.department_name}</td>

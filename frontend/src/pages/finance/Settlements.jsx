@@ -5,14 +5,14 @@ import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { DropMenu, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import Icon, { IconBtn } from '../../components/Icon'
-import { DateInput, NumInput } from '../../components/Inputs'
+import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
 import PartyPicker from '../../components/PartyPicker'
 import { Field, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
-import { date, money } from '../../format'
+import { date, money, dateTime, isoDate } from '../../format'
 import { t } from '../../i18n'
 
-const iso = (d) => d.toISOString().slice(0, 10)
+const iso = isoDate
 function periodOf(kind) {
   const now = new Date()
   const to = iso(now)
@@ -124,7 +124,7 @@ function Statement({ row, period, onClose }) {
                 <tr className="muted"><td>{date(period.date_from)}</td><td>{t("Boshlang'ich qoldiq")}</td><td /><td /><td className="num"><Sum v={data.opening[c] || 0} c={c} /></td></tr>
                 {data.rows.map((r, i) => (
                   <tr key={i}>
-                    <td className="small">{date(r.date)}</td>
+                    <td className="small dt-cell">{dateTime(r.date, r.time)}</td>
                     <td>{t(r.label.split(' №')[0])}{r.label.includes(' №') ? ` №${r.label.split(' №')[1]}` : ''}</td>
                     <td className="num green">{Number(r.income) ? money(r.income, c) : ''}</td>
                     <td className="num">{Number(r.outcome) ? money(r.outcome, c) : ''}</td>
@@ -149,7 +149,7 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
   const groups = useFetch('/crm/groups/')
   const k = item?.kind || kind
   const [v, setV] = useState(() => ({
-    date: item?.date || iso(new Date()), account: item?.account || '', counterparty: item?.counterparty ? String(item.counterparty) : '',
+    date: item?.date || iso(new Date()), time: item?.time, account: item?.account || '', counterparty: item?.counterparty ? String(item.counterparty) : '',
     currency: item?.currency || baseCurrency(), amount: item ? String(Number(item.amount)) : '', note: item?.note || '',
   }))
   const [target, setTarget] = useState('')
@@ -166,7 +166,7 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
   const save = async (e) => {
     e.preventDefault()
     setBusy(true)
-    const body = { kind: k, date: v.date, amount: v.amount, note: v.note,
+    const body = { kind: k, date: v.date, time: v.time, amount: v.amount, note: v.note,
       ...(k === 'account' ? { account: v.account } : { counterparty: v.counterparty, currency: v.currency }) }
     try {
       item ? await api.patch(`/finance/adjustments/${item.id}/`, body) : await api.post('/finance/adjustments/', body)
@@ -176,7 +176,7 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
   return (
     <Modal dialog title={k === 'account' ? t("Korrektirovka: hisob qoldig'i") : t("Korrektirovka: o'zaro hisob-kitob")} onClose={onClose}>
       <form className="form" onSubmit={save}>
-        <Field label={t('Sana')}><DateInput value={v.date} required onChange={(e) => set('date', e.target.value)} /></Field>
+        <Field label={t('Sana')}><DateTimeInput date={v.date} time={v.time} onChange={(date, time) => setV((x) => ({ ...x, date, time }))} /></Field>
         {k === 'account' ? (
           <Field label={t('Hisob (kassa/bank)')}>
             <select value={v.account} required onChange={(e) => set('account', e.target.value)}>
@@ -244,7 +244,7 @@ export function Adjustments() {
               {rows.map((a) => (
                 <tr key={a.id} className={canEdit(user, 'finance') ? 'clickable' : ''} onClick={() => canEdit(user, 'finance') && setForm({ item: a })}>
                   <td>{String(a.number).padStart(5, '0')}</td>
-                  <td>{date(a.date)}</td>
+                  <td className="dt-cell">{dateTime(a.date, a.time)}</td>
                   <td className="small">{t(a.kind_display)}</td>
                   <td>{a.account_name || a.counterparty_name}</td>
                   <td className={'num bold ' + (Number(a.amount) < 0 ? 'red' : 'green')}>{Number(a.amount) > 0 ? '+' : ''}{money(a.amount, a.currency)}</td>

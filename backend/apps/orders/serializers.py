@@ -91,7 +91,7 @@ class OrderSerializer(serializers.ModelSerializer):
         return order_production_pending(obj)
 
     def get_production_orders(self, obj):
-        return [{"id": p.id, "number": p.number, "status": p.status} for p in obj.production_orders.all()
+        return [{"id": p.id, "number": p.code, "status": p.status} for p in obj.production_orders.all()
                 if p.status != "cancelled"]
 
     def validate(self, attrs):

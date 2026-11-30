@@ -182,7 +182,7 @@ def order_costing(order: Order) -> dict:
 
     # A+ — ishlab chiqarishda qo'shimcha sarflangan / buyurtmadan qo'lda berilgan materiallar (qaytarilgani ayirilib)
     x_rows, x_bag, x_conv = [], MoneyBag(), ZERO
-    from apps.production.services import order_material_moves
+    from apps.production.services import is_extra_move, order_material_moves, prelink_cover
     from apps.warehouse.models import StockMove
 
     xm = {}
@@ -190,11 +190,15 @@ def order_costing(order: Order) -> dict:
         if mv.job_id and mv.job.techcard_id:
             continue  # texkarta topshirig'i — mahsulot tannarxida (P)
         sign = 1 if mv.type == StockMove.Type.OUT else -1
-        if mv.job_id is None or "qo'shimcha" in mv.note or (sign < 0 and "smeta" not in mv.note):
+        if is_extra_move(mv):
             r = xm.setdefault(mv.material_id, {"name": mv.material.name, "unit": mv.material.get_unit_display(),
                                                 "qty": ZERO, "amount": ZERO, "currency": mv.currency})
             r["qty"] += sign * mv.qty
             r["amount"] += sign * mv.qty * mv.price
+    for mid, q in prelink_cover(order).items():  # smetada (A) hisoblangan qismi qayta qo'shilmaydi
+        r = xm[mid]
+        r["amount"] -= r["amount"] * q / r["qty"]
+        r["qty"] -= q
     for mid, r in xm.items():
         if r["qty"] <= 0:
             continue
@@ -287,3 +291,39 @@ def order_kv(order):
     """Jami kv: buyurtmaning ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...) yig'indisi."""
     total = sum((q for _, q in (order_production_fields(order) or [])), ZERO)
     return {"total": total}
+
+
+def orders_for_user(user):
+    """Foydalanuvchi ko'ra oladigan buyurtmalar (filial va "faqat o'ziniki" huquqi bilan)."""
+    from django.db.models import Q
+
+    from apps.core.tenancy import current_branch_id
+
+    qs = Order.objects.all()
+    bid = current_branch_id()
+    if bid:
+        qs = qs.filter(branch_id=bid)
+    if user.scope("orders") == "own":
+        qs = qs.filter(Q(manager=user) | Q(operator=user) | Q(created_by=user))
+    return qs
+
+
+def file_rows(files, request):
+    return [{"id": x.id, "name": x.name or x.file.name.rsplit("/", 1)[-1], "size": x.size,
+             "url": request.build_absolute_uri(x.file.url), "created_at": x.created_at,
+             "uploaded_by": x.uploaded_by.full_name if x.uploaded_by_id else None}
+            for x in files.select_related("uploaded_by")]
+
+
+def save_upload(request, **owner):
+    """Yuklangan faylni tekshirib saqlash: owner — order=... yoki production_order=..."""
+    from django.core.exceptions import ValidationError
+
+    from .models import OrderFile
+
+    f = request.FILES.get("file")
+    if not f:
+        raise ValidationError("Faylni tanlang")
+    if f.size > 20 * 1024 * 1024:
+        raise ValidationError("Fayl hajmi 20 MB dan oshmasin")
+    return OrderFile.objects.create(file=f, name=f.name[:255], size=f.size, uploaded_by=request.user, **owner)

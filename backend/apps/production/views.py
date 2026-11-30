@@ -9,6 +9,7 @@ from django.db.models import Exists, OuterRef, ProtectedError, Q, Sum
 from django_filters import rest_framework as filters
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
@@ -65,8 +66,13 @@ class OperationSerializer(serializers.ModelSerializer):
     employees = serializers.PrimaryKeyRelatedField(many=True, required=False, queryset=Employee.objects)
     employees_names = serializers.SerializerMethodField()
 
+    people = serializers.SerializerMethodField()
+
     def get_employees_names(self, obj):
         return [e.full_name for e in obj.employees.all()]
+
+    def get_people(self, obj):
+        return [{"id": e.id, "name": e.full_name} for e in obj.people()]
 
     def validate(self, attrs):
         if "employees" in attrs:  # birinchisi — asosiy (eski maydon bilan moslik)
@@ -91,7 +97,7 @@ class OperationSerializer(serializers.ModelSerializer):
         model = Operation
         fields = ["id", "name", "department", "department_name", "unit", "unit_display",
                   "default_rate", "rate_currency", "piece_rate", "employee", "employee_name", "employees", "employees_names",
-                  "description"]
+                  "people", "description"]
         validators = []  # unique_together bo'limni majburiy qilib qo'yadi — takror validate() da tekshiriladi
 
 
@@ -435,12 +441,13 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
     client_order_number = serializers.IntegerField(source="client_order.number", read_only=True, default=None)
     jobs_count = serializers.SerializerMethodField()
     code = serializers.CharField(read_only=True)
+    client_name = serializers.CharField(source="client.name", read_only=True, default=None)
 
     class Meta:
         model = ProductionOrder
-        fields = ["id", "number", "manual_number", "code", "date", "time", "created_at", "branch", "client_order", "client_order_number", "plan_date", "status",
+        fields = ["id", "number", "manual_number", "code", "date", "time", "created_at", "branch", "client", "client_name", "client_order", "client_order_number", "plan_date", "status",
                   "status_display", "note", "items", "jobs_count", "process", "process_name", "stages"]
-        read_only_fields = ["status", "manual_number"]
+        read_only_fields = ["status", "manual_number", "client"]
 
     def get_jobs_count(self, obj):
         return obj.jobs.exclude(status=ProductionJob.Status.CANCELLED).count()
@@ -487,7 +494,75 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
     filterset_fields = ["status", "client_order"]
     search_fields = ["=number", "note"]
     action_perms = {"create_jobs": "create", "start": "create", "cancel": "edit", "requirements": "view",
-                    "create_manual": "create", "update_manual": "edit"}
+                    "create_manual": "create", "update_manual": "edit", "files": "edit", "delete_file": "edit",
+                    "cost": "view", "linkable": "edit", "link": "edit"}
+
+    def _manual(self):
+        po = self.get_object()
+        if po.manual_number is None:
+            raise serializers.ValidationError({"detail": "Faqat qo'lda ochilgan (T-…) topshiriq uchun"})
+        return po
+
+    @action(detail=True, methods=["get", "post"], url_path="files")
+    def files(self, request, pk=None):
+        """T-… topshiriq fayllari: GET — ro'yxat; POST (multipart, file) — yuklash."""
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        from apps.orders.services import file_rows, save_upload
+
+        po = self._manual()
+        if request.method == "POST":
+            try:
+                save_upload(request, production_order=po, order=po.client_order)
+            except DjValidationError as e:
+                raise serializers.ValidationError({"file": "; ".join(e.messages)})
+        return Response(file_rows(po.files, request), status=201 if request.method == "POST" else 200)
+
+    @action(detail=True, methods=["delete"], url_path=r"files/(?P<fid>\d+)")
+    def delete_file(self, request, pk=None, fid=None):
+        f = self._manual().files.filter(pk=fid).first()
+        if f is None:
+            raise serializers.ValidationError({"detail": "Fayl topilmadi"})
+        f.file.delete(save=False)
+        f.delete()
+        return Response(status=204)
+
+    @action(detail=True, methods=["get"])
+    def cost(self, request, pk=None):
+        """T-… topshiriq xarajati: material + ish haqi. Faqat o'z ishini ko'radigan ishchiga ko'rsatilmaydi."""
+        if request.user.own_department_only:
+            raise PermissionDenied()
+        return Response(services.production_order_cost(self._manual()))
+
+    def _orders(self):
+        from apps.orders.services import orders_for_user
+
+        if not self.request.user.can_edit("orders"):
+            raise PermissionDenied("Buyurtmani tahrirlash huquqi kerak")
+        return orders_for_user(self.request.user)
+
+    @action(detail=True, methods=["get"])
+    def linkable(self, request, pk=None):
+        from apps.orders.services import order_production_fields
+
+        qs = services.linkable_orders(self._manual(), self._orders()).select_related("client").order_by("-date", "-number")[:200]
+        return Response([{"id": o.id, "number": o.number, "client": o.client.name,
+                          "fields": [{"name": f.name, "qty": str(q)} for f, q in order_production_fields(o)]} for o in qs])
+
+    @action(detail=True, methods=["post"])
+    def link(self, request, pk=None):
+        """T-… topshiriqni buyurtmaga bog'lash: {order}"""
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        po, oid = self._manual(), str(request.data.get("order") or "")
+        order = self._orders().filter(pk=int(oid)).first() if oid.isdecimal() and len(oid) < 10 else None
+        if order is None:
+            raise serializers.ValidationError({"order": "Buyurtmani tanlang"})
+        try:
+            services.link_manual_order(po, order)
+        except DjValidationError as e:
+            raise serializers.ValidationError({"detail": "; ".join(e.messages)})
+        return Response(self.get_serializer(self.get_object()).data)
 
     def _save_manual(self, po):
         from django.core.exceptions import ValidationError as DjValidationError
@@ -509,6 +584,16 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError({"time": "Vaqt noto'g'ri"})
         if "note" in d:
             attrs["note"] = str(d.get("note") or "")[:500]
+        if "client" in d:
+            cid = str(d.get("client") or "")
+            current = str(po.client_id or "") if po else ""
+            if cid and cid != current:
+                from apps.crm.models import Counterparty
+
+                ok = self.request.user.can_view("counterparties") and cid.isdecimal() and len(cid) < 10
+                if not ok or not Counterparty.objects.filter(pk=int(cid)).exists():
+                    raise serializers.ValidationError({"client": "Mijoz topilmadi"})
+            attrs["client_id"] = int(cid) if cid else None
         if po is None:
             attrs["branch_id"] = _main_branch_id()
         try:
@@ -527,7 +612,7 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
         return Response(self._save_manual(self.get_object()))
 
     def get_queryset(self):
-        qs = ProductionOrder.objects.select_related("client_order").prefetch_related("items__techcard__product")
+        qs = ProductionOrder.objects.select_related("client_order", "client").prefetch_related("items__techcard__product")
         bid = current_branch_id()
         return qs.filter(branch_id=bid) if bid else qs
 
@@ -550,7 +635,10 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
         for j in active:
             services.cancel_job(j)
         po.jobs.all().delete()
+        po.files.filter(order__isnull=False).update(production_order=None)  # buyurtmaning fayli bo'lib qoladi
+        names = [(f.file.storage, f.file.name) for f in po.files.all()]
         po.delete()
+        transaction.on_commit(lambda: [st.delete(n) for st, n in names])
 
     @action(detail=True, methods=["get"])
     def requirements(self, request, pk=None):
@@ -594,7 +682,11 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
                     raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
                 emps = None
                 if isinstance(st.get("employees"), list):
-                    emps = list(Employee.objects.filter(pk__in=[int(x) for x in st["employees"] if str(x).isdigit()]))
+                    people = {e.id: e for e in op.people()}
+                    ids = [int(x) if str(x).isdigit() else 0 for x in st["employees"]]
+                    if any(x not in people for x in ids):
+                        raise serializers.ValidationError({"stages": f"{op.name}: faqat shu bosqichga biriktirilgan xodim tanlanadi"})
+                    emps = [people[x] for x in dict.fromkeys(ids)] or None  # bo'sh — bosqichning hamma xodimlari
                 stages.append((op, Decimal(str(st.get("qty") or 0)), emps))
             rows.append({"item": item, "qty": qty, "stages": stages,
                          "process": TechProcess.objects.filter(pk=r.get("process")).first() if r.get("process") else None})
@@ -641,15 +733,15 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
 
 # =================================================================== topshiriq va bosqichlar
 
-def _order_files(order, request):
-    if order is None:
-        return []
-    out = []
-    for f in order.files.all():
-        url = f.file.url
-        out.append({"id": f.id, "name": f.name or f.file.name.rsplit("/", 1)[-1],
-                    "url": request.build_absolute_uri(url) if request else url})
-    return out
+def _work_files(order, po, request):
+    """Ishchiga ko'rinadigan fayllar: buyurtmaniki va qo'lda topshiriqniki (takrorsiz)."""
+    files = {}
+    for owner in (order, po if po is not None and po.manual_number else None):
+        for f in owner.files.all() if owner is not None else []:
+            files[f.id] = f
+    return [{"id": f.id, "name": f.name or f.file.name.rsplit("/", 1)[-1],
+             "url": request.build_absolute_uri(f.file.url) if request else f.file.url} for f in files.values()]
+
 
 
 class TaskSerializer(serializers.ModelSerializer):
@@ -682,7 +774,7 @@ class TaskSerializer(serializers.ModelSerializer):
     order_files = serializers.SerializerMethodField()
 
     def get_order_files(self, obj):
-        return _order_files(obj.order, self.context.get("request"))
+        return _work_files(obj.order, obj.job.production_order if obj.job_id else None, self.context.get("request"))
 
     class Meta:
         model = ProductionTask
@@ -696,7 +788,10 @@ class TaskSerializer(serializers.ModelSerializer):
         read_only_fields = ["department", "status", "started_at", "finished_at", "blocked_reason", "done_qty", "defect_qty"]
 
     def get_client_name(self, obj):
-        return obj.order.client.name if obj.order_id else None
+        if obj.order_id:
+            return obj.order.client.name
+        po = obj.job.production_order if obj.job_id else None
+        return po.client.name if po is not None and po.client_id else None
 
     def get_flow(self, obj):
         """Ketma-ketlik: oldingi bosqichdan kelgan (hozir bajarish mumkin) miqdor, oldingi va keyingi bosqich."""
@@ -739,7 +834,7 @@ class JobSerializer(serializers.ModelSerializer):
     product_unit = serializers.SerializerMethodField()
     progress = serializers.SerializerMethodField()
     order_number = serializers.IntegerField(source="order.number", read_only=True, default=None)
-    client_name = serializers.CharField(source="order.client.name", read_only=True, default=None)
+    client_name = serializers.SerializerMethodField()
     work_name = serializers.SerializerMethodField()
     production_order_number = serializers.IntegerField(source="production_order.number", read_only=True, default=None)
     manual_code = serializers.SerializerMethodField()
@@ -763,7 +858,13 @@ class JobSerializer(serializers.ModelSerializer):
         return obj.techcard.product.get_unit_display() if obj.techcard_id else "m²"
 
     def get_order_files(self, obj):
-        return _order_files(obj.order, self.context.get("request"))
+        return _work_files(obj.order, obj.production_order, self.context.get("request"))
+
+    def get_client_name(self, obj):
+        if obj.order_id:
+            return obj.order.client.name
+        po = obj.production_order
+        return po.client.name if po is not None and po.client_id else None
 
     def get_manual_code(self, obj):
         po = obj.production_order
@@ -813,7 +914,7 @@ class JobViewSet(viewsets.ModelViewSet):
     serializer_class = JobSerializer
     module = "production"
     filterset_class = JobFilter
-    search_fields = ["=number", "=order__number", "techcard__product__name", "order__client__name", "note"]
+    search_fields = ["=number", "=order__number", "techcard__product__name", "order__client__name", "production_order__client__name", "note"]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def filter_queryset(self, queryset):
@@ -884,7 +985,7 @@ class JobViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = ProductionJob.objects.select_related(
-            "techcard__product", "order__client", "production_order", "materials_warehouse", "products_warehouse", "po_item"
+            "techcard__product", "order__client", "production_order__client", "materials_warehouse", "products_warehouse", "po_item"
         ).prefetch_related("tasks__operation", "tasks__department")
         bid = current_branch_id()
         return qs.filter(branch_id=bid) if bid else qs
@@ -927,7 +1028,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = (ProductionTask.objects.select_related("order__client", "operation", "department", "job__techcard__product",
-                                                    "job__order__client", "job__production_order", "job__po_item")
+                                                    "job__order__client", "job__production_order__client", "job__po_item")
               .prefetch_related("job__tasks__department", "job__techcard__materials__material", "job__tasks__operation",
                                 "order__estimates__materials__material", "order__reservations"))
         user = self.request.user

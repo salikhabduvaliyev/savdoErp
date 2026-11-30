@@ -184,8 +184,9 @@ export function JobCard({ id, onClose, onChanged }) {
         {j.note && <div className="small muted">{j.note}</div>}
         {(j.order_files || []).length > 0 && <div className="small" style={{ marginTop: 6 }}>{j.order_files.map((f) => <a key={f.id} href={f.url} target="_blank" rel="noreferrer" style={{ marginRight: 10 }}>📎 {f.name}</a>)}</div>}
       </div>}
-      {!j.order && j.manual_code && <div className="card" style={{ marginBottom: 12 }}>{tr("Qo'lda topshiriq")}: <b>{j.manual_code}</b>
+      {!j.order && j.manual_code && <div className="card" style={{ marginBottom: 12 }}>{tr("Qo'lda topshiriq")}: <b>{j.manual_code}</b>{j.client_name && <> · {j.client_name}</>}
         {j.process_name && <> · {tr('texjarayon')}: <b>{j.process_name}</b></>}
+        {(j.order_files || []).length > 0 && <div className="small" style={{ marginTop: 6 }}>{j.order_files.map((f) => <a key={f.id} href={f.url} target="_blank" rel="noreferrer" style={{ marginRight: 10 }}>📎 {f.name}</a>)}</div>}
       </div>}
       <h2>{tr("Bosqichlar")}</h2>
       <div className="table-wrap">
@@ -250,7 +251,7 @@ export function JobsTab({ onManual }) {
     const key = j.order ? 'o' + j.order : j.manual_code ? 'm' + j.production_order : null   // m — qo'lda (T-…)
     if (!key) { groups.push({ key: 'j' + j.id, jobs: [j] }); continue }
     if (!byOrder[key]) {
-      byOrder[key] = { key, code: j.manual_code || j.order_number, title: j.manual_code || tr('Buyurtma №{n}', { n: j.order_number }), client: j.client_name, jobs: [] }
+      byOrder[key] = { key, code: j.order ? j.order_number : j.manual_code, title: j.order ? tr('Buyurtma №{n}', { n: j.order_number }) + (j.manual_code ? ` (${j.manual_code})` : '') : j.manual_code, client: j.client_name, jobs: [] }
       groups.push(byOrder[key])
     }
     byOrder[key].jobs.push(j)

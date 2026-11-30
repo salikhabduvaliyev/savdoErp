@@ -66,6 +66,11 @@ class Operation(TenantModel):
         ordering = ["department__sequence", "name"]
         unique_together = [("name", "department")]
 
+    def people(self):
+        """Bosqichga biriktirilgan ishlaydigan xodimlar (ish boshlashda faqat shular tanlanadi)."""
+        emps = list(self.employees.all()) or ([self.employee] if self.employee_id else [])
+        return [e for e in emps if e.is_active]
+
     def __str__(self):
         return f"{self.name} / {self.department.name}"
 
@@ -167,6 +172,10 @@ class ProductionOrder(TenantModel, TimeStamped):
     time = models.TimeField(default=now_time, help_text="Hujjat vaqti (sana bilan birga)")
     branch = models.ForeignKey("core.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     client_order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="production_orders")
+    client = models.ForeignKey("crm.Counterparty", null=True, blank=True, on_delete=models.SET_NULL, related_name="manual_tasks",
+                               help_text="Qo'lda topshiriq (T-…) kim uchun — ixtiyoriy")
+    linked_at = models.DateTimeField(null=True, blank=True, editable=False,
+                                     help_text="Qo'lda topshiriq buyurtmaga bog'langan vaqt")
     process = models.ForeignKey(TechProcess, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                 help_text="Mahsulotsiz buyurtma — texjarayon bosqichlari bo'yicha (stages)")
     plan_date = models.DateField(null=True, blank=True)
@@ -326,7 +335,7 @@ class ProductionTask(TenantModel, TimeStamped):
         if new:  # bosqichga biriktirilgan xodimlar (start oynasida boshqacha tanlangan bo'lsa — o'sha)
             emps = getattr(self, "_employees", None)
             if emps is None:
-                emps = list(self.operation.employees.all()) or ([self.operation.employee] if self.operation.employee_id else [])
+                emps = self.operation.people()
             if emps:
                 self.employees.set(emps)
 

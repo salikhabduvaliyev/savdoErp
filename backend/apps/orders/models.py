@@ -261,9 +261,11 @@ class OrderVolume(TenantModel):
 
 
 class OrderFile(TenantModel):
-    """Buyurtmaga biriktirilgan fayl (chizma, PDF, Word ...)."""
+    """Buyurtmaga yoki qo'lda topshiriqqa (T-…) biriktirilgan fayl (chizma, PDF, Word ...)."""
 
-    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="files")
+    order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.CASCADE, related_name="files")
+    production_order = models.ForeignKey("production.ProductionOrder", null=True, blank=True, on_delete=models.CASCADE,
+                                         related_name="files")
     file = models.FileField(upload_to="orders/")
     name = models.CharField(max_length=255, blank=True)
     size = models.PositiveIntegerField(default=0)

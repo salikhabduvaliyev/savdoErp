@@ -1399,6 +1399,215 @@ class ManualTaskAndHolidayTests(Base):
             self.assertEqual(Timesheet.objects.get(employee=emp).working_days, month_norm(cur, wk, []) - 1)
 
 
+class ManualTaskLinkTests(Base):
+    """T-… topshiriq: fayl, mijoz, xarajat, bosqich xodimlari va buyurtmaga bog'lash."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import CustomField
+        from apps.hr.models import Employee
+
+        for key, name in (("pvx", "ПВХ"), ("termo", "ТЕРМО")):
+            CustomField.objects.create(entity="order", key=key, name=name, type="number", production=True)
+        self.emp = Employee.objects.create(full_name="Usta", pay_system="piece")
+        self.emp2 = Employee.objects.create(full_name="Yordamchi", pay_system="piece")
+        self.stranger = Employee.objects.create(full_name="Begona")
+        self.gone = Employee.objects.create(full_name="Ketgan", is_active=False)
+        self.op_cut.piece_rate = 1000
+        self.op_cut.save()
+        self.op_cut.employees.set([self.emp, self.emp2, self.gone])
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=500))
+        self.order.currency, self.order.amount = "UZS", D("1000000")
+        self.order.save()
+        set_context(None, None)
+        self.api = self._api(self.owner)
+
+    def _api(self, user):
+        api = APIClient()
+        api.force_authenticate(user)
+        return api
+
+    def _manual(self, fields=None, **kw):
+        r = self.api.post("/api/production/orders/manual/", {"fields": fields or {"pvx": "10"}, **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _start(self, po, qty="10", **stage):
+        return self.api.post(f"/api/production/orders/{po['id']}/start/", {"items": [
+            {"item": po["items"][0]["id"], "qty": qty, "stages": [{"operation": self.op_cut.id, "qty": qty, **stage}]}]}, format="json")
+
+    def _task(self, po):
+        with tenant_context(self.company):
+            return ProductionTask.objects.filter(job__production_order=po["id"]).latest("id")
+
+    def _complete(self, po, qty="10", extra=None, emp=None):
+        r = self.api.post(f"/api/production/tasks/{self._task(po).id}/complete/", {
+            "qty": qty, "employee": (emp or self.emp).id,
+            "extra_materials": [{"material": self.oyna.id, "qty": extra}] if extra else []}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def _link(self, po, order=None):
+        return self.api.post(f"/api/production/orders/{po['id']}/link/", {"order": (order or self.order).id}, format="json")
+
+    def test_start_allows_only_stage_employees(self):
+        op = next(o for o in self.api.get("/api/production/operations/").json() if o["id"] == self.op_cut.id)
+        self.assertEqual({x["id"] for x in op["people"]}, {self.emp.id, self.emp2.id})  # ishdan ketgani chiqmaydi
+        po = self._manual()
+        for bad in ([self.stranger.id], [self.emp.id, self.stranger.id], [self.gone.id], ["x"], [10**9]):
+            self.assertEqual(self._start(po, employees=bad).status_code, 400, bad)
+        self.assertEqual(self._start(po, "4", employees=[self.emp2.id, self.emp2.id]).status_code, 200)
+        people = lambda: set(self._task(po).employees.values_list("full_name", flat=True))  # noqa: E731
+        with tenant_context(self.company):
+            self.assertEqual(people(), {"Yordamchi"})
+        self.assertEqual(self._start(po, "3").status_code, 200)  # tanlanmasa — bosqichning hamma ishlaydigan xodimlari
+        with tenant_context(self.company):
+            self.assertEqual(people(), {"Usta", "Yordamchi"})
+        self.assertEqual(self._start(po, "3", employees=[]).status_code, 200)
+        with tenant_context(self.company):
+            self.assertEqual(people(), {"Usta", "Yordamchi"})
+
+    def test_client_files_and_cost(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        po = self._manual(client=self.client_obj.id)
+        self.assertEqual(po["client_name"], "Mijoz B")
+        for bad in ("999999", "x", "1; drop"):
+            r = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "1"}, "client": bad}, format="json")
+            self.assertEqual(r.status_code, 400, bad)
+        other, _ = register_company(company_name="Boshqa", full_name="B", phone="2", username="boshqa1", password="Parol12345!")
+        with tenant_context(other):
+            foreign = Counterparty.objects.create(name="Begona mijoz")
+        r = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "1"}, "client": foreign.id}, format="json")
+        self.assertEqual(r.status_code, 400)  # boshqa kompaniya mijozi
+        base = f"/api/production/orders/{po['id']}"
+        with tempfile.TemporaryDirectory() as tmp, self.settings(MEDIA_ROOT=tmp):
+            self.assertEqual(self.api.post(f"{base}/files/", {}, format="multipart").status_code, 400)
+            r = self.api.post(f"{base}/files/", {"file": SimpleUploadedFile("chizma.pdf", b"%PDF")}, format="multipart")
+            self.assertEqual((r.status_code, r.json()[0]["name"]), (201, "chizma.pdf"))
+            self._start(po)
+            task = next(t for t in self.api.get("/api/production/tasks/", {"active": 1}).json() if t["id"] == self._task(po).id)
+            self.assertEqual(([f["name"] for f in task["order_files"]], task["client_name"]), (["chizma.pdf"], "Mijoz B"))
+            job = self.api.get("/api/production/jobs/", {"search": "Mijoz B", "kind": "manual"}).json()[0]
+            self.assertEqual(([f["name"] for f in job["order_files"]], job["client_name"]), (["chizma.pdf"], "Mijoz B"))
+            self.assertEqual(D(self.api.get(f"{base}/cost/").json()["total"]), D("0"))
+            self._complete(po, "6", extra="8")
+            self._complete(po, "4", extra="-3", emp=self.emp2)  # 3 tasi qaytarildi
+            c = self.api.get(f"{base}/cost/").json()
+            self.assertEqual((D(c["materials_total"]), D(c["labor_total"]), D(c["total"])), (D("2500"), D("10000"), D("12500")))
+            self.assertEqual([(m["name"], D(m["qty"])) for m in c["materials"]], [("Oyna", D("5"))])
+            self.assertEqual({(x["employee"], D(x["amount"])) for x in c["labor"]}, {("Usta", D("6000")), ("Yordamchi", D("4000"))})
+            # faqat o'z ishini ko'radigan ishchiga xarajat ko'rinmaydi
+            with tenant_context(self.company):
+                role = Role.objects.create(code="w", name="W", own_department_only=True, permissions={"production": {"view": True, "edit": True}})
+                worker = User.objects.create_user(username="ishchi9", password="Parol12345!", company=self.company, role=role)
+            w = self._api(User.objects.get(pk=worker.pk))
+            self.assertEqual(w.get(f"{base}/cost/").status_code, 403)
+            self.assertEqual(w.get(f"{base}/linkable/").status_code, 403)
+            self.assertEqual(w.post(f"{base}/link/", {"order": self.order.id}, format="json").status_code, 403)
+            # bog'langach fayl buyurtmada ham ko'rinadi, takrorlanmaydi; yozilgan summalar o'zgarmaydi
+            self.assertEqual(self._link(po).status_code, 200)
+            self.assertEqual([f["name"] for f in self.api.get(f"/api/orders/{self.order.id}/files/").json()], ["chizma.pdf"])
+            job = self.api.get("/api/production/jobs/", {"search": "T-1"}).json()[0]
+            self.assertEqual((len(job["order_files"]), job["order"], job["title"]),
+                             (1, self.order.id, f"Buyurtma №{self.order.number} · ПВХ · 10 m²"))
+            self.assertEqual(D(self.api.get(f"{base}/cost/").json()["total"]), D("12500"))
+            self.assertEqual(self.api.delete(f"{base}/files/{r.json()[0]['id']}/").status_code, 204)
+            self.assertEqual(self.api.get(f"/api/orders/{self.order.id}/files/").json(), [])
+
+    def test_link_does_not_double_issue_or_double_cost(self):
+        """T-1 da 30 oyna berilgan → smetasida 40 oyna bo'lgan buyurtmaga bog'landi: ombordan yana faqat 10 chiqadi."""
+        with tenant_context(self.company):
+            est = Estimate.objects.create(order=self.order, version=1)
+            row = EstimateMaterial.objects.create(estimate=est, material=self.oyna, qty=40, waste_pct=0, price=500, currency="UZS")
+        po = self._manual()
+        self._start(po)
+        self._complete(po, extra="30")
+        stock = lambda: self.oyna.stocks.get().qty  # noqa: E731
+        costing = lambda: self.api.get(f"/api/orders/{self.order.id}/costing/").json()  # noqa: E731
+        sync = lambda: self.api.post(f"/api/orders/{self.order.id}/sync_materials/")  # noqa: E731
+        r = self._link(po)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["code"], r.json()["client_order"]), ("T-1", self.order.id))
+        self.assertEqual(self._link(po).status_code, 400)  # qayta bog'lanmaydi
+        o = self.api.get(f"/api/orders/{self.order.id}/").json()
+        self.assertEqual((o["extra"]["pvx"], o["status"], D(o["kv"]["total"]), o["can_produce"]), ("10", "ready", D("10"), True))
+        self.assertEqual(self.api.post(f"/api/orders/{self.order.id}/send_to_production/").json()["production_order"], po["id"])
+        with tenant_context(self.company):
+            self.assertEqual(stock(), D("70"))
+        plan = self.api.get(f"/api/orders/{self.order.id}/material_plan/").json()["rows"][0]
+        self.assertEqual((D(plan["issued"]), D(plan["extra"]), D(plan["est_diff"])), (D("30"), D("0"), D("10")))
+        c = costing()
+        self.assertEqual((D(c["summary"]["materials"]), c["blocks"]["X"]["rows"], D(c["summary"]["labor"])), (D("20000"), [], D("10000")))
+        for _ in range(2):  # takror bosilsa ham yana chiqmaydi
+            self.assertEqual(sync().status_code, 200)
+            with tenant_context(self.company):
+                self.assertEqual(stock(), D("60"))
+        self.assertEqual(D(costing()["summary"]["materials"]), D("20000"))
+        # smeta 20 ga kamaysa: smeta bo'yicha chiqqan 10 qaytadi, T-1 da ishlatilgan 30 tadan 10 tasi — qo'shimcha
+        with tenant_context(self.company):
+            row.qty = 20
+            row.save()
+        sync()
+        with tenant_context(self.company):
+            self.assertEqual(stock(), D("70"))
+        c = costing()
+        self.assertEqual((D(c["summary"]["materials"]), D(c["blocks"]["X"]["rows"][0]["qty"])), (D("15000"), D("10")))
+        # bog'langandan keyingi qo'lda berilgan material — odatdagidek qo'shimcha
+        self.api.post(f"/api/orders/{self.order.id}/material_adjust/", {"material": self.oyna.id, "qty": "5"}, format="json")
+        self.assertEqual(D(costing()["blocks"]["X"]["rows"][0]["qty"]), D("15"))
+
+    def test_link_rules_and_remaining_qty(self):
+        with tenant_context(self.company):
+            cli2 = Counterparty.objects.create(name="Boshqa mijoz")
+            o2 = Order.objects.create(client=cli2, currency="UZS", amount=1, plan_date=T)
+            small = Order.objects.create(client=self.client_obj, currency="UZS", amount=1, plan_date=T, extra={"pvx": "4"})
+            done = Order.objects.create(client=self.client_obj, currency="UZS", amount=1, plan_date=T, status="delivered")
+            big = Order.objects.create(client=self.client_obj, currency="UZS", amount=1, plan_date=T, extra={"pvx": "15", "termo": "7"})
+            busy = Order.objects.create(client=self.client_obj, currency="UZS", amount=1, plan_date=T, extra={"pvx": "50"})
+        self.api.post(f"/api/orders/{busy.id}/send_to_production/")
+        po = self._manual(client=self.client_obj.id)
+        ids = {x["id"] for x in self.api.get(f"/api/production/orders/{po['id']}/linkable/").json()}
+        self.assertEqual(ids, {self.order.id, small.id, big.id})  # boshqa mijoz, topshirilgan va band buyurtma yo'q
+        for bad in (o2, done, busy, small):
+            self.assertEqual(self._link(po, bad).status_code, 400, bad.number)
+        for bad in ("", "abc", "99999999", None):
+            r = self.api.post(f"/api/production/orders/{po['id']}/link/", {"order": bad}, format="json")
+            self.assertEqual(r.status_code, 400)
+        with tenant_context(self.company):
+            small.refresh_from_db()
+            self.assertEqual((small.extra, small.production_orders.count()), ({"pvx": "4"}, 0))  # rad etilganda hech narsa o'zgarmaydi
+        self._start(po)
+        self._complete(po)
+        r = self._link(po, big)
+        self.assertEqual(r.status_code, 200, r.content)
+        left = {i["name"]: (D(i["qty"]), D(i["remaining"])) for i in r.json()["items"]}
+        self.assertEqual(left, {"ПВХ": (D("15"), D("5")), "ТЕРМО": (D("7"), D("7"))})
+        self.assertEqual(r.json()["status"], "in_progress")  # qolgani bor — topshiriq qayta ochiladi
+        self.assertEqual(self.api.get(f"/api/orders/{big.id}/").json()["status"], "in_production")  # hali "Tayyor" emas
+        self.assertEqual(self.api.patch(f"/api/production/orders/{po['id']}/manual/", {"fields": {"pvx": "1"}}, format="json").status_code, 400)
+        # zayavkadan ochilgan (T emas) bog'lanmaydi
+        from_order = self.api.get(f"/api/orders/{busy.id}/").json()["production_orders"][0]["id"]
+        self.assertEqual(self._link({"id": from_order}).status_code, 400)
+
+    def test_deleting_order_keeps_manual_task_and_files(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with tempfile.TemporaryDirectory() as tmp, self.settings(MEDIA_ROOT=tmp):
+            po = self._manual()
+            self.api.post(f"/api/production/orders/{po['id']}/files/", {"file": SimpleUploadedFile("a.pdf", b"x")}, format="multipart")
+            self.assertEqual(self._link(po).status_code, 200)
+            self.assertEqual(self.api.get(f"/api/orders/{self.order.id}/").json()["status"], "confirmed")
+            self.assertEqual(self.api.delete(f"/api/orders/{self.order.id}/").status_code, 204)
+            back = self.api.get(f"/api/production/orders/{po['id']}/").json()
+            self.assertEqual((back["code"], back["client_order"], len(back["items"])), ("T-1", None, 1))
+            self.assertEqual([f["name"] for f in self.api.get(f"/api/production/orders/{po['id']}/files/").json()], ["a.pdf"])
+            self.assertEqual(self._start(po).status_code, 200)  # ish davom etadi
+
+
 class StageBoardAndScheduleTests(Base):
     def _api(self, user):
         api = APIClient()

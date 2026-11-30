@@ -86,7 +86,7 @@ def order_already_in_production(order):
     """Buyurtma ishlab chiqarishga berilganmi (bekor qilinmagan ishlab chiqarish buyurtmasi yoki topshiriq)."""
     po = order.production_orders.exclude(status=ProductionOrder.Status.CANCELLED).first()
     if po:
-        return f"ishlab chiqarish buyurtmasi №{po.number}"
+        return f"ishlab chiqarish buyurtmasi №{po.code}"
     job = order.jobs.exclude(status=ProductionJob.Status.CANCELLED).first()
     if job:
         return f"topshiriq №{job.number}"
@@ -345,6 +345,43 @@ def estimate_progress(order):
     return Decimal("1") if _order_jobs(order).exists() else None
 
 
+def is_extra_move(mv):
+    """Smetadan tashqari harakat: bosqichda "qo'shimcha", buyurtmadan qo'lda berilgan yoki ularning qaytarilishi."""
+    from apps.warehouse.models import StockMove
+
+    return mv.job_id is None or "qo'shimcha" in mv.note or (mv.type == StockMove.Type.IN and "smeta" not in mv.note)
+
+
+def prelink_cover(order):
+    """Qo'lda topshiriq (T-…) buyurtmaga bog'lanishidan OLDIN berilgan materialning smetani qoplaydigan qismi:
+    {material_id: miqdor}. Shu qism qayta chiqim qilinmaydi va tannarxga ikki marta qo'shilmaydi."""
+    from apps.warehouse.models import StockMove
+
+    linked = {po.id: po.linked_at for po in ProductionOrder.objects.filter(
+        client_order=order, manual_number__isnull=False, linked_at__isnull=False)}
+    est = order.active_estimate if linked else None
+    if est is None:
+        return {}
+    pre, extra, target = {}, {}, {}
+    for m in est.materials.select_related("material"):
+        if m.material.is_stocked:
+            target[m.material_id] = target.get(m.material_id, ZERO) + _q(m.qty_with_waste)
+    for mv in order_material_moves(order).select_related("job"):
+        q = mv.qty if mv.type == StockMove.Type.OUT else -mv.qty
+        mid = mv.material_id
+        if is_extra_move(mv):
+            extra[mid] = extra.get(mid, ZERO) + q
+            at = linked.get(mv.job.production_order_id) if mv.job_id else None
+            if at and mv.created_at <= at:
+                pre[mid] = pre.get(mid, ZERO) + q
+    out = {}
+    for mid, q in pre.items():  # avval ishlatilgani qoplaydi; smeta kamaysa keyin chiqarilgani omborga qaytadi
+        cover = min(q, extra.get(mid, ZERO), target.get(mid, ZERO))
+        if cover > 0:
+            out[mid] = cover
+    return out
+
+
 def _estimate_moves(order):
     """Smeta bo'yicha berilgan harakatlar: texkartasiz ish chiqimi (qo'shimchasiz) va smeta qaytarishlari."""
     from apps.warehouse.models import StockMove
@@ -374,6 +411,8 @@ def estimate_material_diff(order):
     given = {}
     for mv in _estimate_moves(order):
         given[mv.material_id] = given.get(mv.material_id, ZERO) + (mv.qty if mv.type == StockMove.Type.OUT else -mv.qty)
+    for mid, q in prelink_cover(order).items():
+        given[mid] = given.get(mid, ZERO) + q
     return {mid: (target.get(mid, ZERO), given.get(mid, ZERO)) for mid in set(target) | set(given)}
 
 
@@ -763,6 +802,8 @@ def save_manual_order(po, values, *, user=None, **attrs):
     else:
         if po.manual_number is None:
             raise ValidationError("Bu zayavka buyurtmadan yaratilgan — maydonlarni buyurtmada o'zgartiring")
+        if po.client_order_id:
+            raise ValidationError("Topshiriq buyurtmaga bog'langan — tahrirlab bo'lmaydi")
         if po.status != ProductionOrder.Status.NEW or po.jobs.exclude(status=ProductionJob.Status.CANCELLED).exists():
             raise ValidationError("Ish boshlangan — tahrirlab bo'lmaydi")
         po.items.filter(field_key__in=known).delete()
@@ -775,6 +816,123 @@ def save_manual_order(po, values, *, user=None, **attrs):
     for f, q in rows:
         ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name, field_key=f.key)
     return po
+
+
+def linkable_orders(po, orders):
+    """Qo'lda topshiriqni bog'lash mumkin bo'lgan buyurtmalar (orders — foydalanuvchi ko'ra oladiganlari)."""
+    qs = orders.exclude(status__in=["delivered", "cancelled"])
+    qs = qs.exclude(pk__in=ProductionOrder.objects.filter(client_order__isnull=False)
+                    .exclude(status=ProductionOrder.Status.CANCELLED).values("client_order_id"))
+    qs = qs.exclude(pk__in=ProductionJob.objects.filter(order__isnull=False)
+                    .exclude(status=ProductionJob.Status.CANCELLED).values("order_id"))
+    qs = qs.exclude(sales__status__in=["draft", "completed"])
+    return qs.filter(client_id=po.client_id) if po.client_id else qs
+
+
+@transaction.atomic
+def link_manual_order(po, order):
+    """T-… topshiriqni buyurtmaga bog'lash: topshiriq, bosqichlar, fayllar, ish haqi va material buyurtmaga o'tadi."""
+    from apps.orders.models import Order, OrderFile
+    from apps.orders.services import order_production_fields
+
+    po = ProductionOrder.objects.select_for_update().get(pk=po.pk)
+    if po.manual_number is None:
+        raise ValidationError("Faqat qo'lda ochilgan (T-…) topshiriq bog'lanadi")
+    if po.client_order_id:
+        raise ValidationError("Topshiriq allaqachon buyurtmaga bog'langan")
+    if po.status == ProductionOrder.Status.CANCELLED:
+        raise ValidationError("Bekor qilingan topshiriqni bog'lab bo'lmaydi")
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if not linkable_orders(po, Order.objects.filter(pk=order.pk)).exists():
+        raise ValidationError("Bu buyurtmaga bog'lab bo'lmaydi: u ishlab chiqarishga berilgan, sotilgan, yopilgan "
+                              "yoki mijozi boshqa")
+
+    fields = {f.key: (f, q) for f, q in (order_production_fields(order, all_fields=True) or [])}
+    items = {it.field_key: it for it in po.items.all() if it.field_key in fields}
+    in_order = {k: q for k, (_, q) in fields.items() if q > 0}
+    if not in_order:  # buyurtmada kv yo'q — topshiriqdan to'ldiriladi
+        order.extra = {**(order.extra or {}), **{k: f"{Decimal(it.qty).normalize():f}" for k, it in items.items()}}
+        order.volume = sum((Decimal(it.qty) for it in items.values()), ZERO)
+        order.save(update_fields=["extra", "volume", "updated_at"])
+    else:
+        for k, it in items.items():
+            have = in_order.get(k, ZERO)
+            if have < it.qty:
+                raise ValidationError(f"{it.name}: topshiriqda {Decimal(it.qty).normalize():f} m², buyurtmada "
+                                      f"{have.normalize():f} m² — avval buyurtmadagi kv'ni to'g'rilang")
+        for k, q in in_order.items():  # buyurtmada ko'p bo'lsa — qolgani keyin beriladi
+            if k in items:
+                if items[k].qty != q:
+                    items[k].qty = q
+                    items[k].save(update_fields=["qty"])
+            else:
+                ProductionOrderItem.objects.create(production_order=po, qty=q, name=fields[k][0].name, field_key=k)
+
+    po.client_order, po.linked_at = order, timezone.now()
+    po.save(update_fields=["client_order", "linked_at", "updated_at"])
+    po.jobs.update(order=order)
+    ProductionTask.objects.filter(job__production_order=po).update(order=order)
+    OrderFile.objects.filter(production_order=po).update(order=order)
+
+    active = ProductionJob.objects.filter(production_order=po).exclude(status=ProductionJob.Status.CANCELLED).first()
+    if active is None:
+        _order_event(order, "sent_to_production")
+        return po
+    refresh_job_status(active)
+    if order.status in (order.Status.NEW, order.Status.CONFIRMED) and not apply_order_event(order, "production_started"):
+        order.status = order.Status.IN_PRODUCTION
+        order.save()
+    po.refresh_from_db()
+    if po.status == ProductionOrder.Status.DONE or order.tasks.exclude(status=ProductionTask.Status.DONE).exists():
+        order.on_task_changed()  # hammasi tugagan, lekin qolgan kv berilmagan bo'lsa — "Tayyor" qilinmaydi
+    return po
+
+
+def unlink_manual_order(po):
+    """Buyurtma o'chirilganda T-… topshiriq va uning fayllari saqlanadi."""
+    po.files.update(order=None)
+    ProductionTask.objects.filter(job__production_order=po).update(order=None)
+    po.jobs.update(order=None)
+    po.client_order = po.linked_at = None
+    po.save(update_fields=["client_order", "linked_at", "updated_at"])
+
+
+def production_order_cost(po):
+    """Topshiriq xarajati: material (berilgan − qaytarilgan) + ishbay haq, asosiy valyutada."""
+    from apps.core.currency import company_base_currency
+    from apps.core.money import RateNotFound
+    from apps.hr.models import PieceworkEntry
+    from apps.warehouse.models import StockMove
+
+    base, warnings = company_base_currency(), set()
+
+    def cv(amount, cur, day):
+        try:
+            return convert(amount, cur, base, day)
+        except RateNotFound as e:
+            warnings.add(str(e))
+            return ZERO
+
+    mats, labor = {}, {}
+    moves = StockMove.objects.filter(job__production_order=po, sale__isnull=True).filter(
+        Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)).select_related("material")
+    for mv in moves:
+        sign = 1 if mv.type == StockMove.Type.OUT else -1
+        r = mats.setdefault(mv.material_id, {"name": mv.material.name, "unit": mv.material.get_unit_display(), "qty": ZERO, "amount": ZERO})
+        r["qty"] += sign * mv.qty
+        r["amount"] += sign * cv(mv.qty * mv.price, mv.currency, mv.date)
+    for p in PieceworkEntry.objects.filter(task__job__production_order=po).select_related("employee", "task__operation"):
+        r = labor.setdefault((p.employee_id, p.task.operation_id), {"employee": p.employee.full_name, "operation": p.task.operation.name,
+                                                                    "unit": p.task.operation.get_unit_display(), "qty": ZERO, "amount": ZERO})
+        r["qty"] += p.qty
+        r["amount"] += cv(p.amount, "UZS", p.date)
+    cent = Decimal("0.01")
+    m_rows = [r for r in mats.values() if r["qty"] or r["amount"]]
+    m_sum = sum((r["amount"] for r in m_rows), ZERO).quantize(cent)
+    l_sum = sum((r["amount"] for r in labor.values()), ZERO).quantize(cent)
+    out = lambda rows: [{**r, "qty": str(_q(r["qty"])), "amount": str(r["amount"].quantize(cent))} for r in rows]  # noqa: E731
+    return {"currency": base, "materials": out(m_rows), "labor": out(labor.values()), "materials_total": str(m_sum),
+            "labor_total": str(l_sum), "total": str(m_sum + l_sum), "warnings": sorted(warnings)}
 
 
 def production_order_from_client_order(order, user=None):
@@ -880,9 +1038,10 @@ def order_material_plan(order):
     # qo'shimcha: ishlab chiqarishda "qo'shimcha" kiritilgani va buyurtmadan qo'lda berilgani (qaytarilgani ayirilib)
     extra = {}
     for mv in order_material_moves(order):
-        sign = 1 if mv.type == StockMove.Type.OUT else -1
-        if mv.job_id is None or "qo'shimcha" in mv.note or (sign < 0 and "smeta" not in mv.note):
-            extra[mv.material_id] = extra.get(mv.material_id, ZERO) + sign * mv.qty
+        if is_extra_move(mv):
+            extra[mv.material_id] = extra.get(mv.material_id, ZERO) + (mv.qty if mv.type == StockMove.Type.OUT else -mv.qty)
+    for mid, q in prelink_cover(order).items():
+        extra[mid] = extra.get(mid, ZERO) - q
     ediff = estimate_material_diff(order)
     for r in rows:
         r["extra"] = str(_q(max(ZERO, min(extra.get(r["material"], ZERO), Decimal(r["issued"])))))

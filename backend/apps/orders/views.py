@@ -262,21 +262,17 @@ class OrderViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get", "post"], url_path="files")
     def files(self, request, pk=None):
         """Buyurtma fayllari: GET — ro'yxat; POST (multipart, file) — yuklash."""
-        from .models import OrderFile
+        from django.core.exceptions import ValidationError as DjValidationError
+
+        from .services import file_rows, save_upload
 
         order = self.get_object()
         if request.method == "POST":
-            f = request.FILES.get("file")
-            if not f:
-                raise serializers.ValidationError({"file": "Faylni tanlang"})
-            if f.size > 20 * 1024 * 1024:
-                raise serializers.ValidationError({"file": "Fayl hajmi 20 MB dan oshmasin"})
-            OrderFile.objects.create(order=order, file=f, name=f.name[:255], size=f.size, uploaded_by=request.user)
-        rows = [{"id": x.id, "name": x.name or x.file.name.rsplit("/", 1)[-1], "size": x.size,
-                 "url": request.build_absolute_uri(x.file.url), "created_at": x.created_at,
-                 "uploaded_by": x.uploaded_by.full_name if x.uploaded_by_id else None}
-                for x in order.files.select_related("uploaded_by")]
-        return Response(rows, status=201 if request.method == "POST" else 200)
+            try:
+                save_upload(request, order=order)
+            except DjValidationError as e:
+                raise serializers.ValidationError({"file": "; ".join(e.messages)})
+        return Response(file_rows(order.files, request), status=201 if request.method == "POST" else 200)
 
     @action(detail=True, methods=["delete"], url_path=r"files/(?P<fid>\d+)")
     def delete_file(self, request, pk=None, fid=None):
@@ -493,7 +489,12 @@ def _delete_order(order):
     from apps.warehouse.services import release_order
 
     release_order(order)
+    from apps.production.services import unlink_manual_order
+
     for po in order.production_orders.all():
+        if po.manual_number:
+            unlink_manual_order(po)  # T-… topshiriq saqlanadi
+            continue
         po.items.all().delete()
         po.delete()
     for f in order.files.all():

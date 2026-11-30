@@ -18,9 +18,9 @@ function fileSize(n) {
 }
 
 /* ---------------- Fayllar (PDF, Word, chizma ...) ---------------- */
-export function OrderFiles({ orderId, editable, onChanged }) {
+export function OrderFiles({ orderId, base = `/orders/${orderId}`, editable, onChanged }) {
   const [stamp, setStamp] = useState(0)
-  const { data, error } = useFetch(`/orders/${orderId}/files/`, { stamp })
+  const { data, error } = useFetch(`${base}/files/`, { stamp })
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
   const reload = () => { setStamp((s) => s + 1); onChanged?.() }
@@ -31,7 +31,7 @@ export function OrderFiles({ orderId, editable, onChanged }) {
       for (const f of files) {
         const fd = new FormData()
         fd.append('file', f)
-        await api.post(`/orders/${orderId}/files/`, fd)
+        await api.post(`${base}/files/`, fd)
       }
       toast(tr('Fayl biriktirildi'))
       reload()
@@ -42,7 +42,7 @@ export function OrderFiles({ orderId, editable, onChanged }) {
   }
   const remove = async (f) => {
     if (!await confirmDialog(tr('"{n}" o\'chirilsinmi?', { n: f.name }))) return
-    try { await api.delete(`/orders/${orderId}/files/${f.id}/`); reload() } catch (e) { toast(errorText(e), true) }
+    try { await api.delete(`${base}/files/${f.id}/`); reload() } catch (e) { toast(errorText(e), true) }
   }
   if (!data) return <Loading error={error} />
   return (

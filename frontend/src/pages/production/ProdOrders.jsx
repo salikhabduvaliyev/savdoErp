@@ -3,14 +3,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
+import { SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../components/ui'
-import { date, qty, todayISO, dateTime } from '../../format'
+import { date, money, qty, todayISO, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import { JobCard } from './Jobs'
 import ManualTaskForm from './ManualTask'
+import { OrderFiles } from '../orders/OrderJobs'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 
@@ -68,6 +69,100 @@ function ProdOrderForm({ item, onClose, onSaved }) {
   )
 }
 
+/* Bosqichni kim bajaradi: faqat shu bosqichga biriktirilganlar, bosib tanlanadi (kamida bittasi qoladi) */
+function StagePeople({ people, value, onChange, stage }) {
+  if (!people.length) return <div className="sp-empty">{tr("Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring")}</div>
+  const sel = people.filter((p) => !value || value.includes(p.id)).map((p) => p.id)
+  return (
+    <div className="stage-people" role="group" aria-label={tr('{s}: bajaruvchilar', { s: stage })}>
+      {people.map((p) => {
+        const on = sel.includes(p.id)
+        const last = on && sel.length === 1
+        return (
+          <button key={p.id} type="button" className={'sp-item' + (on ? ' on' : '')} aria-pressed={on} disabled={last}
+            title={last ? (people.length > 1 ? tr('Kamida bitta xodim tanlangan bo\'lishi kerak') : p.name) : p.name}
+            onClick={() => onChange(on ? sel.filter((x) => x !== p.id) : [...sel, p.id])}>
+            <span className="sp-mark">{on && <Icon name="check" size={12} strokeWidth={3} />}</span>
+            <span className="sp-name">{p.name}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/* T-… topshiriq xarajati: material + ish haqi */
+function TaskCost({ id, stamp }) {
+  const { data, error } = useFetch(`/production/orders/${id}/cost/`, { stamp })
+  if (!data) return <div className="card" style={{ marginTop: 14 }}><Loading error={error} /></div>
+  const rows = [...data.materials.map((m) => ({ ...m, title: m.name, kind: tr('Material') })),
+    ...data.labor.map((l) => ({ ...l, title: l.employee, kind: l.operation }))]
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h3 style={{ marginBottom: 10 }}>{tr('Topshiriq xarajati')}</h3>
+      {data.warnings.map((w) => <div key={w} className="error">{w}</div>)}
+      <div className="task-cost">
+        <div><span>{tr('Material')}</span><b>{money(data.materials_total, data.currency)}</b></div>
+        <i>+</i>
+        <div><span>{tr('Ish haqi')}</span><b>{money(data.labor_total, data.currency)}</b></div>
+        <i>=</i>
+        <div className="sum"><span>{tr('Jami')}</span><b>{money(data.total, data.currency)}</b></div>
+      </div>
+      {rows.length > 0 ? (
+        <div className="table-wrap">
+          <table className="t">
+            <thead><tr><th>{tr('Nomi')}</th><th>{tr('Turi')}</th><th className="num">{tr('Miqdor')}</th><th className="num">{tr('Summa')}</th></tr></thead>
+            <tbody>{rows.map((r, i) => (
+              <tr key={i}><td className="bold">{r.title}</td><td className="muted">{r.kind}</td><td className="num">{qty(r.qty)} {tr(r.unit)}</td><td className="num">{money(r.amount, data.currency)}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <div className="muted small">{tr("Xarajat hali yo'q — bosqich bajarilganda material va ish haqi shu yerda jamlanadi")}</div>}
+    </div>
+  )
+}
+
+/* T-… topshiriqni buyurtmaga bog'lash */
+function LinkOrderModal({ po, onClose, onLinked }) {
+  const { data, error } = useFetch(`/production/orders/${po.id}/linkable/`)
+  const [order, setOrder] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const cur = (data || []).find((o) => String(o.id) === String(order))
+  const line = (rows) => rows.map((f) => `${f.name} ${qty(f.qty)} m²`).join(' · ')
+  const save = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await api.post(`/production/orders/${po.id}/link/`, { order })
+      toast(tr("{t} buyurtma №{n} ga bog'landi", { t: po.code, n: cur?.number }))
+      onLinked()
+    } catch (e) { setErr(errorText(e)); setBusy(false) }
+  }
+  return (
+    <Modal title={tr("{t} — buyurtmaga bog'lash", { t: po.code })} onClose={onClose} dialog>
+      {err && <div className="error">{err}</div>}
+      {!data ? <Loading error={error} /> : data.length === 0 ? (
+        <p className="muted">{tr("Mos buyurtma yo'q. Ishlab chiqarishga berilmagan va sotilmagan buyurtma kerak")}{po.client_name ? ` (${tr('mijoz')}: ${po.client_name})` : ''}.</p>
+      ) : (
+        <>
+          <SearchSelect value={order} onChange={setOrder} placeholder={tr('Buyurtmani tanlang…')}
+            options={data.map((o) => ({ value: o.id, label: `№${o.number} · ${o.client}`, sub: line(o.fields) || tr("kv kiritilmagan") }))} />
+          <div className="link-cmp">
+            <div><span className="muted small">{po.code}</span><b>{line(po.items.map((i) => ({ name: i.product_name, qty: i.qty })))}</b></div>
+            {cur && <div><span className="muted small">{tr('Buyurtma №{n}', { n: cur.number })}</span><b>{line(cur.fields) || tr("kv kiritilmagan — topshiriqdan to'ldiriladi")}</b></div>}
+          </div>
+          <p className="hint">{tr("Topshiriq, fayllar, material va ish haqi buyurtmaga o'tadi. Oldin berilgan material smetaga hisoblanadi. Buyurtmadagi kv ko'p bo'lsa, qolgani keyin beriladi. Bog'langach uzib bo'lmaydi.")}</p>
+        </>
+      )}
+      <div className="form-actions">
+        <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
+        <button className="btn primary" disabled={busy || !cur} onClick={save}>{busy ? tr('Saqlanmoqda…') : tr("Bog'lash")}</button>
+      </div>
+    </Modal>
+  )
+}
+
 /* ------------------------------------------------------------ ishni boshlash modali */
 /* Pozitsiyalarni tanlab berish (MoySklad: qaysidan qancha; texkartasizga — texjarayon va bosqich kv) */
 function ItemsStartModal({ po, onClose, onStarted }) {
@@ -76,9 +171,6 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const ops = useFetch('/production/operations/')
   const opList = ops.data?.results || ops.data || []
   const procList = procs.data?.results || procs.data || []
-  const emps = useFetch('/hr/employees/', { is_active: true })
-  const empOpts = (emps.data?.results || emps.data || []).map((x) => [x.id, x.full_name])
-  const opEmps = (opId) => { const op = opList.find((o) => String(o.id) === String(opId)); return op ? (op.employees?.length ? op.employees : op.employee ? [op.employee] : []) : [] }
   const def = whs.data?.[0]?.id || ''
   const [w, setW] = useState({ materials_warehouse: '', products_warehouse: '' })
   const mw = w.materials_warehouse || def
@@ -118,7 +210,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       const { data } = await api.post(`/production/orders/${po.id}/start/`, {
         materials_warehouse: needWh ? mw : null, products_warehouse: needWh ? pw : null,
         items: chosen.map((i) => ({ item: i.id, qty: rows[i.id].qty, process: rows[i.id].process || null,
-          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, employees: st.employees ?? opEmps(st.operation) })) })),
+          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, ...(st.employees ? { employees: st.employees } : {}) })) })),
       })
       toast(tr('Ish boshlandi: {n} ta topshiriq', { n: data.created }))
       onStarted()
@@ -144,7 +236,8 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                   <td className="num">{qty(i.qty)} {tr(i.unit)}</td>
                   <td className="num">{qty(i.started || 0)}</td>
                   <td className={'num ' + (done ? 'green' : 'bold')}>{done ? '✓' : qty(left(i))}</td>
-                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty} disabled={!r.on} onChange={(e) => setRow(i.id, { qty: e.target.value })} />}</td>
+                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty} disabled={!r.on}
+                    onChange={(e) => setRow(i.id, { qty: e.target.value, stages: r.stages.map((x) => (x.qty === r.qty ? { ...x, qty: e.target.value } : x)) })} />}</td>
                   <td>{i.techcard
                     ? <span className="small">{i.techcard_name}</span>
                     : !done && (
@@ -163,11 +256,11 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                           const op = opList.find((o) => String(o.id) === String(st.operation))
                           return (
                             <div key={k} className="po-stage-cell">
-                              <span className="small">{k + 1}. {op?.name || '—'} <span className="muted">· {op?.department_name || ''}</span></span>
+                              <span className="po-stage-name">{k + 1}. {op?.name || '—'}</span>
                               <span className="po-stage-in"><NumInput className="cell num" value={st.qty}
                                 onChange={(e) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />
                                 <span className="small muted">{tr(op?.unit_display || '')}</span></span>
-                              <ChipPicker value={st.employees ?? opEmps(st.operation)} options={empOpts} placeholder={tr('+ xodim')}
+                              <StagePeople people={op?.people || []} value={st.employees} stage={op?.name || ''}
                                 onChange={(v) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, employees: v } : x)) })} />
                             </div>
                           )
@@ -331,6 +424,7 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
   const [edit, setEdit] = useState(false)
   const [start, setStart] = useState(!!autoStart)
   const [openJob, setOpenJob] = useState(null)
+  const [link, setLink] = useState(false)
   if (!po) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{tr('Yopish')}</button>}><Loading error={error} /></DocPage>
   const refresh = () => { setStamp((s) => s + 1); onChanged() }
   const editable = canEdit(user, 'production')
@@ -349,8 +443,11 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
       {editable && !['done', 'cancelled'].includes(po.status) && (po.items.length ? hasLeft : !started) && (
         <button className="btn success" onClick={() => setStart(true)}><Icon name="check" size={16} /> {started ? tr('Qolganini berish') : tr('Ishni boshlash')}</button>
       )}
-      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && jobs.data && (po.manual_number || po.items.every((i) => i.techcard)) && (
+      {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && jobs.data && !(po.manual_number && po.client_order) && (po.manual_number || po.items.every((i) => i.techcard)) && (
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>
+      )}
+      {po.manual_number && !po.client_order && po.status !== 'cancelled' && editable && canEdit(user, 'orders') && (
+        <button className="btn" onClick={() => setLink(true)}>{tr("Buyurtmaga bog'lash")}</button>
       )}
       <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
       <span className="grow" />
@@ -359,6 +456,7 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
     </>}>
       <DocTitle label={po.manual_number ? 'Topshiriq' : 'Ishlab chiqarish buyurtmasi'} number={po.code} date={po.date} time={po.time}>
         <Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge>
+        {po.client_name && <span className="small">{tr('Mijoz')}: <b>{po.client_name}</b></span>}
         {po.client_order && <Link to={`/orders/${po.client_order}`} className="small">{tr('Mijoz buyurtmasi')} №{po.client_order_number}</Link>}
         {po.plan_date && <span className="muted small">{tr('Tayyor bo\'lishi')}: {date(po.plan_date)}</span>}
       </DocTitle>
@@ -416,6 +514,8 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
       </div>
 
       {po.note && <p className="hint">{po.note}</p>}
+      {po.manual_number && <div style={{ marginTop: 14 }}><OrderFiles base={`/production/orders/${po.id}`} editable={editable} /></div>}
+      {po.manual_number && !user.own_department_only && <TaskCost id={po.id} stamp={stamp} />}
       <div className="card" style={{ marginTop: 14 }}>
         <h3 style={{ marginBottom: 8 }}>{tr('Tarix')}</h3>
         <HistoryList entity="production_order" id={po.id} key={stamp} />
@@ -424,6 +524,7 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
       {edit && po.manual_number && <ManualTaskForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
       {edit && !po.manual_number && <ProdOrderForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
       {start && editable && ['new', 'in_progress'].includes(po.status) && hasLeft && <StartModal po={po} onClose={() => setStart(false)} onStarted={() => { setStart(false); refresh() }} />}
+      {link && <LinkOrderModal po={po} onClose={() => setLink(false)} onLinked={() => { setLink(false); refresh() }} />}
       {openJob && <JobCard id={openJob} onClose={() => setOpenJob(null)} onChanged={refresh} />}
     </DocPage>
   )
@@ -442,7 +543,7 @@ export function ProdOrdersTab() {
   const rows = useMemo(() => {
     const n = search.trim().toLowerCase()
     return (data || []).filter((po) => !kind || (kind === 'manual') === !!po.manual_number)
-      .filter((po) => !n || po.code.toLowerCase().includes(n) || String(po.client_order_number || '').includes(n) || po.items.some((i) => i.product_name.toLowerCase().includes(n)) || (po.process_name || '').toLowerCase().includes(n))
+      .filter((po) => !n || po.code.toLowerCase().includes(n) || String(po.client_order_number || '').includes(n) || (po.client_name || '').toLowerCase().includes(n) || po.items.some((i) => i.product_name.toLowerCase().includes(n)) || (po.process_name || '').toLowerCase().includes(n))
   }, [data, search, kind])
   const { rows: pageRows, pager } = usePager(rows, 50, status + search + kind)
   const open = params.get('po')
@@ -476,7 +577,7 @@ export function ProdOrdersTab() {
                 <tr key={po.id} className="clickable" onClick={() => setOpen(String(po.id))}>
                   <td><span className="link-like">{po.code}</span></td><td className="dt-cell">{dateTime(po.date, po.time || po.created_at)}</td>
                   <td>{po.items.length ? po.items.map((i) => `${i.product_name} = ${qty(i.qty)} ${tr(i.unit || '')}`).join(' · ') : <>{po.process_name || tr('Texjarayon')} <span className="small muted">({(po.stages || []).length} {tr('bosqich')})</span></>}</td>
-                  <td>{po.client_order_number ? `№${po.client_order_number}` : po.manual_number ? <span className="muted">{tr("qo'lda")}</span> : '—'}</td>
+                  <td>{po.client_order_number ? `№${po.client_order_number}` : po.manual_number ? <span className="muted">{po.client_name || tr("qo'lda")}</span> : '—'}</td>
                   <td>{date(po.plan_date)}</td><td className="num">{po.jobs_count}</td>
                   <td><Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge></td>
                 </tr>

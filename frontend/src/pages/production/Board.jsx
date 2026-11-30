@@ -44,6 +44,7 @@ function TaskCard({ t, onDone, employees, me, worker }) {
           <div className="tcard-title">{t.job_title || `${tr('Buyurtma')} №${t.order_number}`}</div>
           <div className="tcard-sub">
             {t.job_number && <>№{t.job_number}</>}
+            {!t.order && t.client_name && <> · {t.client_name}</>}
             {t.order && <> · <Link to={`/orders/${t.order}`}>{tr('Buyurtma')} №{t.order_number}</Link> · {t.client_name}</>}
           </div>
         </div>
@@ -64,7 +65,7 @@ function TaskCard({ t, onDone, employees, me, worker }) {
       </div>
       <Progress value={t.progress} big />
 
-      {t.materials.length > 0 && (
+      {(t.materials.length > 0 || t.drawing || (t.order_files || []).length > 0) && (
         <div className="tcard-mats">
           {t.materials.map((m) => <span key={m.name} className="mat-chip">{m.name} <b>{qty(m.qty)} {tr(m.unit)}</b></span>)}
           {t.drawing && <a href={t.drawing} target="_blank" rel="noreferrer">{tr('Chizma')}</a>}

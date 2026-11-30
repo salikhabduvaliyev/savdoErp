@@ -20,6 +20,18 @@ def month_range(month):
     return start, end
 
 
+def month_norm(month, week_days=None):
+    """Oydagi ish kunlari soni — kompaniyaning haftalik ish kunlari bo'yicha kalendardan."""
+    from datetime import timedelta
+
+    if week_days is None:
+        from apps.core.models import SystemSettings
+
+        week_days = SystemSettings.load().week_days
+    start, end = month_range(month)
+    return sum(1 for i in range((end - start).days) if (start + timedelta(days=i)).isoweekday() in week_days)
+
+
 def employee_kpi_coefficient(employee, month):
     """Xodimning shaxsiy KPI'lari, bo'lmasa bo'lim KPI'lari koeffitsiyentlari o'rtachasi."""
     results = list(KpiResult.objects.filter(month=month, employee=employee, template__isnull=False).select_related("template"))
@@ -35,12 +47,13 @@ def employee_kpi_coefficient(employee, month):
 
 def payroll(month):
     start, end = month_range(month)
+    default_norm = month_norm(start)
     rows = []
     totals = {"accrued": ZERO, "bonus": ZERO, "advance": ZERO, "deduction": ZERO, "paid": ZERO, "net": ZERO}
     for emp in Employee.objects.filter(is_active=True).select_related("department"):
         ts = Timesheet.objects.filter(employee=emp, month=start).first()
         days = ts.days_worked if ts else 0
-        norm = ts.working_days if ts else 22
+        norm = ts.working_days if ts else default_norm
         piece = PieceworkEntry.objects.filter(employee=emp, date__gte=start, date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
 
         if emp.pay_system == Employee.PaySystem.PIECE:
@@ -73,7 +86,7 @@ def payroll(month):
             "employee": emp.id, "name": emp.full_name,
             "department": emp.department.name if emp.department else None,
             "pay_system": emp.pay_system, "pay_system_display": emp.get_pay_system_display(),
-            "days": days, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
+            "days": days, "norm": norm, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
             "bonus": q2(bonus), "advance": q2(adj["advance"]), "deduction": q2(adj["deduction"]), "paid": q2(paid), "net": q2(net),
         }
         for k in totals:

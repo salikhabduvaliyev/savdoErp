@@ -26,19 +26,9 @@ class OrderVolumeSerializer(serializers.ModelSerializer):
 
 class OrderItemSerializer(serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.sku", read_only=True, default=None)
-    tc_area = serializers.SerializerMethodField()
-
-    def get_tc_area(self, obj):
-        from apps.production.models import TechCard
-
-        if not obj.product_id:
-            return None
-        tc = TechCard.objects.filter(product_id=obj.product_id, is_active=True).order_by("id").first()
-        return str(tc.area) if tc is not None and tc.area else None
-
     class Meta:
         model = OrderItem
-        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount", "tc_area"]
+        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount"]
         read_only_fields = ["amount"]
         extra_kwargs = {"name": {"required": False, "allow_blank": True}, "unit": {"required": False}}
 
@@ -74,7 +64,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",
-            "items", "volumes", "kv", "can_produce", "production_orders", "production_pending", "has_techcard", "reserve", "reserved",
+            "items", "volumes", "kv", "can_produce", "production_orders", "production_pending", "reserve", "reserved",
         ]
         read_only_fields = ["number", "delivered_at", "state"]
         extra_kwargs = {"amount": {"required": False}}
@@ -92,7 +82,6 @@ class OrderSerializer(serializers.ModelSerializer):
         return {k: str(v.normalize()) for k, v in r.items()}
     production_orders = serializers.SerializerMethodField()
     production_pending = serializers.SerializerMethodField()
-    has_techcard = serializers.SerializerMethodField()
 
     def get_production_pending(self, obj):
         if self.context.get("view") is not None and getattr(self.context["view"], "action", None) == "list":
@@ -100,14 +89,6 @@ class OrderSerializer(serializers.ModelSerializer):
         from apps.sales.services import order_production_pending
 
         return order_production_pending(obj)
-
-    def get_has_techcard(self, obj):
-        if self.context.get("view") is not None and getattr(self.context["view"], "action", None) == "list":
-            return None
-        from apps.production.models import TechCard
-
-        ids = [it.product_id for it in obj.items.all() if it.product_id]
-        return bool(ids) and TechCard.objects.filter(product_id__in=ids, is_active=True).exists()
 
     def get_production_orders(self, obj):
         return [{"id": p.id, "number": p.number, "status": p.status} for p in obj.production_orders.all()

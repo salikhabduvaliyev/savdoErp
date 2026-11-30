@@ -217,23 +217,17 @@ class OrderViewSet(viewsets.ModelViewSet):
     # --- ishlab chiqarish va ombor ---
     @action(detail=True, methods=["post"])
     def send_to_production(self, request, pk=None):
-        """Ishlab chiqarishga yuborish — faqat texkartasi bor mahsulotlar (ishlab chiqarish buyurtmasi, MoySklad uslubi).
-        Texkartasiz buyurtma (o'lchamlari har xil) ishlab chiqarishga yuborilmaydi: materiallar va xizmatlar
-        smetada yoziladi va buyurtma to'g'ridan-to'g'ri sotiladi."""
-        from apps.production.models import TechCard
+        """Ishlab chiqarishga yuborish: kv maydonlari va pozitsiyalardan zayavka; texjarayon ish boshlanganda tanlanadi."""
         from apps.production.services import production_order_from_client_order
 
         from django.core.exceptions import ValidationError as DjValidationError
 
         order = self.get_object()
-        items = list(order.items.select_related("product"))
         try:
             po, created = production_order_from_client_order(order, user=request.user)
         except DjValidationError as e:
             raise serializers.ValidationError({"detail": "; ".join(e.messages)})
-        missing = [it.name for it in items if it.product_id and not TechCard.objects.filter(product=it.product, is_active=True).exists()]
-        return Response({"production_order": po.id, "production_order_number": po.number, "created": created,
-                         "without_techcard": missing})
+        return Response({"production_order": po.id, "production_order_number": po.number, "created": created})
 
     @action(detail=True, methods=["post"])
     def to_job(self, request, pk=None):

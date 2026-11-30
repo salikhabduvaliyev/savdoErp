@@ -23,7 +23,7 @@ from .models import (
     PieceworkEntry,
     Timesheet,
 )
-from .services import payroll
+from .services import month_norm, payroll
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
@@ -75,7 +75,7 @@ class TimesheetSerializer(serializers.ModelSerializer):
     def create(self, validated):
         from apps.core.models import SystemSettings
 
-        validated.setdefault("working_days", SystemSettings.load().working_days)
+        validated.setdefault("working_days", month_norm(validated["month"]))
         return super().create(validated)
 
 

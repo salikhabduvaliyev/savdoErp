@@ -117,7 +117,7 @@ export function ProcessJobModal({ order, onClose, onSaved }) {
     <Modal title={tr('Buyurtma №{n} — ishlab chiqarishga berish (texjarayon)', { n: order.number })} onClose={onClose} dialog wide>
       {error && <div className="error">{error}</div>}
       <div className="hint" style={{ marginBottom: 10 }}>
-        {tr("Mahsulot (texkarta) kerak emas: texjarayonni tanlang, har bosqichga kv (m²) yoki miqdor kiriting. Zayavka \"Ishlab chiqarish buyurtmalari\"ga tushadi; ish boshlanganda bosqichlar buyurtma raqami bilan bo'limlarga chiqadi, ishbay haq bosqichga biriktirilgan xodimga yoziladi.")}
+        {tr("Texjarayonni tanlang, har bosqichga kv (m²) yoki miqdor kiriting. Zayavka \"Ishlab chiqarish buyurtmalari\"ga tushadi; ish boshlanganda bosqichlar buyurtma raqami bilan bo'limlarga chiqadi, ishbay haq bosqichga biriktirilgan xodimga yoziladi.")}
       </div>
       <div className="form">
         <Field label={tr('Texjarayon')}>

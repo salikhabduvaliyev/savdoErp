@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canDelete, canEdit, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
@@ -68,59 +68,6 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
 }
 
 /* ------------------------------------------------------------ topshiriq yaratish */
-function JobForm({ onClose, onSaved, preset }) {
-  const tcs = useFetch('/production/techcards/', { is_active: true })
-  const whs = useFetch('/warehouse/warehouses/')
-  const [v, setV] = useState({ techcard: preset?.techcard || '', qty: preset?.qty || '1', materials_warehouse: '', products_warehouse: '',
-    plan_start: todayISO(), plan_end: '', note: '' })
-  const [error, setError] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const tc = (tcs.data || []).find((x) => String(x.id) === String(v.techcard))
-  const submit = async (e) => {
-    e.preventDefault()
-    if (busy) return
-    setBusy(true)
-    try {
-      const { data } = await api.post('/production/jobs/', v)
-      onSaved(data)
-    } catch (err) { setError(errorText(err)); setBusy(false) }
-  }
-  return (
-    <Modal title={tr("Yangi ishlab chiqarish topshirig'i")} onClose={onClose}>
-      {error && <div className="error">{error}</div>}
-      <form className="form" onSubmit={submit}>
-        <Field label={tr("Texkarta")} full>
-          <SearchSelect value={v.techcard} onChange={(id) => setV({ ...v, techcard: id })} placeholder={tr("— tanlang —")}
-            options={(tcs.data || []).map((x) => ({ value: x.id, label: x.product_name, sub: x.name }))} />
-        </Field>
-        <Field label={`Miqdor${tc ? `, ${tc.product_unit}` : ''}`}><NumInput step="any" min="0" value={v.qty} onChange={(e) => setV({ ...v, qty: e.target.value })} required /></Field>
-        <div />
-        <Field label={tr("Materiallar ombori (bo'sh — qoldiq bor ombordan)")}>
-          <select value={v.materials_warehouse} onChange={(e) => setV({ ...v, materials_warehouse: e.target.value })}>
-            <option value="">{tr("— avtomatik —")}</option>
-            {(whs.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-        </Field>
-        <Field label={tr("Mahsulot ombori")}>
-          <select value={v.products_warehouse} onChange={(e) => setV({ ...v, products_warehouse: e.target.value })} required>
-            <option value="">{tr("— tanlang —")}</option>
-            {(whs.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-        </Field>
-        <Field label={tr("Boshlash (reja)")}><DateInput value={v.plan_start} onChange={(e) => setV({ ...v, plan_start: e.target.value })} /></Field>
-        <Field label={tr("Tugatish (reja)")}><DateInput value={v.plan_end} onChange={(e) => setV({ ...v, plan_end: e.target.value })} /></Field>
-        <Field label={tr("Izoh")} full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
-        {tc?.cost && <p className="hint full" style={{ margin: 0 }}>Rejaviy tannarx: {money(tc.cost.total, tc.cost.currency)} / {tc.product_unit} (material {money(tc.cost.materials, tc.cost.currency)} + ish haqi {money(tc.cost.labor, tc.cost.currency)})</p>}
-        <div className="full form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>{tr("Bekor")}</button>
-          <button className="btn primary" disabled={busy}>{busy ? tr('Saqlanmoqda…') : tr("Yaratish")}</button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-/* ------------------------------------------------------------ topshiriqni tahrirlash */
 function JobEditModal({ job, tasks, onClose, onSaved }) {
   const [v, setV] = useState({ plan_start: job.plan_start || '', plan_end: job.plan_end || '', note: job.note || '' })
   const [rows, setRows] = useState(() => [...tasks].sort((a, b) => a.position - b.position || a.id - b.id)
@@ -175,7 +122,6 @@ function JobRow({ j, onOpen, child }) {
       <td className="dt-cell">{dateTime(j.date, j.created_at)}</td>
       <td>{child ? <b>{j.work_name || j.title}</b> : j.title}{!child && j.production_order_number && <div className="small muted">{tr('Ishlab chiqarish buyurtmasi №{n}', { n: j.production_order_number })}</div>}</td>
       <td className="num">{qty(j.qty)} {j.product_unit}</td>
-      <td className="num">{j.techcard ? qty(j.produced_qty) : '—'}</td>
       <td style={{ minWidth: 200 }}>
         <div style={{ display: 'flex', gap: 3 }}>
           {j.stages.map((s) => (
@@ -284,12 +230,10 @@ export function JobCard({ id, onClose, onChanged }) {
 
 /* ------------------------------------------------------------ ro'yxat */
 export function JobsTab() {
-  const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
-  const [f, setF] = useState({ search: '', status: '', kind: '' })
+  const [f, setF] = useState({ search: '', status: '' })
   const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
   const { data, error } = useFetch('/production/jobs/', params)
-  const [form, setForm] = useState(false)
   const [open, setOpen] = useState(null)
   const [exp, setExp] = useState({})
   const rows = data || []
@@ -306,26 +250,20 @@ export function JobsTab() {
       <div className="stats">
         <Stat label={tr("Faol topshiriqlar")} value={rows.filter((j) => ['new', 'in_progress'].includes(j.status)).length} />
         <Stat label={tr("Muddati o'tgan")} value={rows.filter((j) => j.plan_end && j.plan_end < todayISO() && !['done', 'cancelled'].includes(j.status)).length} valueClass="red" />
-        <Stat label={tr("Rejada (texkarta bo'yicha)")} value={num(rows.filter((j) => j.techcard).reduce((a, j) => a + Number(j.qty), 0))} sub={`ishlab chiqarildi: ${num(rows.reduce((a, j) => a + Number(j.produced_qty), 0))}`} />
+        <Stat label={tr('Bajarilgan topshiriqlar')} value={rows.filter((j) => j.status === 'done').length} valueClass="green" />
       </div>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm(true)}>{tr("+ Topshiriq")}</button>}
           <input placeholder={tr("Raqam, mahsulot, mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
             <option value="">{tr("Holat: hammasi")}</option>
             <option value="new,in_progress">{tr("Faollar")}</option>
             {JOB_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
-          <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-            <option value="">{tr("Turi: hammasi")}</option>
-            <option value="techcard">{tr("Texkarta bo'yicha")}</option>
-            <option value="order">{tr("Mijoz buyurtmasi (smeta)")}</option>
-          </select>
         </div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Ishlab chiqarildi")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
+            <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
             <tbody>
               {groups.map((g) => {
                 if (!g.order || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
@@ -346,7 +284,6 @@ export function JobsTab() {
                       <div className="small muted">{g.jobs.map((j) => `${j.work_name || j.title} ${qty(j.qty)} ${tr(j.product_unit || '')}${j.status === 'cancelled' ? ' (' + tr('bekor') + ')' : ''}`).join(' · ')}</div>
                     </td>
                     <td className="num">{tr('{n} ta ish', { n: g.jobs.length })}</td>
-                    <td className="num">—</td>
                     <td style={{ minWidth: 200 }}>
                       <div className="prog-bar"><span style={{ width: `${Math.round(prog * 100)}%` }} /></div>
                       <div className="small muted">{Math.round(prog * 100)}%</div>
@@ -357,12 +294,11 @@ export function JobsTab() {
                   ...(isOpen ? g.jobs.map((j) => <JobRow key={j.id} j={j} onOpen={setOpen} child />) : []),
                 ]
               })}
-              {!rows.length && <tr><td colSpan={8} className="empty">{tr("Topshiriqlar yo'q")}</td></tr>}
+              {!rows.length && <tr><td colSpan={7} className="empty">{tr("Topshiriqlar yo'q — buyurtmani ishlab chiqarishga yuboring va zayavkada ishni boshlang")}</td></tr>}
             </tbody>
           </table>
         )}
       </div>
-      {form && <JobForm onClose={() => setForm(false)} onSaved={(j) => { setForm(false); setStamp((s) => s + 1); setOpen(j.id); toast(`Topshiriq №${j.number} yaratildi`) }} />}
       {open && <JobCard id={open} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
     </>
   )

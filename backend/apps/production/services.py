@@ -10,7 +10,7 @@ from apps.core.money import convert
 
 from apps.orders.models import apply_order_event
 
-from .models import (ProductionJob, ProductionOrder, ProductionOrderItem, ProductionOrderStage, ProductionTask, StageCompletion,
+from .models import (Department, ProductionJob, ProductionOrder, ProductionOrderItem, ProductionOrderStage, ProductionTask, StageCompletion,
                      TechCard)
 
 ZERO = Decimal("0")
@@ -674,9 +674,67 @@ def start_production_items(po, rows, *, materials_warehouse=None, products_wareh
     return jobs
 
 
+def order_techcard(order, product_id):
+    """Texkarta endi yangi ishlarda qo'llanmaydi: faqat zayavkasi texkarta bilan ochilgan eski buyurtmalar uchun."""
+    if not product_id:
+        return None
+    item = (ProductionOrderItem.objects.filter(production_order__client_order=order, techcard__product_id=product_id)
+            .exclude(production_order__status=ProductionOrder.Status.CANCELLED).select_related("techcard").order_by("id").first())
+    return item.techcard if item else None
+
+
+def stage_department(name):
+    """Bosqichning ichki bo'limi (status, dashboard va hisobotlar uchun) — bosqich bilan birga o'zi yaratiladi."""
+    from django.db.models import Max
+
+    dep = Department.objects.filter(name=name).first()
+    if dep is not None and not dep.is_production:  # shu nomli umumiy (xodimlar) bo'limi bor — aralashtirmaymiz
+        name = f"{name[:80]} (bosqich)"
+        dep = Department.objects.filter(name=name).first()
+    if dep is None:
+        seq = (Department.objects.aggregate(m=Max("sequence"))["m"] or 0) + 10
+        dep = Department.objects.create(name=name, sequence=seq, is_production=True)
+    return dep
+
+
+def rename_stage_department(operation, old_name):
+    """Bosqich nomi o'zgarsa — faqat shu bosqichga tegishli (nomi bir xil) bo'lim nomi ham o'zgaradi."""
+    dep = operation.department
+    if operation.name == old_name or dep.name != old_name or dep.operations.exclude(pk=operation.pk).exists():
+        return
+    if not Department.objects.filter(name=operation.name).exclude(pk=dep.pk).exists():
+        dep.name = operation.name
+        dep.save(update_fields=["name"])
+
+
+def drop_empty_stage_department(dep):
+    """Bosqich o'chirilgach: bo'limga hech narsa (xodim, topshiriq, status, KPI ...) bog'lanmagan bo'lsa — o'chiriladi."""
+    if not dep.is_production:
+        return
+    for rel in dep._meta.related_objects:
+        if rel.related_model._base_manager.filter(**{rel.field.name: dep}).exists():
+            return
+    dep.delete()
+
+
+def sync_stage_employees(operation, before):
+    """Bosqich xodimlari o'zgarsa — tugamagan topshiriqlarga ham: yangisi qo'shiladi, olib tashlangani chiqariladi."""
+    now = set(operation.employees.values_list("id", flat=True))
+    added, removed = now - before, before - now
+    if not added and not removed:
+        return
+    tasks = (ProductionTask.objects.filter(operation=operation).exclude(status=ProductionTask.Status.DONE)
+             .exclude(job__status=ProductionJob.Status.CANCELLED))
+    for t in tasks:
+        if added:
+            t.employees.add(*added)
+        if removed:
+            t.employees.remove(*removed)
+
+
 def production_order_from_client_order(order, user=None):
-    """Mijoz buyurtmasining barcha pozitsiyalaridan ishlab chiqarish buyurtmasi (zayavka).
-    Texkartasi borlari — texkarta bilan; yo'qlari — ish boshlanganda texjarayon tanlanadi."""
+    """Mijoz buyurtmasidan ishlab chiqarish buyurtmasi (zayavka): kv maydonlari (ПВХ, ТЕРМО ...) va pozitsiyalar.
+    Texjarayon ish boshlanganda tanlanadi."""
     existing = order.production_orders.exclude(status=ProductionOrder.Status.CANCELLED).first()
     if existing:
         return existing, False
@@ -686,8 +744,7 @@ def production_order_from_client_order(order, user=None):
     for it in order.items.select_related("product"):
         if it.product_id and it.product.type == it.product.Type.SERVICE:
             continue  # xizmat ishlab chiqarilmaydi
-        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first() if it.product_id else None
-        rows.append((tc, it))
+        rows.append(it)
     volumes = list(order.volumes.select_related("process"))
     from apps.orders.services import order_production_fields
 
@@ -696,8 +753,8 @@ def production_order_from_client_order(order, user=None):
         raise ValidationError("Buyurtmada pozitsiya ham, ishlab chiqarish kv maydonlarida (ПВХ, ТЕРМО ...) qiymat ham yo'q")
     po = ProductionOrder.objects.create(client_order=order, plan_date=order.production_date or order.plan_date,
                                         branch_id=order.branch_id, created_by=user, note=f"Buyurtma №{order.number} asosida")
-    for tc, it in rows:
-        ProductionOrderItem.objects.create(production_order=po, techcard=tc, product=it.product, name=it.name or "",
+    for it in rows:
+        ProductionOrderItem.objects.create(production_order=po, product=it.product, name=it.name or "",
                                            order_item=it, qty=it.qty)
     for f, q in kv_fields:  # kv maydonlari: "ПВХ = 30 m²" — texjarayon ish boshlanganda tanlanadi
         ProductionOrderItem.objects.create(production_order=po, qty=q, name=f.name)
@@ -735,11 +792,10 @@ def order_material_plan(order):
     for it in order.items.select_related("product"):
         if not it.product_id:
             continue
-        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first()
+        tc = order_techcard(order, it.product_id)
         products.append({"item": it.id, "product": it.product_id, "name": it.product.name, "code": it.product.code,
                          "qty": str(_q(Decimal(it.qty))), "unit": it.product.get_unit_display(),
-                         "techcard": tc.id if tc else None, "techcard_name": tc.name if tc else None,
-                         "needs_techcard": it.product.type == Material.Type.PRODUCT and not tc})
+                         "techcard": tc.id if tc else None, "techcard_name": tc.name if tc else None})
         if not tc:
             continue
         out = tc.output_qty or Decimal("1")

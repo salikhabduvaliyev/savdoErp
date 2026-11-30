@@ -290,15 +290,13 @@ export function StagesTab() {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/production/operations/', { stamp })
-  const deps = useFetch('/production/departments/', { stamp, production: 1 })
   const emps = useFetch('/hr/employees/', { is_active: true })
   const [form, setForm] = useState(null)
-  const [depForm, setDepForm] = useState(null)
   const remove = async (o) => {
     if (!await confirmDialog(`"${o.name}" o'chirilsinmi?`)) return
     try { await api.delete(`/production/operations/${o.id}/`); setStamp((s) => s + 1) } catch (e) { toast(errorText(e), true) }
   }
-  if (!data || !deps.data) return <Loading error={error || deps.error} />
+  if (!data) return <Loading error={error} />
   return (
     <>
       <div className="table-wrap">
@@ -321,7 +319,7 @@ export function StagesTab() {
           </tbody>
         </table>
       </div>
-      <div className="legend"><span>{t("Bosqich — ishlab chiqarishning bitta qadami. Ishbay stavka × bajarilgan miqdor bosqichga biriktirilgan xodimning oyligi va KPI'siga yoziladi.")}</span></div>
+      <div className="legend"><span>{t("Bosqich yaratilsa, \"Bo'lim ekrani\"da o'zi paydo bo'ladi va biriktirilgan xodimlar o'z ishini shu yerda ko'radi. Ishbay stavka × bajarilgan miqdor ishni bajargan xodimning oyligiga yoziladi.")}</span></div>
       {form && (
         <EntityForm title={form.item ? form.item.name : 'Yangi bosqich'} url="/production/operations/" item={form.item ? { ...form.item, employees: form.item.employees?.length ? form.item.employees : (form.item.employee ? [form.item.employee] : []) } : null}
           fields={[
@@ -335,16 +333,6 @@ export function StagesTab() {
           ]}
           defaults={{ unit: 'pcs', rate_currency: 'UZS', default_rate: 0, piece_rate: 0 }}
           onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((s) => s + 1); toast('Saqlandi') }} />
-      )}
-      {depForm && (
-        <EntityForm title={t("Yangi bo'lim")} url="/production/departments/" item={depForm.item}
-          fields={[
-            { name: 'name', label: t("Nomi"), required: true },
-            { name: 'sequence', label: t("Tartib (10, 20, …)"), type: 'number', required: true },
-            { name: 'daily_capacity', label: t("Kunlik sig'im"), type: 'number' },
-          ]}
-          defaults={{ sequence: (deps.data.length + 1) * 10, daily_capacity: 0 }}
-          onClose={() => setDepForm(null)} onSaved={() => { setDepForm(null); setStamp((s) => s + 1); toast('Saqlandi') }} />
       )}
     </>
   )

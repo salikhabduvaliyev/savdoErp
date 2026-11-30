@@ -121,8 +121,7 @@ def order_costing(order: Order) -> dict:
     #   hech biri yo'q va smeta bor (texkartasiz, o'lchamli buyurtma) — tannarx smetada (A–C bloklar):
     #   qatorga sotuv summasi ulushida taqsimlab ko'rsatiladi, jamiga qayta qo'shilmaydi.
     p_rows, p_bag, p_conv = [], MoneyBag(), ZERO
-    from apps.production.models import TechCard
-    from apps.production.services import techcard_cost
+    from apps.production.services import order_techcard, techcard_cost
     from apps.sales.models import Sale
     from apps.warehouse.models import StockDoc, StockDocItem
 
@@ -131,7 +130,7 @@ def order_costing(order: Order) -> dict:
         sq = sum((s.qty for s in stocks), ZERO)
         if sq:
             return sum((s.qty * s.avg_cost for s in stocks), ZERO) / sq, prod.currency, "o'rtacha tannarx"
-        tc = TechCard.objects.filter(product=prod, is_active=True).order_by("id").first()
+        tc = order_techcard(order, prod.id)  # faqat eski (texkartali zayavkasi bor) buyurtmalar
         if tc is not None:
             try:
                 c = techcard_cost(tc)
@@ -285,15 +284,6 @@ def order_production_fields(order, all_fields=False):
 
 
 def order_kv(order):
-    """Jami kv: ishlab chiqarish kv maydonlari + pozitsiyalar (miqdor × texkarta hajmi)."""
-    from apps.production.models import TechCard
-
-    fields = sum((q for _, q in (order_production_fields(order) or [])), ZERO)
-    pos = ZERO
-    for it in order.items.select_related("product"):
-        if not it.product_id:
-            continue
-        tc = TechCard.objects.filter(product=it.product, is_active=True).order_by("id").first()
-        if tc is not None and tc.area:
-            pos += Decimal(it.qty) * tc.area
-    return {"fields": fields, "positions": pos, "total": fields + pos}
+    """Jami kv: buyurtmaning ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...) yig'indisi."""
+    total = sum((q for _, q in (order_production_fields(order) or [])), ZERO)
+    return {"total": total}

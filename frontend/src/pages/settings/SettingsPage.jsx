@@ -395,7 +395,7 @@ function Roles({ editable, onChanged }) {
           <label className="check" style={{ marginTop: 14 }}>
             <input type="checkbox" checked={draft.own_department_only} disabled={!editable}
               onChange={(e) => setDraft({ ...draft, own_department_only: e.target.checked })} />
-            Ishlab chiqarishda faqat o'z bo'limi topshiriqlarini ko'radi (bo'lim boshlig'i uchun)
+            {t("Ishlab chiqarishda faqat o'ziga biriktirilgan ishlarni ko'radi (ishchilar uchun — Bo'lim ekrani ochiladi)")}
           </label>
           {editable && (
             <div className="form-actions">
@@ -429,7 +429,6 @@ const GENERAL = [
   { name: 'daily_capacity', label: t("Kalendar: kunlik sig'im, m²"), type: 'number', hint: "Yuklama % = kun hajmi / sig'im" },
   { name: 'stock_near_min_ratio', label: t("Ombor: \"Minimalga yaqin\" koeffitsiyenti"), type: 'number', hint: 'Mavjud ≤ minimal × koeff. → ogohlantirish' },
   { name: 'defect_norm_pct', label: t("Brak me'yori, %"), type: 'number' },
-  { name: 'working_days', label: t("Oydagi ish kunlari normasi"), type: 'number' },
   { name: 'kanban_delivered_days', label: t("Kanban: topshirilganlar necha kun ko'rinadi"), type: 'number' },
   { name: 'allow_negative_stock', label: t("Sotuvda qoldiqdan ko'p sotishga ruxsat (manfiy qoldiq)"), type: 'checkbox' },
   { name: 'production_without_stock', label: t("Material omborda yetishmasa ham ishlab chiqarishga ruxsat"), type: 'checkbox' },

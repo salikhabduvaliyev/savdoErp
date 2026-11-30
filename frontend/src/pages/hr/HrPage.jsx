@@ -7,7 +7,7 @@ import EntityForm from '../../components/EntityForm'
 import { IconBtn } from '../../components/Icon'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
-import { MONTHS, money, monthStartISO, num, qty } from '../../format'
+import { MONTHS, money, monthStartISO, num, qty, workDaysInMonth } from '../../format'
 import { t as tr } from '../../i18n'
 
 function MonthPicker({ value, onChange }) {
@@ -317,7 +317,7 @@ function Payroll({ month, onMonth }) {
               <tr key={r.employee}>
                 <td>{r.name}{r.department && ` · ${r.department}`}</td>
                 <td>{tr(r.pay_system_display)}</td>
-                <td className="num">{r.days}</td>
+                <td className="num">{r.days}<span className="muted"> / {r.norm}</span></td>
                 <td className="num">{num(r.accrued)}</td>
                 <td className="small">{r.kpi?.length ? r.kpi.map((k) => <div key={k.name}>{k.name}: {qty(k.plan)} → {qty(k.fact)} <b className={Number(k.pct) < 90 ? 'red' : 'green'}>{num(k.pct, 0)}%</b></div>) : <span className="muted">—</span>}</td>
                 <td className="num muted">{r.kpi_coefficient ? '×' + num(r.kpi_coefficient, 2) : '—'}</td>
@@ -351,6 +351,8 @@ function Timesheets({ month }) {
   const [stamp, setStamp] = useState(0)
   const emps = useFetch('/hr/employees/', { is_active: true })
   const ts = useFetch('/hr/timesheets/', { month, stamp })
+  const sched = useFetch('/core/work-schedule/')
+  const norm = sched.data ? workDaysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, sched.data.week_days) : '…'
   if (!emps.data || !ts.data) return <Loading error={emps.error || ts.error} />
   const byEmp = Object.fromEntries(ts.data.map((t) => [t.employee, t]))
   const save = async (emp, days) => {
@@ -375,7 +377,7 @@ function Timesheets({ month }) {
                 <input className="cell" defaultValue={byEmp[e.id]?.days_worked ?? ''} key={`${e.id}-${stamp}`}
                   onBlur={(ev) => ev.target.value !== String(byEmp[e.id]?.days_worked ?? '') && save(e, ev.target.value)} />
               </td>
-              <td className="num muted">{byEmp[e.id]?.working_days ?? 22}</td>
+              <td className="num muted">{byEmp[e.id]?.working_days ?? norm}</td>
             </tr>
           ))}
         </tbody>

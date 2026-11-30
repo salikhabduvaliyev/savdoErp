@@ -233,7 +233,7 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
       if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + n) } : l))
       return [...ls, {
         key: newKey(), product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', qty: String(n),
-        price: cleanNum(priceOf ? priceOf(p) : ''), discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, tc_area: p.tc_area,
+        price: cleanNum(priceOf ? priceOf(p) : ''), discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty,
       }]
     })
   }

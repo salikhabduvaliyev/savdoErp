@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canDelete, canEdit, useAuth } from '../../auth'
 import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
@@ -16,52 +16,12 @@ import { DateInput, NumInput } from '../../components/Inputs'
 const STATUSES = [['new', tr('Yangi')], ['in_progress', tr('Jarayonda')], ['done', tr('Bajarildi')], ['cancelled', tr('Bekor qilindi')]]
 const BADGE = { new: 'new', in_progress: 'in_production', done: 'done', cancelled: 'cancelled' }
 
-/* ------------------------------------------------------------ texkarta qidiruvi (pozitsiya qo'shish) */
-function TechcardSearch({ techcards, onPick }) {
-  const [q, setQ] = useState('')
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const n = q.trim().toLowerCase()
-  const list = n ? techcards.filter((x) => `${x.product_name} ${x.name}`.toLowerCase().includes(n)).slice(0, 15) : []
-  const pick = (x) => { onPick(x); setQ(''); setOpen(false) }
-  return (
-    <div className="psearch">
-      <Icon name="search" size={16} className="psearch-ic" />
-      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0) }} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)) }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
-          if (e.key === 'Enter') { e.preventDefault(); if (list[active]) pick(list[active]) }
-        }}
-        placeholder={tr("Mahsulot qo'shish: nomi yoki texkarta…")} />
-      {open && n && (
-        <div className="psearch-list">
-          {list.map((x, i) => (
-            <button type="button" key={x.id} className={'psearch-item' + (i === active ? ' active' : '')} onMouseDown={() => pick(x)} onMouseEnter={() => setActive(i)}>
-              <span className="code">{tr('texkarta')}</span>
-              <span className="name">{x.product_name}<small>{x.name}{x.process_name ? ` · ${x.process_name}` : ''}</small></span>
-              <span className="stock">{x.cost ? `≈ ${qty(x.cost.total)} ${x.cost.currency === 'UZS' ? tr("so'm") : x.cost.currency}` : ''}</span>
-            </button>
-          ))}
-          {!list.length && <div className="psearch-empty">{tr("Topilmadi — avval mahsulotga texkarta yarating")}</div>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------ forma */
+/* ---------------- forma: faqat eski (texkartali) zayavkani tahrirlash; yangi zayavka buyurtmadan yaratiladi */
 function ProdOrderForm({ item, onClose, onSaved }) {
-  const tcs = useFetch('/production/techcards/', { is_active: true })
   const [v, setV] = useState({ date: item?.date || todayISO(), time: item?.time || undefined, plan_date: item?.plan_date || '', note: item?.note || '' })
   const [lines, setLines] = useState(() => (item?.items || []).map((i) => ({ key: newKey(), techcard: i.techcard, name: i.product_name, tc: i.techcard_name, unit: i.unit, qty: cleanNum(i.qty) })))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const add = (x) => setLines((ls) => {
-    const same = ls.find((l) => l.techcard === x.id)
-    if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + 1) } : l))
-    return [...ls, { key: newKey(), techcard: x.id, name: x.product_name, tc: x.name, unit: x.product_unit, qty: '1' }]
-  })
   const save = async () => {
     setBusy(true)
     setError(null)
@@ -97,11 +57,10 @@ function ProdOrderForm({ item, onClose, onSaved }) {
                   <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></td>
                 </tr>
               ))}
-              {!lines.length && <tr><td colSpan={6} className="empty">{tr("Mahsulot yo'q — pastdagi qidiruv orqali qo'shing")}</td></tr>}
+              {!lines.length && <tr><td colSpan={6} className="empty">{tr("Mahsulot yo'q")}</td></tr>}
             </tbody>
           </table>
         </div>
-        <div className="positions-add"><TechcardSearch techcards={tcs.data || []} onPick={add} /></div>
       </div>
       <DocFooter comment={v.note} onComment={(note) => setV({ ...v, note })} rows={[['Mahsulotlar', lines.length], ['Jami miqdor', qty(lines.reduce((a, l) => a + Number(l.qty || 0), 0)), true]]} />
     </DocPage>
@@ -168,11 +127,11 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   return (
     <Modal title={tr('Ishni boshlash — buyurtma №{n}', { n: po.number })} onClose={onClose} wide dialog>
       {error && <div className="error">{error}</div>}
-      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi pozitsiyadan qancha berilishini belgilang — qolgani keyin beriladi. Texkartasi yo'q pozitsiya uchun texjarayon va bosqichlarga kv / miqdor kiriting.")}</div>
+      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Texjarayonni tanlang va bosqichlarga kv / miqdor kiriting.")}</div>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th style={{ width: 34 }} /><th>{tr('Pozitsiya')}</th><th className="num">{tr('Buyurtma')}</th><th className="num">{tr('Berilgan')}</th>
-            <th className="num">{tr('Qolgan')}</th><th className="num">{tr('Hozir berish')}</th><th>{tr('Texkarta / texjarayon')}</th></tr></thead>
+            <th className="num">{tr('Qolgan')}</th><th className="num">{tr('Hozir berish')}</th><th>{tr('Texjarayon')}</th></tr></thead>
           <tbody>
             {po.items.map((i) => {
               const r = rows[i.id]
@@ -423,7 +382,7 @@ function ProdOrderCard({ id, onClose, onChanged }) {
             <div key={i.id} className="card po-item">
               <div className="po-item-head">
                 <div><div className="bold">{i.product_name}</div>
-                  <div className="muted small">{i.techcard_name || tr("texkartasiz — texjarayon ish boshlanganda tanlanadi")}</div></div>
+                  <div className="muted small">{i.techcard_name || tr("texjarayon ish boshlanganda tanlanadi")}</div></div>
                 <div className="num">
                   <div><b>{qty(i.produced)}</b> / {qty(i.qty)} {tr(i.unit)}</div>
                   <div className="small muted">{tr('berilgan')} {qty(i.started || 0)} · {Number(i.remaining) > 0 ? <span className="bold" style={{ color: 'var(--primary)' }}>{tr('qolgan')} {qty(i.remaining)}</span> : <span className="green">{tr("to'liq berilgan")}</span>}</div>
@@ -470,7 +429,6 @@ function ProdOrderCard({ id, onClose, onChanged }) {
 
 /* ------------------------------------------------------------ ro'yxat */
 export function ProdOrdersTab() {
-  const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const [stamp, setStamp] = useState(0)
   const [status, setStatus] = useState('')
@@ -487,7 +445,6 @@ export function ProdOrdersTab() {
     <>
       <div className="page-head">
         <h2 style={{ margin: 0 }}>{tr('Ishlab chiqarish buyurtmalari')}</h2>
-        {canCreate(user, 'production') && <button className="btn primary" onClick={() => setOpen('new')}><Icon name="plus" size={16} /> {tr('Buyurtma')}</button>}
         <span className="grow" />
         <select className="chip" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{tr('Holat: hammasi')}</option>
@@ -518,7 +475,7 @@ export function ProdOrdersTab() {
           {pager}
         </div>
       )}
-      {open === 'new' && <ProdOrderForm onClose={() => setOpen(null)} onSaved={(po) => { setStamp((s) => s + 1); setOpen(String(po.id)) }} />}
+
       {open && open !== 'new' && <ProdOrderCard key={open} id={open} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
     </>
   )

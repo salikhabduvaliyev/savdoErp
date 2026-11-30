@@ -77,3 +77,11 @@ export function monthLabel(ym) {
   const [y, m] = ym.split('-')
   return `${t(MONTHS[Number(m) - 1])} ${y}`
 }
+
+/** Oydagi ish kunlari: month0 — 0..11, weekDays — ISO (1 = dushanba … 7 = yakshanba). Backend: hr.services.month_norm */
+export function workDaysInMonth(year, month0, weekDays) {
+  const total = new Date(year, month0 + 1, 0).getDate()
+  let n = 0
+  for (let d = 1; d <= total; d++) if (weekDays.includes(new Date(year, month0, d).getDay() || 7)) n++
+  return n
+}

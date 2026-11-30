@@ -11,12 +11,13 @@ import { promptDialog } from '../../components/Confirm'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 
 /* Bo'lim ekrani (ishni boshlash): katta tugmalar, ketma-ket bosqichlar, ijrochi — kirgan xodim */
-function TaskCard({ t, onDone, employees, me }) {
+function TaskCard({ t, onDone, employees, me, worker }) {
   const ready = Number(t.flow?.ready ?? t.remaining)
   const [done, setDone] = useState('')
   const assigned = (t.assigned || []).map((x) => ({ id: x.id, full_name: x.name }))
-  const pool = assigned.length ? assigned : employees
-  const myEmp = assigned.length === 1 ? String(assigned[0].id) : me && pool.some((e) => e.id === me.id) ? String(me.id) : ''
+  const self = worker && me && assigned.some((e) => e.id === me.id)   // ishchi o'zi bosadi — haq faqat o'ziga
+  const pool = self ? assigned.filter((e) => e.id === me.id) : assigned.length ? assigned : employees
+  const myEmp = self ? String(me.id) : assigned.length === 1 ? String(assigned[0].id) : me && pool.some((e) => e.id === me.id) ? String(me.id) : ''
   const [extra, setExtra] = useState([])
   const [emp, setEmp] = useState(myEmp)
   const [busy, setBusy] = useState(false)
@@ -87,7 +88,7 @@ function TaskCard({ t, onDone, employees, me }) {
               <button onClick={() => setDone(String(Math.min(ready, amount + 1)))}>+</button>
               <span className="muted">{unit}</span>
             </div>
-            <select className="emp-select" value={emp} disabled={assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
+            <select className="emp-select" value={emp} disabled={self || assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
               <option value="">{tr('Ijrochi: tanlanmagan')}</option>
               {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
             </select>
@@ -107,41 +108,50 @@ function TaskCard({ t, onDone, employees, me }) {
   )
 }
 
+/* Bo'lim ekrani: tablar — bosqichlar (bosqich yaratilsa o'zi chiqadi). Ishchi faqat o'ziga biriktirilganini ko'radi (backend cheklaydi) */
 export function DeptBoard() {
   const { user } = useAuth()
-  const deps = useFetch('/production/departments/', { production: 1 })
   const me = user.employee
-  const [dep, setDep] = useState(user.department || me?.department || '')
+  const worker = user.own_department_only
+  const [op, setOp] = useState('')
   const [stamp, setStamp] = useState(0)
-  const depId = dep || deps.data?.[0]?.id
-  const tasks = useFetch(depId ? '/production/tasks/' : null, { department: depId, active: 1, stamp })
-  const depName = deps.data?.find((d) => d.id === Number(depId))?.name
-  const employees = useFetch('/hr/employees/', { is_active: true, department: depId || '' })
+  const ops = useFetch('/production/operations/')
+  const tasks = useFetch('/production/tasks/', { active: 1, stamp })
+  const employees = useFetch('/hr/employees/', { is_active: true, department: worker ? user.department || '' : '' })
 
+  const all = tasks.data || []
+  const count = (id) => all.filter((x) => x.operation === id).length
+  const stages = (ops.data?.results || ops.data || [])
+    .filter((o) => !worker || count(o.id) > 0 || (me && (o.employees || []).includes(me.id)))
+  const current = stages.find((o) => o.id === op)
   const order = { in_progress: 0, paused: 1, waiting: 2, blocked: 3 }
-  const list = [...(tasks.data || [])].sort((a, b) => order[a.status] - order[b.status])
+  const list = all.filter((x) => !current || x.operation === current.id).sort((a, b) => order[a.status] - order[b.status])
 
   return (
     <>
       <div className="board-head">
         <div>
-          <h1>{depName ? tr("{d} bo'limi", { d: depName }) : tr("Bo'lim")}</h1>
+          <h1>{current ? current.name : worker ? tr('Mening ishlarim') : tr('Barcha bosqichlar')}</h1>
           <div className="muted">{tr('Bugun')}, {date(new Date().toISOString())} · {me ? me.full_name : user.full_name}</div>
         </div>
         <span className="grow" />
-        {!user.own_department_only && (
+        {stages.length > 1 && (
           <div className="dep-tabs">
-            {(deps.data || []).map((d) => (
-              <button key={d.id} className={String(d.id) === String(depId) ? 'active' : ''} onClick={() => setDep(d.id)}>{d.name}</button>
+            <button className={current ? '' : 'active'} onClick={() => setOp('')}>{tr('Hammasi')} ({all.length})</button>
+            {stages.map((o) => (
+              <button key={o.id} className={current?.id === o.id ? 'active' : ''} onClick={() => setOp(o.id)}>{o.name} ({count(o.id)})</button>
             ))}
           </div>
         )}
       </div>
+      {worker && !me && <div className="warn-box" style={{ marginBottom: 12 }}>{tr("Login xodimga bog'lanmagan — ishlar ko'rinishi uchun Kompaniya → Xodimlar'da xodimga shu loginni bering")}</div>}
       {!tasks.data ? <Loading error={tasks.error} /> : list.length ? (
         <div className="tcards">
-          {list.map((t) => <TaskCard key={t.id + ':' + stamp} t={t} me={me} employees={employees.data || []} onDone={() => setStamp((s) => s + 1)} />)}
+          {list.map((t) => <TaskCard key={t.id + ':' + stamp} t={t} me={me} worker={worker} employees={employees.data?.results || employees.data || []} onDone={() => setStamp((s) => s + 1)} />)}
         </div>
-      ) : <div className="card empty">{tr("Faol topshiriqlar yo'q")}</div>}
+      ) : (
+        <div className="card empty">{worker ? tr("Sizga biriktirilgan faol ish yo'q") : tr("Faol topshiriqlar yo'q")}</div>
+      )}
     </>
   )
 }

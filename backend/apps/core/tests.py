@@ -752,6 +752,13 @@ class StockDocTests(TestCase):
                                                "items": [{"product": prod.id, "qty": "2", "price": "500"}]}, format="json").json()
         r = self.api.post(f"/api/orders/{order['id']}/send_to_production/").json()
         po = r["production_order"]
+        with tenant_context(self.c):
+            from apps.production.models import ProductionOrderItem
+
+            item = ProductionOrderItem.objects.get(production_order=po)
+            self.assertIsNone(item.techcard_id)  # yangi zayavkada texkarta ishlatilmaydi
+            item.techcard = tc  # oldin texkarta bilan ochilgan zayavka oxirigacha ishlaydi
+            item.save()
         req = self.api.get(f"/api/production/orders/{po}/requirements/", {"warehouse": self.w1.id}).json()
         self.assertEqual(D(req[0]["shortage"]), D("2"))
         body = {"materials_warehouse": self.w1.id, "products_warehouse": self.w1.id}
@@ -902,6 +909,13 @@ class StockDocTests(TestCase):
             OrderItem.objects.create(order=o, product=prod, name="Deraza", qty=D("3"), price=D("1000"))
         set_context(None, None)
         self.doc("enter", [{"material": self.m.id, "qty": "4", "price": "100"}])
+        # texkarta yangi buyurtmada ishlatilmaydi; faqat zayavkasi texkarta bilan ochilgan eski buyurtmada
+        self.assertEqual(self.api.get(f"/api/orders/{o.id}/material_plan/").json()["rows"], [])
+        with tenant_context(self.c):
+            from apps.production.models import ProductionOrder, ProductionOrderItem
+
+            po = ProductionOrder.objects.create(client_order=o)
+            ProductionOrderItem.objects.create(production_order=po, techcard=tc, qty=D("3"))
         plan = self.api.get(f"/api/orders/{o.id}/material_plan/").json()
         self.assertEqual(plan["products"][0]["techcard"], tc.id)
         row = plan["rows"][0]
@@ -1283,6 +1297,91 @@ class SaleServiceTariffKpiTests(Base):
                          (D("11000000"), D("110.0"), D("2.5"), D("275000")))
         with tenant_context(self.company):
             self.assertIsNone(KpiResult.objects.get(pk=row["id"]).template_id)
+
+
+class StageBoardAndScheduleTests(Base):
+    def _api(self, user):
+        api = APIClient()
+        api.force_authenticate(user)
+        return api
+
+    def test_stage_creates_its_department_automatically(self):
+        set_context(None, None)
+        api = self._api(self.owner)
+        new = lambda name: api.post("/api/production/operations/", {"name": name, "unit": "m2"}, format="json")  # noqa: E731
+        r = new("Bo'yash")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["department_name"], "Bo'yash")
+        self.assertEqual(new("Bo'yash").status_code, 400)  # takroriy nom — xato xabari (500 emas)
+        with tenant_context(self.company):
+            Department.objects.create(name="Sotuv", sequence=5, is_production=False)
+        self.assertEqual(new("Sotuv").json()["department_name"], "Sotuv (bosqich)")  # umumiy bo'lim bilan aralashmaydi
+        pk = r.json()["id"]
+        r = api.patch(f"/api/production/operations/{pk}/", {"name": "Bo'yash 2"}, format="json")
+        self.assertEqual(r.json()["department_name"], "Bo'yash 2")
+        self.assertEqual(api.delete(f"/api/production/operations/{pk}/").status_code, 204)
+        # bir nechta bosqichli eski bo'limga tegilmaydi
+        api.patch(f"/api/production/operations/{self.op_cut.id}/", {"name": "Kesish 2"}, format="json")
+        with tenant_context(self.company):
+            self.assertFalse(Department.objects.filter(name="Bo'yash 2").exists())
+            self.assertTrue(Department.objects.filter(name="Kesish").exists())
+
+    def test_worker_sees_and_is_paid_only_for_own_tasks(self):
+        from apps.hr.models import Employee, PieceworkEntry
+        from apps.production.services import _job_from_stages
+
+        role = Role.objects.create(code="worker", name="Ishchi", own_department_only=True,
+                                   permissions={"production": {"view": True, "create": True, "edit": True}})
+        user = User.objects.create_user(username="ishchi1", password="Parol12345!", company=self.company, role=role, department=self.dep)
+        me = Employee.objects.create(full_name="Men", user=user, department=self.dep)
+        other = Employee.objects.create(full_name="Boshqa", department=self.dep)
+        self.op_cut.piece_rate = 1000
+        self.op_cut.save()
+        self.op_cut.employees.set([me, other])
+        both = _job_from_stages(self.order, None, [(self.op_cut, D("5"))]).tasks.get()
+        theirs = _job_from_stages(self.order, None, [(self.op_cut, D("5"), [other])]).tasks.get()  # startda faqat boshqasi
+        free = _job_from_stages(self.order, None, [(self.op_mount, D("2"))]).tasks.get()  # hech kimga biriktirilmagan
+        set_context(None, None)
+        api, boss = self._api(User.objects.get(pk=user.pk)), self._api(self.owner)
+        ids = lambda a: {x["id"] for x in a.get("/api/production/tasks/", {"active": 1}).json()}  # noqa: E731
+        self.assertEqual(ids(api), {both.id, free.id})
+        self.assertEqual(ids(boss), {both.id, theirs.id, free.id})
+        self.assertEqual(api.post(f"/api/production/tasks/{theirs.id}/complete/", {"qty": "1"}, format="json").status_code, 404)
+        r = api.post(f"/api/production/tasks/{both.id}/complete/", {"qty": "1", "employee": other.id}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        with tenant_context(self.company):
+            self.assertEqual(PieceworkEntry.objects.get(task=both).employee_id, me.id)  # birovga yozib bo'lmaydi
+        # bosqichga keyin qo'shilgan xodim ochiq ishni darhol ko'radi, olib tashlangani ko'rmaydi
+        boss.patch(f"/api/production/operations/{self.op_mount.id}/", {"employees": [other.id]}, format="json")
+        self.assertEqual(ids(api), {both.id})
+        boss.patch(f"/api/production/operations/{self.op_mount.id}/", {"employees": [me.id]}, format="json")
+        self.assertEqual(ids(api), {both.id, free.id})
+
+    def test_work_schedule_counts_month_days(self):
+        from datetime import date
+
+        from apps.hr.models import Employee, Timesheet
+        from apps.hr.services import month_norm
+
+        self.assertEqual(month_norm(date(2026, 11, 1)), 21)  # du–ju
+        self.assertEqual(month_norm(date(2026, 11, 1), [1, 2, 3, 4, 5, 6]), 25)
+        self.assertEqual(month_norm(date(2026, 2, 1), [1, 2, 3, 4, 5, 6, 7]), 28)
+        emp = Employee.objects.create(full_name="Okladli", base_salary=1_000_000)
+        cur = T.replace(day=1)
+        past = (cur - timedelta(days=1)).replace(day=1)
+        Timesheet.objects.create(employee=emp, month=past, days_worked=10, working_days=22)
+        set_context(None, None)
+        api = self._api(self.owner)
+        r = api.post("/api/hr/timesheets/", {"employee": emp.id, "month": str(cur), "days_worked": 5}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["working_days"], month_norm(cur, [1, 2, 3, 4, 5]))
+        for bad in ([], [0], [8], ["1"], "12345", None):
+            self.assertEqual(api.patch("/api/core/work-schedule/", {"week_days": bad}, format="json").status_code, 400)
+        r = api.patch("/api/core/work-schedule/", {"week_days": [6, 1, 2, 3, 4, 5, 5]}, format="json")
+        self.assertEqual(r.json()["week_days"], [1, 2, 3, 4, 5, 6])
+        with tenant_context(self.company):
+            norms = dict(Timesheet.objects.filter(employee=emp).values_list("month", "working_days"))
+        self.assertEqual(norms, {past: 22, cur: month_norm(cur, [1, 2, 3, 4, 5, 6])})  # o'tgan oy o'zgarmadi
 
 
 class EstimateServicePieceworkTests(Base):

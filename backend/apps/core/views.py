@@ -257,7 +257,7 @@ class CompanySerializer(serializers.ModelSerializer):
 class SystemSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = SystemSettings
-        exclude = ["id", "company"]
+        exclude = ["id", "company", "working_days", "week_days"]  # ish kunlari — work_schedule (Kompaniya → Ish kunlari)
 
     def validate_stock_near_min_ratio(self, v):
         if v < 1:
@@ -294,6 +294,31 @@ def system_settings(request):
                 status=ProductionTask.Status.WAITING, blocked_reason="")
         return Response(s.data)
     return Response(SystemSettingsSerializer(obj).data)
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([module_perm("company", public_read=True)])
+def work_schedule(request):
+    """Kompaniya → Ish kunlari: {week_days: [1..7]}. Saqlanganda joriy va keyingi oylar tabellari normasi yangilanadi,
+    o'tgan oylar (hisoblangan oyliklar) o'zgarmaydi."""
+    obj = SystemSettings.load()
+    if request.method == "PATCH":
+        days = request.data.get("week_days")
+        if not isinstance(days, list) or not days or any(type(d) is not int or not 1 <= d <= 7 for d in days):
+            raise serializers.ValidationError({"week_days": "Kamida bitta ish kunini tanlang"})
+        from django.db import transaction
+        from django.utils import timezone
+
+        from apps.hr.models import Timesheet
+        from apps.hr.services import month_norm
+
+        with transaction.atomic():
+            obj.week_days = sorted(set(days))
+            obj.save(update_fields=["week_days"])
+            this_month = timezone.localdate().replace(day=1)
+            for m in set(Timesheet.objects.filter(month__gte=this_month).values_list("month", flat=True)):
+                Timesheet.objects.filter(month=m).update(working_days=month_norm(m, obj.week_days))
+    return Response({"week_days": obj.week_days})
 
 
 @api_view(["GET"])

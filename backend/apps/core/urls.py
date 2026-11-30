@@ -2,7 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (AuditLogViewSet, BranchViewSet, CurrencyDefViewSet, CustomFieldViewSet, ExchangeRateViewSet, FieldTariffViewSet,
-                    company, meta, public_info, system_settings)
+                    company, meta, public_info, system_settings, work_schedule)
 
 router = DefaultRouter()
 router.register("rates", ExchangeRateViewSet, basename="rate")
@@ -13,6 +13,7 @@ router.register("custom-fields", CustomFieldViewSet, basename="custom-field")
 router.register("field-tariffs", FieldTariffViewSet, basename="field-tariff")
 
 urlpatterns = [
+    path("work-schedule/", work_schedule),
     path("meta/", meta),
     path("public/", public_info),
     path("company/", company),

@@ -211,6 +211,10 @@ class ExchangeRate(TenantModel):
         return res
 
 
+def default_week_days():
+    return [1, 2, 3, 4, 5]  # ISO: 1 — dushanba … 7 — yakshanba
+
+
 class SystemSettings(TenantModel):
     """Kompaniyaning umumiy sozlamalari — biznes qoidalari kodda emas, shu yerda."""
 
@@ -222,7 +226,9 @@ class SystemSettings(TenantModel):
     daily_capacity = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("40"),
                                          help_text="Kalendar: kunlik sig'im, m²")
     defect_norm_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("3"), help_text="Brak me'yori, %")
-    working_days = models.PositiveSmallIntegerField(default=22, help_text="Oydagi ish kunlari normasi (tabel)")
+    working_days = models.PositiveSmallIntegerField(default=22, help_text="Eskirgan: norma endi week_days bo'yicha oyga qarab hisoblanadi")
+    week_days = models.JSONField(default=default_week_days,
+                                 help_text="Haftaning ish kunlari (1 — dushanba … 7 — yakshanba); oy normasi shundan hisoblanadi")
     kanban_delivered_days = models.PositiveSmallIntegerField(default=14, help_text="Kanbanda topshirilganlar necha kun ko'rinadi")
     allow_negative_stock = models.BooleanField(default=False, help_text="Sotuvda qoldiqdan ko'p sotishga ruxsat")
     production_without_stock = models.BooleanField(

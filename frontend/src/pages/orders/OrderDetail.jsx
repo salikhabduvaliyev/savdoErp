@@ -13,7 +13,6 @@ import { StateBadge, useOrderStates } from './OrderStates'
 import { useRefs } from './OrdersPage'
 import { t as tr } from '../../i18n'
 import Icon from '../../components/Icon'
-import { TechCardForm } from '../production/TechCardForm'
 import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 import { EmployeeNames, useCustomFields } from '../../components/CustomFields'
@@ -149,8 +148,7 @@ export default function OrderDetail() {
             </div>}
             {kv.length > 0 && <div className="stage-flow">
               {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')}><b>{f.name}</b> = {qty(q)} m²</span>)}
-              <span className="small muted">{tr('Jami')}: {qty(o.kv?.total ?? kv.reduce((a, [, q]) => a + q, 0))} m²
-                {Number(o.kv?.positions) > 0 && <> ({tr('pozitsiyalar')}: {qty(o.kv.positions)})</>}</span>
+              <span className="small muted">{tr('Jami')}: {qty(o.kv?.total ?? kv.reduce((a, [, q]) => a + q, 0))} m²</span>
             </div>}
           </div>
         )
@@ -264,7 +262,7 @@ export default function OrderDetail() {
   )
 }
 
-/* Buyurtma → Material (MoySklad: texkarta me'yori × buyurtma miqdori) */
+/* Buyurtma → Material: smeta rejasi, berilgani va ombor qoldig'i */
 /* Buyurtmaga material berish (+) yoki ortganini omborga qaytarish (−) — darhol hisobga olinadi */
 function MaterialAdjust({ order, rows, onDone }) {
   const [mat, setMat] = useState('')
@@ -300,10 +298,8 @@ function OrderMaterials({ order }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const [syncing, setSyncing] = useState(false)
-  const [tc, setTc] = useState(null)
   const [open, setOpen] = useState({})
   const { data, error } = useFetch(`/orders/${order.id}/material_plan/`, { stamp })
-  const techcards = useFetch(tc?.id ? `/production/techcards/${tc.id}/` : null)
   if (!data) return <Loading error={error} />
   const minus = data.rows.filter((r) => Number(r.available) < 0).length
   const canAdj = canEdit(user, 'orders') && !['cancelled'].includes(order.status)
@@ -313,20 +309,6 @@ function OrderMaterials({ order }) {
   }
   return (
     <>
-      {data.products.length > 0 && (
-        <div className="om-products">
-          {data.products.map((p) => (
-            <div key={p.item} className={'om-prod' + (p.needs_techcard ? ' warn' : '')}>
-              <div><b>{p.name}</b> <span className="muted">× {qty(p.qty)} {tr(p.unit)}</span></div>
-              {p.techcard
-                ? <button type="button" className="link-btn small" onClick={() => setTc({ id: p.techcard })}><Icon name="production" size={13} /> {p.techcard_name}</button>
-                : p.needs_techcard
-                  ? <button type="button" className="link-btn small red" onClick={() => setTc({ product: p.product })}>{tr("Texkarta yo'q — yaratish")}</button>
-                  : <span className="small muted">{tr("tayyor tovar (texkartasiz)")}</span>}
-            </div>
-          ))}
-        </div>
-      )}
       {canAdj && <MaterialAdjust order={order} rows={data.rows} onDone={() => setStamp((s) => s + 1)} />}
       {data.est_out_of_sync && (
         <div className="est-sync">
@@ -376,10 +358,6 @@ function OrderMaterials({ order }) {
         </table>
       </div>
       <p className="hint">{minus > 0 ? tr("{n} ta material omborda minusda.", { n: minus }) + ' ' : ''}{tr("Berilgan — shu buyurtma uchun ombordan chiqarilgan; Omborda — jami qoldiq; Rezervda — buyurtmalar uchun band; Omborda bo'sh = Omborda − Rezervda. Qatorni bosing — manbasi.")}</p>
-      {tc && (tc.product || techcards.data) && (
-        <TechCardForm item={tc.product ? null : techcards.data} presetProduct={tc.product}
-          onClose={() => setTc(null)} onSaved={() => { setTc(null); setStamp((x) => x + 1) }} />
-      )}
     </>
   )
 }

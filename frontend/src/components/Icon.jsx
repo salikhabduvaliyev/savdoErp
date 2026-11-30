@@ -1,6 +1,6 @@
 // Zamonaviy chiziqli ikonlar (lucide). Nom bo'yicha: <Icon name="edit" />
 import {
-  ArrowLeft, BadgeDollarSign, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Eye, Factory,
+  ArrowLeft, BadgeDollarSign, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Eye, Factory,
   Filter, Gauge, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
   Plus, Printer, ReceiptText, RefreshCw, Save, Search, Server, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal,
   Trash2, TrendingUp, Truck, Upload, User, Users, Wallet, Warehouse, X,
@@ -40,6 +40,7 @@ const ICONS = {
   'chevron-right': ChevronRight,
   back: ArrowLeft,
   plus: Plus,
+  calendar: CalendarDays,
   check: Check,
   edit: Pencil,
   delete: Trash2,

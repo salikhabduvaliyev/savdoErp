@@ -63,15 +63,6 @@ class ProductSerializer(serializers.ModelSerializer):
     prices = serializers.DictField(child=serializers.DecimalField(max_digits=18, decimal_places=2, allow_null=True),
                                    required=False, write_only=True)
     stock_qty = serializers.SerializerMethodField()
-    tc_area = serializers.SerializerMethodField()
-
-    def get_tc_area(self, obj):
-        """Texkarta hajmi: 1 birlik necha m² (buyurtmada jami kv'ga qo'shiladi)."""
-        if obj.type != "product":
-            return None
-        tc = next((t for t in obj.techcards.all() if t.is_active), None) if hasattr(obj, "_prefetched_objects_cache") and \
-            "techcards" in obj._prefetched_objects_cache else obj.techcards.filter(is_active=True).order_by("id").first()
-        return str(tc.area) if tc is not None and tc.area else None
     avg_cost = serializers.SerializerMethodField()
 
     class Meta:
@@ -79,7 +70,7 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "type", "type_display", "code", "sku", "barcode", "group", "group_name", "supplier",
                   "supplier_name", "unit", "unit_display", "currency", "purchase_price", "min_price", "min_price_currency",
                   "weight", "volume", "min_qty", "description", "is_active", "prices", "stock_qty", "avg_cost",
-                  "tc_area", "system_code", "created_at", "updated_at"]
+                  "system_code", "created_at", "updated_at"]
         read_only_fields = ["created_at", "updated_at"]
         extra_kwargs = {"code": {"required": False, "allow_blank": True}}
 

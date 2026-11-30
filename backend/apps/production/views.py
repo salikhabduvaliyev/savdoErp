@@ -3,7 +3,7 @@ from datetime import date as date_cls
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import ProtectedError, Q, Sum
+from django.db.models import Exists, OuterRef, ProtectedError, Q, Sum
 from django_filters import rest_framework as filters
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -68,16 +68,28 @@ class OperationSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if "employees" in attrs:  # birinchisi — asosiy (eski maydon bilan moslik)
             attrs["employee"] = attrs["employees"][0] if attrs["employees"] else None
-        # bo'lim ko'rsatilmasa — umumiy "Ishlab chiqarish" bo'limi (topshiriqlar va bo'lim ekrani uchun ichki kerak)
-        if not attrs.get("department") and not getattr(self.instance, "department_id", None):
-            attrs["department"], _ = Department.objects.get_or_create(name="Ishlab chiqarish", defaults={"sequence": 100})
+        name = (attrs.get("name") or getattr(self.instance, "name", "")).strip()
+        dep = attrs.get("department") or getattr(self.instance, "department", None)
+        same = Operation.objects.filter(name=name)
+        if dep is not None:  # bo'lim ma'lum — takror faqat shu bo'lim ichida tekshiriladi (bazadagi cheklov)
+            same = same.filter(department=dep)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise serializers.ValidationError({"name": "Bunday bosqich bor"})
         return attrs
+
+    def create(self, validated):
+        if not validated.get("department"):  # bo'lim ekranidagi joyi bosqich bilan birga o'zi yaratiladi
+            validated["department"] = services.stage_department(validated["name"])
+        return super().create(validated)
 
     class Meta:
         model = Operation
         fields = ["id", "name", "department", "department_name", "unit", "unit_display",
                   "default_rate", "rate_currency", "piece_rate", "employee", "employee_name", "employees", "employees_names",
                   "description"]
+        validators = []  # unique_together bo'limni majburiy qilib qo'yadi — takror validate() da tekshiriladi
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
@@ -108,10 +120,26 @@ class OperationViewSet(viewsets.ModelViewSet):
     public_read = True
 
     def get_queryset(self):
-        return Operation.objects.select_related("department", "employee")
+        return Operation.objects.select_related("department", "employee").prefetch_related("employees")
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            serializer.save()
+
+    def perform_update(self, serializer):
+        old_name = serializer.instance.name
+        before = set(serializer.instance.employees.values_list("id", flat=True))
+        with transaction.atomic():
+            op = serializer.save()
+            services.rename_stage_department(op, old_name)
+            services.sync_stage_employees(op, before)
+        op._prefetched_objects_cache = {}
 
     def perform_destroy(self, instance):
-        _protected(instance, "Bosqich texjarayon yoki topshiriqlarda ishlatilgan — o'chirib bo'lmaydi")
+        dep = instance.department
+        with transaction.atomic():
+            _protected(instance, "Bosqich texjarayon yoki topshiriqlarda ishlatilgan — o'chirib bo'lmaydi")
+            services.drop_empty_stage_department(dep)
 
 
 # =================================================================== texjarayon
@@ -844,7 +872,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                                 "order__estimates__materials__material", "order__reservations"))
         user = self.request.user
         if user.own_department_only:
-            qs = qs.filter(department_id=user.department_id)
+            qs = qs.filter(self._own_tasks(user))
         if self.request.query_params.get("active") in ("1", "true"):
             qs = qs.exclude(status=ProductionTask.Status.DONE).exclude(job__status=ProductionJob.Status.CANCELLED)
         bid = current_branch_id()
@@ -852,9 +880,29 @@ class TaskViewSet(viewsets.ModelViewSet):
             qs = qs.filter(Q(job__branch_id=bid) | Q(job__branch__isnull=True))
         return qs
 
+    @staticmethod
+    def _own_tasks(user):
+        """Ishchi faqat o'z ishini ko'radi: topshiriqda biriktirilgan; topshiriqda hech kim bo'lmasa — bosqich xodimi.
+        Umuman hech kimga biriktirilmagan ish — foydalanuvchining bo'limi bo'yicha."""
+        task_emp = ProductionTask.employees.through.objects.filter(productiontask_id=OuterRef("pk"))
+        op_emp = Operation.employees.through.objects.filter(operation_id=OuterRef("operation_id"))
+        me = getattr(user, "employee", None)
+        nobody = ~Exists(task_emp) & ~Exists(op_emp) & Q(operation__employee__isnull=True)
+        own = nobody & Q(department_id=user.department_id) if user.department_id else Q(pk__in=[])
+        if me is not None:
+            own = own | Q(Exists(task_emp.filter(employee_id=me.id)))
+            own = own | (~Exists(task_emp) & Q(Exists(op_emp.filter(employee_id=me.id))))
+            own = own | (~Exists(task_emp) & ~Exists(op_emp) & Q(operation__employee_id=me.id))
+        return own
+
     def _employee(self, task=None):
         """Ijrochi: so'rovda ko'rsatilgan → yagona biriktirilgan → bo'lim ekranida o'zi (biriktirilganlar ichida bo'lsa)."""
         emp_id = self.request.data.get("employee")
+        user = self.request.user
+        if task is not None and user.own_department_only:
+            me = getattr(user, "employee", None)  # ishchi o'zi bosadi — haq faqat o'ziga yoziladi
+            if me is not None and (task.employees.filter(pk=me.pk).exists() or task.operation.employees.filter(pk=me.pk).exists()):
+                return me
         if task is not None and not emp_id:
             assigned = list(task.employees.all()) or list(task.operation.employees.all())
             if len(assigned) == 1:

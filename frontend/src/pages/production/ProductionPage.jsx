@@ -5,13 +5,12 @@ import { t } from '../../i18n'
 import { DeptBoard } from './Board'
 import { CompletionsTab, JobsTab, LaborTab, StatusTab } from './Jobs'
 import { ProdOrdersTab } from './ProdOrders'
-import { ProcessesTab, StagesTab, TechCardsTab } from './TechCards'
+import { ProcessesTab, StagesTab } from './TechCards'
 
 // MoySklad "Производство" tuzilmasi
 const TABS = [
   ['jobs', t("Topshiriqlar")],
   ['orders', t("Ishlab chiqarish buyurtmalari")],
-  ['techcards', t("Texkartalar")],
   ['completions', t("Bosqichlarni bajarish")],
   ['labor', t("Mehnatga haq")],
   ['processes', t("Texjarayonlar")],
@@ -29,7 +28,7 @@ export default function ProductionPage() {
   })
   const pick = (k) => { setTab(k); sessionStorage.setItem('production.tab', k) }
 
-  // bo'lim boshlig'i — faqat o'z bo'limi ekrani
+  // ishchi — faqat o'ziga biriktirilgan ishlar ekrani
   if (user.own_department_only) return <DeptBoard />
 
   return (
@@ -37,7 +36,7 @@ export default function ProductionPage() {
       <div className="page-head">
         <div>
           <h1>{t('Ishlab chiqarish')}</h1>
-          <div className="page-sub">{t("Texkartalar, buyurtmalar, topshiriqlar, bosqichlar va mehnatga haq")}</div>
+          <div className="page-sub">{t("Buyurtmalar, topshiriqlar, bosqichlar va mehnatga haq")}</div>
         </div>
       </div>
       <div className="tabs">
@@ -45,7 +44,6 @@ export default function ProductionPage() {
       </div>
       {tab === 'jobs' && <JobsTab />}
       {tab === 'orders' && <ProdOrdersTab />}
-      {tab === 'techcards' && <TechCardsTab />}
       {tab === 'completions' && <CompletionsTab />}
       {tab === 'labor' && <LaborTab />}
       {tab === 'processes' && <ProcessesTab />}

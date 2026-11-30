@@ -1117,3 +1117,6 @@ label.sp-item:focus-within { outline: 2px solid var(--primary); outline-offset: 
 .price-source-opts input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
 .price-source-opts span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .price-source-opts small { color: var(--muted); font-size: 12px; }
+.cost-sum tr.cost-sub td { padding-top: 4px; padding-bottom: 4px; border-bottom: 0; font-size: 13px; }
+.cost-sum tr.cost-sub td:first-child { padding-left: 26px; overflow-wrap: anywhere; }
+.cost-sum tr.cost-sub .num { color: var(--muted); }

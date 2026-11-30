@@ -282,16 +282,29 @@ export default function Estimate({ order }) {
           <tbody>
             <tr><td>{t("Materiallar (smeta A + qo'shimcha)")}</td><td className="num">{money(sm.materials, data.currency)}</td></tr>
             {Math.abs(Number(sm.markup)) >= 1 && <tr><td>{t('Tovardan foyda (sotuv narxi − tannarx)')}</td><td className="num">{money(-Number(sm.markup), data.currency, { sign: true })}</td></tr>}
-            {Number(sm.service_norm) > 0 ? (
-              <tr><td>{t('Ishlab chiqarish xizmati')}: {qty(sm.kv)} m² × {money(sm.service_unit, data.currency)}
-                <div className={'small ' + (Number(sm.labor_total) > Number(sm.service_norm) ? 'amber' : 'muted')}>
-                  {t("Haqiqiy ish haqi va xizmatlar {s} — shu narx ichida, qayta qo'shilmaydi", { s: money(sm.labor_total, data.currency) })}
-                  {Number(sm.labor_total) > Number(sm.service_norm) && <> · {t("kirim narxidan ko'p — narxni tekshiring")}</>}
-                </div></td><td className="num">{money(sm.service_norm, data.currency)}</td></tr>
-            ) : <>
-              {Number(sm.services) > 0 && <tr><td>{t('Xizmatlar (smeta B)')}</td><td className="num">{money(sm.services, data.currency)}</td></tr>}
-              <tr><td>{t('Ish haqi (ishbay, D)')}</td><td className="num">{money(sm.labor, data.currency)}</td></tr>
-            </>}
+            <tr><td><b>{t('Ishlab chiqarish xizmati')}</b>
+              <div className="small muted">{Number(sm.service_norm) > 0
+                ? t("Ish jarayoni hali yo'q — kirim narxida: {k} m² × {p}", { k: qty(sm.kv), p: money(sm.service_unit, data.currency) })
+                : t("ish jarayonlari, qo'shimcha xizmatlar va montaj bo'yicha")}</div></td>
+              <td className="num bold">{money(sm.service_total, data.currency)}</td></tr>
+            {data.works.map((w, i) => (
+              <tr key={'w' + i} className="cost-sub"><td>{w.work ? `${w.work} · ` : ''}{w.operation}
+                <div className="small muted">{w.started ? t('{d} / {q} {u} bajarildi', { d: qty(w.done), q: qty(w.qty), u: t(w.unit) }) : t('{q} {u} · hali boshlanmagan', { q: qty(w.qty), u: t(w.unit) })}
+                  {' · '}{Number(w.rate) > 0 ? t('stavka {r}', { r: money(w.rate, 'UZS') }) : <span className="amber">{t('stavka kiritilmagan')}</span>}
+                  {Number(w.planned) > 0 && Number(w.fact) > 0 && <> · {t('yozilgan {f}, reja {p}', { f: money(w.fact, 'UZS'), p: money(w.planned, 'UZS') })}</>}</div></td>
+                <td className="num">{money(w.amount, 'UZS')}</td></tr>
+            ))}
+            {data.not_planned.length > 0 && <tr className="cost-sub"><td colSpan={2} className="small amber">
+              {t("Texjarayoni noma'lum, hisobga kirmagan")}: {data.not_planned.join(', ')}. {t("Ish boshlanganda qo'shiladi yoki Sozlamalar → Maydonlar'da texjarayon biriktiring")}</td></tr>}
+            {Number(sm.services) > 0 && <tr className="cost-sub"><td>{t("Qo'shimcha xizmatlar (B)")}</td><td className="num">{money(sm.services, data.currency)}</td></tr>}
+            {data.crews.map((c) => (
+              <tr key={c.name} className="cost-sub"><td>{c.name}: {c.people.join(', ')}
+                {Number(c.rate) > 0
+                  ? <div className="small muted">{qty(c.kv)} m² × {money(c.rate, 'UZS')}{c.people.length > 1 && <> ÷ {c.people.length}</>}</div>
+                  : <div className="small amber">{t("Tarif kiritilmagan — haq hisoblanmaydi (Sozlamalar → Tariflar)")}</div>}
+                {c.pending && Number(c.amount) > 0 && <div className="small amber">⚠ {t("Ish haqi hali yozilmagan — sotuvdan keyin yoziladi")}</div>}</td>
+                <td className="num">{money(c.amount, 'UZS')}</td></tr>
+            ))}
             {Number(sm.other_services) > 0 && <tr><td>{t('Boshqa xizmatlar (kirim narxida)')}</td><td className="num">{money(sm.other_services, data.currency)}</td></tr>}
             <tr><td>{t('Xarajatlar (C)')}</td><td className="num">{money(sm.expenses, data.currency)}</td></tr>
             {Number(sm.goods) > 0 && <tr><td>{t('Tovar va mahsulotlar (P)')}</td><td className="num">{money(sm.goods, data.currency)}</td></tr>}
@@ -309,7 +322,7 @@ export default function Estimate({ order }) {
           <div className="small" style={{ marginTop: 8 }}>{t('Sof foydadan')}: {t('tovardan')} <b>{money(sm.markup, data.currency)}</b> · {t('ishlab chiqarishdan')} <b>{money(profit - Number(sm.markup), data.currency)}</b></div>
         )}
         {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.")}</div>}
-        <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati (kv × kirim narxi) + Xarajatlar + Tovarlar). Kirim narxi kiritilmagan bo'lsa — haqiqiy ish haqi va xizmatlar olinadi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
+        <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati + Xarajatlar + Tovarlar). Xizmat: bajarilgan ish — yozilgan haq, qolgani — miqdor × bosqich stavkasi; montaj tanlangan bo'lsa qo'shiladi. Ish jarayoni ham, montaj ham bo'lmasa — kv × kirim narxi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>
     </>
   )

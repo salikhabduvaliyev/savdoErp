@@ -224,6 +224,25 @@ def accrue_order_tariffs(order, sale, fields=None):
     return n
 
 
+def planned_tariffs(order):
+    """Sotilmagan buyurtmada tanlangan komandalar (Montaj ...) haqi: [{name, people, kv, rate, amount}] — sotilganda yoziladi.
+    Komanda tanlanmagan maydon ro'yxatda bo'lmaydi; tarif kiritilmagan bo'lsa rate = 0."""
+    from apps.core.custom_fields import employee_ids
+    from apps.core.models import CustomField
+    from apps.orders.services import order_kv
+
+    out, kv = [], order_kv(order)["total"]
+    for f in CustomField.objects.filter(entity="order", type=CustomField.Type.EMPLOYEES).select_related("tariff"):
+        ids = employee_ids((order.extra or {}).get(f.key))
+        people = list(Employee.objects.filter(pk__in=ids).values_list("full_name", flat=True)) if ids else []
+        if not people:
+            continue
+        t = getattr(f, "tariff", None)
+        rate = t.rate if t is not None and t.is_active else ZERO
+        out.append({"name": f.name, "people": people, "kv": kv, "rate": rate, "amount": (kv * rate).quantize(CENT)})
+    return out
+
+
 def accrue_missing_tariffs(tariff):
     """Tarif birinchi marta kiritilganda: joriy va o'tgan oyda sotilgan, haqi yozilmay qolgan buyurtmalar ham hisoblanadi."""
     from datetime import timedelta

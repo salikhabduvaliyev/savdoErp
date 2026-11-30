@@ -24,7 +24,7 @@ ZERO = Decimal("0")
 COSTING_PREFETCH = (
     "estimates__materials__material", "estimates__services__operation__department",
     "transactions__category", "transactions__supplier",
-    "tasks__piecework__employee", "tasks__operation", "tasks__job",
+    "tasks__piecework__employee", "tasks__operation", "tasks__job__po_item", "production_orders__items__process",
     "items__product__stocks", "sale_items__sale", "sales__items__product",
 )
 
@@ -116,9 +116,13 @@ def order_costing(order: Order) -> dict:
         })
     from apps.hr.models import PieceworkEntry
 
+    crews = {}  # sotilgandan keyin yozilgan tarif haqi (montaj ...)
     for p in PieceworkEntry.objects.filter(order=order, task__isnull=True, estimate_service__isnull=True).select_related("employee"):
         d_bag.add(p.amount, "UZS")
         d_conv += conv(p.amount, "UZS", p.date)
+        crew = crews.setdefault(p.note.split(":")[0] if p.note else "Tarif", {"people": [], "amount": ZERO, "rate": p.rate})
+        crew["people"].append(p.employee.full_name)
+        crew["amount"] += p.amount
         d_rows.append({"id": p.id, "date": p.date.isoformat(), "employee": p.employee.full_name, "source": "tariff",
                        "operation": p.note.split(":")[0] if p.note else "Tarif", "qty": str(p.qty), "rate": str(q2(p.rate)),
                        "currency": "UZS", "amount": str(q2(p.amount))})
@@ -267,8 +271,10 @@ def order_costing(order: Order) -> dict:
                 fact += conv(a_cost(m), m.currency, order.date)
         fact_diff = fact - (real_a + real_x + p_conv)
 
-    # "Ishlab chiqarish xizmati" tannarxi = jami kv × kirim narxi. Ish haqi (bosqich, montaj) va smeta xizmatlari (B) shu narx
-    # ichida — tannarxga qayta qo'shilmaydi (oylikda hisoblanaveradi). Kirim narxi yo'q bo'lsa — haqiqiy ish haqi va B.
+    # "Ishlab chiqarish xizmati" tannarxi = ish jarayonlari (bosqichlar: bajarilgani haqiqiy, qolgani reja) + qo'shimcha xizmatlar
+    # (smeta B) + montaj (komanda tanlangan bo'lsa; haq sotilganda yoziladi). Hech biri bo'lmasa — jami kv × kirim narxi.
+    from apps.hr.services import planned_tariffs
+    from apps.production.services import order_works
     from apps.sales.services import service_unit_cost
     from apps.warehouse.models import Material
 
@@ -288,17 +294,25 @@ def order_costing(order: Order) -> dict:
     elif kv > 0:
         svc = Material.objects.filter(system_code="production_service", purchase_price__gt=0).first()
         norm_unit = conv(svc.purchase_price, svc.currency, order.date) if svc else ZERO
-    norm_cost = kv * norm_unit
+    works, not_planned = order_works(order, plan=not sold)
+    work_plan = sum((w["planned"] for w in works), ZERO)
+    if sold:
+        crew_rows = [{"name": n, "kv": kv, "pending": False, **r} for n, r in crews.items()]
+        crew_plan = ZERO
+    else:
+        crew_rows = [{**r, "pending": True} for r in planned_tariffs(order)] if order.status != Order.Status.CANCELLED else []
+        crew_plan = sum((r["amount"] for r in crew_rows), ZERO)
+    plan_conv = conv(work_plan + crew_plan, "UZS", order.date) if work_plan + crew_plan else ZERO
+    service_total = b_conv + d_conv + plan_conv
+    norm_cost = ZERO if service_total else kv * norm_unit
     if sold:
         extra_services = sum((i.qty * sold_unit(i, s) for i, s in sold_services if i.product.system_code != "production_service"), ZERO)
     else:
         extra_services = sum((conv(i.qty * i.product.purchase_price, i.product.currency, order.date) for i in order.items.all()
                               if i.product_id and not i.product.is_stocked and i.product.system_code != "production_service"), ZERO)
-    labor_total = b_conv + d_conv
-    if norm_cost:
-        total_bag = real_bag + c_bag + p_bag
-        cost -= labor_total
-    cost += fact_diff + norm_cost + extra_services
+    if plan_conv:
+        total_bag.add(work_plan + crew_plan, "UZS")
+    cost += plan_conv + fact_diff + norm_cost + extra_services
     if q2(fact_diff + norm_cost + extra_services):
         total_bag.add(fact_diff + norm_cost + extra_services, cur)
     profit = revenue - cost
@@ -328,7 +342,11 @@ def order_costing(order: Order) -> dict:
                     "expenses": str(q2(c_conv)), "goods": str(q2(p_conv)),
                     "fact_diff": str(q2(fact_diff)), "service_norm": str(q2(norm_cost)),
                     "service_unit": str(q2(norm_unit)), "kv": f"{kv.normalize():f}", "other_services": str(q2(extra_services)),
-                    "labor_total": str(q2(labor_total))},
+                    "service_total": str(q2(service_total or norm_cost))},
+        "works": [{**w, **{k: str(w[k]) for k in ("qty", "done")}, **{k: str(q2(w[k])) for k in ("rate", "fact", "planned", "amount")}}
+                  for w in works],
+        "not_planned": not_planned,
+        "crews": [{**r, "kv": f"{r['kv'].normalize():f}", "rate": str(q2(r["rate"])), "amount": str(q2(r["amount"]))} for r in crew_rows],
         "sold_total": str(q2(revenue)) if sold else None,
         "total": total_bag.as_dict(),
         "cost": str(q2(cost)),

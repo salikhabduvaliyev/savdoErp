@@ -1350,7 +1350,8 @@ class ProfitConsistencyTests(Base):
         dash = self._check(0, 0)
         self.assertEqual((dash["pending"]["count"], D(dash["pending"]["amount"]["UZS"])), (1, D("10000000")))
         plan = self.api.get(f"/api/orders/{o['id']}/costing/").json()
-        self.assertEqual(D(plan["cost"]), D("2125000"))  # 20 000 + 2 000 000 + 100 000 + pozitsiya 5 000
+        # 20 000 + 2 000 000 + montaj 500 000 (komanda tanlangan, sotilganda yoziladi) + 100 000 + pozitsiya 5 000
+        self.assertEqual(D(plan["cost"]), D("2625000"))
         sale = self._sell(o)
         # bitta tovar ham pozitsiyada (5), ham materialda (20): 25 × 1 000, ikki marta emas; montaj 50 × 10 000
         cost = D("25000") + D("2000000") + D("500000") + D("100000")
@@ -1445,46 +1446,101 @@ class ProfitConsistencyTests(Base):
             svc.save()
         return svc
 
-    def test_service_cost_is_kv_times_purchase_price(self):
-        """Xizmat tannarxi = kv × kirim narxi; ish haqi shu narx ichida (ikki marta emas), material va xarajat ustiga."""
-        self._set_price(100000)
-        o = self._order()
-        po = self.api.post(f"/api/orders/{o['id']}/send_to_production/").json()["production_order"]
-        self._produce(po)  # ish haqi 2 000 000, material 20 000
-        c = self.api.get(f"/api/orders/{o['id']}/costing/").json()  # sotilmagan buyurtmada ham shu hisob
-        self.assertEqual((D(c["cost"]), D(c["summary"]["labor_total"]), D(c["summary"]["service_norm"])),
-                         (D("5020000"), D("2000000"), D("5000000")))
-        self.assertEqual(D(c["total"]["UZS"]), D("5020000"))
-        sale = self._sell(o)  # montaj 500 000 ham yoziladi, lekin tannarxga qo'shilmaydi
-        self._check("10000000", "5020000", o, sale)
-        rows = self.api.get("/api/sales/profitability/", {"date_from": str(T), "date_to": str(T), "by": "product"}).json()["rows"]
-        row = [r for r in rows if r["name"] == "Ishlab chiqarish xizmati"][0]
-        self.assertEqual((D(row["qty"]), D(row["cost"]), D(row["cost_unit"])), (D("50"), D("5000000"), D("100000")))
+    def _costing(self, o):
+        return self.api.get(f"/api/orders/{o['id']}/costing/").json()
+
+    def test_service_cost_from_works_and_crew(self):
+        """Xizmat tannarxi ish jarayonlari + qo'shimcha xizmatlar + montajdan (kirim narxidan emas); hisobotlarda ham shunday."""
+        from apps.core.models import CustomField
+        from apps.hr.models import PieceworkEntry
+        from apps.production.models import TechProcess, TechProcessStage
+
+        self._set_price(100000)  # ish jarayoni bor joyda ta'sir qilmaydi
         with tenant_context(self.company):
-            from apps.hr.services import payroll
-
-            accrued = {r["employee"]: D(r["accrued"]) for r in payroll(T.replace(day=1))["rows"]}
-        self.assertEqual((accrued[self.usta.id], accrued[self.montajchi.id]), (D("2000000"), D("500000")))  # oylik o'zgarmaydi
-        self._expense(30000, order_id=o["id"])
-        self._check("10000000", "5050000", o, sale)
-        # narx keyin o'zgarsa — sotilganining foydasi o'zgarmaydi, qayta o'tkazilsa yangi narx
-        self._set_price(120000)
-        self._check("10000000", "5050000", o, sale)
-        self.api.post(f"/api/sales/{sale['id']}/unpost/")
-        self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/complete/").status_code, 200)
-        self._check("10000000", "6050000", o, sale)
-
-    def test_service_price_set_after_sale(self):
-        """Narx sotuvdan keyin kiritilsa (oldin yo'q edi) — hisobga olinadi; keyingi o'zgarish esa ta'sir qilmaydi."""
+            proc = TechProcess.objects.create(name="PVX jarayoni")
+            TechProcessStage.objects.create(process=proc, operation=self.op_cut)
+            CustomField.objects.filter(key="pvx").update(process=proc)
         o = self._order()
+        # boshlanmagan: texjarayon bo'yicha reja 50 × 40 000 + montaj 50 × 10 000
+        c = self._costing(o)
+        self.assertEqual((D(c["cost"]), D(c["summary"]["service_total"]), D(c["total"]["UZS"])), (D("2500000"),) * 3)
+        self.assertEqual([(w["work"], w["operation"], D(w["planned"]), w["started"]) for w in c["works"]],
+                         [("ПВХ", "Oyna kesish", D("2000000"), False)])
+        self.assertEqual([(x["name"], x["people"], D(x["amount"]), x["pending"]) for x in c["crews"]],
+                         [("Montaj komandasi", ["Montajchi"], D("500000"), True)])
+        with tenant_context(self.company):
+            self.assertFalse(PieceworkEntry.objects.exists())  # haq hali yozilmagan
+        # zayavka berildi, 30 tasi boshlandi, 10 tasi bajarildi — jami o'zgarmaydi: 10 haqiqiy + 20 reja + 20 boshlanmagan
+        po = self.api.post(f"/api/orders/{o['id']}/send_to_production/").json()["production_order"]
+        self.assertEqual(D(self._costing(o)["cost"]), D("2500000"))
+        item = self.api.get(f"/api/production/orders/{po}/").json()["items"][0]["id"]
+        start = lambda qty: self.api.post(f"/api/production/orders/{po}/start/", {"items": [  # noqa: E731
+            {"item": item, "qty": qty, "stages": [{"operation": self.op_cut.id, "qty": qty}]}]}, format="json").json()["jobs"][0]
+        with tenant_context(self.company):
+            t1 = ProductionTask.objects.get(job_id=start("30"))
+        done = lambda t, qty: self.assertEqual(self.api.post(  # noqa: E731
+            f"/api/production/tasks/{t.id}/complete/", {"qty": qty}, format="json").status_code, 200)
+        done(t1, "10")
+        c = self._costing(o)
+        self.assertEqual((D(c["cost"]), D(c["summary"]["labor"])), (D("2500000"), D("400000")))
+        self.assertEqual([(D(w["fact"]), D(w["planned"]), w["started"]) for w in c["works"]],
+                         [(D("400000"), D("800000"), True), (D("0"), D("800000"), False)])
+        # qo'shimcha ish: smetaga xizmat va bosqichga qo'shimcha miqdor — summaga o'zi qo'shiladi
+        r = self.api.post("/api/orders/estimate-services/", {"estimate": c["estimate"]["id"], "operation": self.op_mount.id,
+                                                             "qty": "1", "rate": "300000", "currency": "UZS"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        r = self.api.post(f"/api/production/jobs/{t1.job_id}/edit/", {"stages": [{"id": t1.id, "plan_qty": "35"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(D(self._costing(o)["cost"]), D("3000000"))
+        # montaj olib tashlansa — ko'rinmaydi va qo'shilmaydi; qayta tanlansa — qo'shiladi
+        url = f"/api/orders/{o['id']}/"
+        self.api.patch(url, {"extra": {"montaj": []}}, format="json")
+        c = self._costing(o)
+        self.assertEqual((D(c["cost"]), c["crews"]), (D("2500000"), []))
+        self.api.patch(url, {"extra": {"montaj": [self.montajchi.id, self.usta.id]}}, format="json")
+        self.assertEqual(D(self._costing(o)["cost"]), D("3000000"))
+        done(t1, "25")
+        with tenant_context(self.company):
+            t2 = ProductionTask.objects.get(job_id=start("20"))
+        done(t2, "20")
+        sale = self._sell(o)  # haqiqiy: 35 + 20 = 55 × 40 000 + xizmat 300 000 + montaj 500 000 (endi yozildi)
+        self._check("10000000", "3000000", o, sale)
+        c = self._costing(o)
+        self.assertEqual([(x["name"], sorted(x["people"]), D(x["amount"]), x["pending"]) for x in c["crews"]],
+                         [("Montaj komandasi", ["Montajchi", "Usta"], D("500000"), False)])
+        with tenant_context(self.company):
+            self.assertEqual(sum(p.amount for p in PieceworkEntry.objects.filter(order_id=o["id"])), D("500000"))
+        self._set_price(500000)
+        self._check("10000000", "3000000", o, sale)
+
+    def test_unknown_process_and_missing_tariff_are_reported(self):
+        """Texjarayoni noma'lum ish aytiladi; tarif kiritilmagan montaj 0 bilan ko'rinadi; USD buyurtmada kurs bilan."""
+        from apps.core.models import FieldTariff
+
+        o = self._order()
+        c = self._costing(o)
+        self.assertEqual((c["works"], c["not_planned"], D(c["cost"])), ([], ["ПВХ: 50 m²"], D("500000")))
+        with tenant_context(self.company):
+            Order.objects.filter(pk=o["id"]).update(currency="USD", amount=10000)
+        self.assertEqual(D(self._costing(o)["cost"]), D("40"))  # 500 000 / 12 500
+        with tenant_context(self.company):
+            FieldTariff.objects.update(is_active=False)
+        c = self._costing(o)
+        self.assertEqual((D(c["cost"]), D(c["crews"][0]["rate"]), c["crews"][0]["people"]), (D("0"), D("0"), ["Montajchi"]))
+
+    def test_service_price_used_only_without_works(self):
+        """Ish jarayoni ham, montaj ham yo'q: jami kv × kirim narxi; sotuvdan keyin narx o'zgarsa — foyda o'zgarmaydi."""
+        o = self._order(crew=False)
         sale = self._sell(o)
-        self._check("10000000", "500000", o, sale)  # narx yo'q — haqiqiy ish haqi (montaj)
+        self._check("10000000", "0", o, sale)
         self._set_price(100000)
         self._check("10000000", "5000000", o, sale)
-        self._set_price(150000)
-        self._check("10000000", "5000000", o, sale)
-        self._set_price(0)
-        self._check("10000000", "5000000", o, sale)
+        for price in (150000, 0):
+            self._set_price(price)
+            self._check("10000000", "5000000", o, sale)
+        # keyin montaj qo'shilsa — haqiqiy ish haqi olinadi
+        self.api.patch(f"/api/orders/{o['id']}/", {"extra": {"montaj": [self.montajchi.id]}}, format="json")
+        self._check("10000000", "500000", o, sale)
 
     def _source(self, value, user=None):
         api = self.api

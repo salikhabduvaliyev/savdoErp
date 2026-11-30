@@ -668,6 +668,52 @@ def item_started_qty(item):
     return _q(linked)
 
 
+def order_works(order, plan=True):
+    """Buyurtmaning ish jarayonlari (bosqichlar), so'mda: bajarilgani — yozilgan haq, qolgani — miqdor × bosqich stavkasi.
+    Hali boshlanmagan maydonlar (ПВХ ...) — maydonga biriktirilgan texjarayon bo'yicha. plan=False (sotilgan) — faqat haqiqiysi.
+    Qaytaradi: (qatorlar, texjarayoni noma'lum — hisobga kirmagan ishlar)."""
+    from apps.core.models import CustomField
+    from apps.orders.services import order_production_fields
+
+    rows, missing = [], []
+
+    def add(work, op, qty, done, fact, planned, started=True):
+        rows.append({"work": work, "operation": op.name, "unit": op.get_unit_display(), "qty": qty, "done": done,
+                     "rate": op.piece_rate or ZERO, "fact": fact, "planned": planned, "amount": fact + planned, "started": started})
+
+    for t in sorted(order.tasks.all(), key=lambda x: (x.job_id or 0, x.position, x.id)):
+        if t.job_id and (t.job.techcard_id or t.job.status == ProductionJob.Status.CANCELLED):
+            continue  # texkarta topshirig'i — mahsulot tannarxida
+        item = t.job.po_item if t.job_id else None
+        fact = sum((p.amount for p in t.piecework.all()), ZERO)
+        left = max(ZERO, t.plan_qty - t.done_qty) if plan and t.status != ProductionTask.Status.DONE else ZERO
+        add(item.name if item is not None else "", t.operation, t.plan_qty, t.done_qty, fact, left * (t.operation.piece_rate or ZERO))
+    if not plan or order.status == order.Status.CANCELLED:
+        return rows, missing
+    # hali ishga berilmagan miqdor
+    fields = {f.key: f for f in CustomField.objects.filter(entity="order", production=True).select_related("process")}
+    by_name = {f.name: f for f in fields.values()}
+    todo = []
+    pos = [po for po in order.production_orders.all() if po.status != ProductionOrder.Status.CANCELLED]
+    for po in pos:
+        for it in po.items.all():
+            if it.techcard_id or it.product_id or it.order_item_id:
+                continue
+            left = max(ZERO, _q(Decimal(it.qty) - item_started_qty(it)))
+            f = fields.get(it.field_key) or by_name.get(it.name)
+            if left > 0:
+                todo.append((it.name, left, it.process or (f.process if f else None)))
+    if not pos and not rows:
+        todo = [(f.name, q, f.process) for f, q in order_production_fields(order) or []]
+    for name, left, process in todo:
+        stages = list(process.stages.select_related("operation")) if process is not None and process.is_active else []
+        if not stages:
+            missing.append(f"{name}: {left.normalize():f} m²")
+        for st in stages:
+            add(name, st.operation, left, ZERO, ZERO, left * (st.operation.piece_rate or ZERO), started=False)
+    return rows, missing
+
+
 @transaction.atomic
 def start_production_items(po, rows, *, materials_warehouse=None, products_warehouse=None, user=None, allow_negative=False):
     """Ishni boshlash — tanlangan pozitsiyalardan tanlangan miqdorda (qolgani keyin beriladi).

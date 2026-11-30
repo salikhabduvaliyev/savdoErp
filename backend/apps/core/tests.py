@@ -1466,6 +1466,16 @@ class ManualTaskLinkTests(Base):
         with tenant_context(self.company):
             self.assertEqual(people(), {"Usta", "Yordamchi"})
 
+    def test_start_only_chosen_fields(self):
+        """Bir nechta maydondan faqat bittasini boshlash mumkin; qolgani keyin alohida beriladi."""
+        po = self._manual({"pvx": "20", "termo": "10"})
+        self.assertEqual(self._start(po, "20").status_code, 200)
+        data = self.api.get(f"/api/production/orders/{po['id']}/").json()
+        self.assertEqual({i["name"]: D(i["remaining"]) for i in data["items"]}, {"ПВХ": D("0"), "ТЕРМО": D("10")})
+        self.assertEqual((data["status"], data["jobs_count"]), ("in_progress", 1))
+        self.assertEqual(self._start({**po, "items": po["items"][1:]}, "10").status_code, 200)
+        self.assertEqual(self.api.get(f"/api/production/orders/{po['id']}/").json()["jobs_count"], 2)
+
     def test_client_files_and_cost(self):
         import tempfile
 

@@ -687,7 +687,7 @@ def start_production_items(po, rows, *, materials_warehouse=None, products_wareh
             stages = [(st[0], _q(st[1]), st[2] if len(st) > 2 else None) for st in (r.get("stages") or [])
                       if st[1] and Decimal(st[1]) > 0]
             if not stages:
-                raise ValidationError(f"{label}: texkarta yo'q — texjarayonni tanlang va bosqichlarga kv/miqdor kiriting")
+                raise ValidationError(f"{label}: texjarayonni tanlang va kamida bitta bosqichga miqdor kiriting")
             job = _job_from_stages(order, r.get("process"), stages, production_order=po, plan_end=po.plan_date,
                                    note=label, branch_id=po.branch_id, user=user)
             job.qty = qty

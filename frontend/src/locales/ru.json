@@ -1703,5 +1703,11 @@
   "Topshiriq, fayllar, material va ish haqi buyurtmaga o'tadi. Oldin berilgan material smetaga hisoblanadi. Buyurtmadagi kv ko'p bo'lsa, qolgani keyin beriladi. Bog'langach uzib bo'lmaydi.": "Задание, файлы, материалы и зарплата перейдут в заказ. Ранее выданный материал зачтётся в смету. Если м² в заказе больше, остаток запускается позже. Отвязать нельзя.",
   "Mijoz (ixtiyoriy)": "Клиент (необязательно)",
   "— tanlanmagan —": "— не выбран —",
-  "Chizma yoki PDF — ishchilarga ham ko'rinadi (20 MB gacha)": "Чертёж или PDF — виден и рабочим (до 20 МБ)"
+  "Chizma yoki PDF — ishchilarga ham ko'rinadi (20 MB gacha)": "Чертёж или PDF — виден и рабочим (до 20 МБ)",
+  "Avval texjarayonni tanlang": "Сначала выберите техпроцесс",
+  "Miqdor kiriting — hozircha berilmaydi": "Укажите количество — пока не запускается",
+  "Bu texjarayonda bosqich yo'q — hozircha berilmaydi": "В этом техпроцессе нет этапов — пока не запускается",
+  "Keyin beriladi": "Будет запущено позже",
+  "Kamida bitta ishga texjarayon tanlang": "Выберите техпроцесс хотя бы для одной работы",
+  "Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Faqat belgilangan ishlar boshlanadi: texjarayon tanlansa, ish o'zi belgilanadi.": "Отметьте, сколько запустить по каждой работе (ПВХ, ТЕРМО …) — остальное позже. Запускаются только отмеченные: при выборе техпроцесса работа отмечается сама."
 }

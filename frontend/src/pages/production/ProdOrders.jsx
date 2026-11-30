@@ -177,7 +177,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const pw = w.products_warehouse || def
   const left = (i) => Number(i.remaining ?? i.qty)
   const [rows, setRows] = useState(() => Object.fromEntries(po.items.map((i) => [i.id, {
-    on: left(i) > 0, qty: left(i) > 0 ? String(left(i)) : '', process: i.process ? String(i.process) : '', stages: [],
+    on: left(i) > 0 && !!(i.techcard || i.process), qty: left(i) > 0 ? String(left(i)) : '', process: i.process ? String(i.process) : '', stages: [],
   }])))
   // hajm qatoridan (Termo, PVX ...) kelgan pozitsiya — texjarayon bosqichlari va kv o'zi to'ldiriladi
   useEffect(() => {
@@ -199,9 +199,13 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const setRow = (id, patch) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }))
   const pickProcess = (i, pid) => {
     const p = procList.find((x) => String(x.id) === String(pid))
-    setRow(i.id, { process: pid, stages: (p?.stages || []).map((st) => ({ operation: st.operation, qty: rows[i.id].qty || '' })) })
+    // texjarayon tanlansa qator o'zi belgilanadi, olib tashlansa — belgi ham ketadi (keyin beriladi)
+    setRow(i.id, { on: !!pid, process: pid, stages: (p?.stages || []).map((st) => ({ operation: st.operation, qty: rows[i.id].qty || '' })) })
   }
-  const chosen = po.items.filter((i) => rows[i.id]?.on && Number(rows[i.id].qty) > 0)
+  const open = po.items.filter((i) => left(i) > 0)
+  const filled = (i) => Number(rows[i.id].qty) > 0 && (i.techcard || rows[i.id].stages.some((st) => Number(st.qty) > 0))
+  const chosen = open.filter((i) => rows[i.id].on && filled(i))
+  const later = open.filter((i) => !chosen.includes(i))
   const needWh = chosen.some((i) => i.techcard)
   const start = async () => {
     setBusy(true)
@@ -220,7 +224,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   return (
     <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
       {error && <div className="error">{error}</div>}
-      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Texjarayonni tanlang va bosqichlarga kv / miqdor kiriting.")}</div>
+      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Faqat belgilangan ishlar boshlanadi: texjarayon tanlansa, ish o'zi belgilanadi.")}</div>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th style={{ width: 34 }} /><th>{tr('Pozitsiya')}</th><th className="num">{tr('Buyurtma')}</th><th className="num">{tr('Berilgan')}</th>
@@ -231,21 +235,24 @@ function ItemsStartModal({ po, onClose, onStarted }) {
               const done = left(i) <= 0
               return [
                 <tr key={i.id} className={done ? 'muted' : ''}>
-                  <td><input type="checkbox" checked={!!r.on} disabled={done} onChange={(e) => setRow(i.id, { on: e.target.checked })} /></td>
+                  <td><input type="checkbox" checked={!!r.on} disabled={done || !(i.techcard || r.process)} aria-label={i.product_name}
+                    title={!done && !i.techcard && !r.process ? tr('Avval texjarayonni tanlang') : ''} onChange={(e) => setRow(i.id, { on: e.target.checked })} /></td>
                   <td className="bold">{i.product_name}</td>
                   <td className="num">{qty(i.qty)} {tr(i.unit)}</td>
                   <td className="num">{qty(i.started || 0)}</td>
                   <td className={'num ' + (done ? 'green' : 'bold')}>{done ? '✓' : qty(left(i))}</td>
-                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty} disabled={!r.on}
+                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty}
                     onChange={(e) => setRow(i.id, { qty: e.target.value, stages: r.stages.map((x) => (x.qty === r.qty ? { ...x, qty: e.target.value } : x)) })} />}</td>
                   <td>{i.techcard
                     ? <span className="small">{i.techcard_name}</span>
                     : !done && (
-                      <select className="cell" value={r.process} disabled={!r.on} onChange={(e) => pickProcess(i, e.target.value)}>
+                      <select className="cell" value={r.process} onChange={(e) => pickProcess(i, e.target.value)}>
                         <option value="">{tr('— texjarayon tanlang —')}</option>
                         {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
-                    )}</td>
+                    )}
+                    {!done && r.on && !filled(i) && <div className="small amber">{r.stages.length || i.techcard
+                      ? tr("Miqdor kiriting — hozircha berilmaydi") : tr("Bu texjarayonda bosqich yo'q — hozircha berilmaydi")}</div>}</td>
                 </tr>,
                 !i.techcard && r.on && !done && r.stages.length > 0 && (
                   <tr key={i.id + 's'} className="po-stage-row">
@@ -280,9 +287,12 @@ function ItemsStartModal({ po, onClose, onStarted }) {
           <label>{tr('Tayyor mahsulot qaysi omborga')}<SearchSelect value={pw} onChange={(v) => setW({ ...w, products_warehouse: v })} options={whOpts} /></label>
         </div>
       )}
+      {chosen.length > 0 && later.length > 0 && (
+        <p className="hint">{tr('Keyin beriladi')}: <b>{later.map((i) => i.product_name).join(', ')}</b></p>
+      )}
       <div className="form-actions">
         <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
-        <button className="btn success" disabled={busy || !chosen.length} onClick={start}>
+        <button className="btn success" title={chosen.length ? '' : tr('Kamida bitta ishga texjarayon tanlang')} disabled={busy || !chosen.length} onClick={start}>
           <Icon name="check" size={16} /> {tr('Ishni boshlash')} {chosen.length > 0 && `(${chosen.length})`}
         </button>
       </div>

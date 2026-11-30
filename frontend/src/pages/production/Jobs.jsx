@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
@@ -53,7 +53,8 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         </Field>
         <Field label={tr("Brak")}><NumInput step="any" min="0" value={v.defect_qty} onChange={(e) => setV({ ...v, defect_qty: e.target.value })} /></Field>
         <Field label={tr("Ijrochi (ishbay haq hisoblanadi)")}>
-          <select value={v.employee} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
+          <select value={v.employee} required={assigned.length > 1} disabled={!!task.executor}
+            title={task.executor ? tr("Ish boshlanganda tanlangan. Almashtirish: topshiriq → Tahrirlash") : ''} onChange={(e) => setV({ ...v, employee: e.target.value })}>
             <option value="">{assigned.length ? tr('— bajaruvchini tanlang —') : tr("— men —")}</option>
             {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
           </select>
@@ -77,14 +78,17 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
 function JobEditModal({ job, tasks, onClose, onSaved }) {
   const [v, setV] = useState({ plan_start: job.plan_start || '', plan_end: job.plan_end || '', note: job.note || '' })
   const [rows, setRows] = useState(() => [...tasks].sort((a, b) => a.position - b.position || a.id - b.id)
-    .map((t) => ({ id: t.id, name: t.operation_name, dep: t.department_name, unit: t.unit, done: t.done_qty, plan_qty: cleanQty(t.plan_qty), deadline: t.deadline || '' })))
+    .map((t) => ({ id: t.id, name: t.operation_name, dep: t.department_name, unit: t.unit, done: t.done_qty, plan_qty: cleanQty(t.plan_qty), deadline: t.deadline || '',
+      executor: t.executor, employee: t.executor || '', finished: t.status === 'done',
+      people: [...(t.people || []), ...(t.assigned || []).filter((a) => a.id === t.executor && !(t.people || []).some((p) => p.id === a.id))] })))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true); setError(null)
     try {
       await api.post(`/production/jobs/${job.id}/edit/`, { ...v, plan_start: v.plan_start || null, plan_end: v.plan_end || null,
-        stages: rows.map((r) => ({ id: r.id, plan_qty: r.plan_qty, deadline: r.deadline || null })) })
+        stages: rows.map((r) => ({ id: r.id, plan_qty: r.plan_qty, deadline: r.deadline || null,
+          ...(r.employee && String(r.employee) !== String(r.executor) ? { employee: r.employee } : {}) })) })
       onSaved()
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
@@ -98,11 +102,16 @@ function JobEditModal({ job, tasks, onClose, onSaved }) {
       </div>
       <div className="table-wrap" style={{ marginTop: 10 }}>
         <table className="t">
-          <thead><tr><th>#</th><th>{tr('Bosqich')}</th><th>{tr("Bo'lim")}</th><th className="num">{tr('Bajarildi')}</th><th className="num">{tr('Reja')}</th><th>{tr('Muddat')}</th></tr></thead>
+          <thead><tr><th>#</th><th>{tr('Bosqich')}</th><th title={tr("Almashtirilsa, keyingi bajarilgan ish haqi yangi ijrochiga yoziladi")}>{tr('Ijrochi')}</th><th className="num">{tr('Bajarildi')}</th><th className="num">{tr('Reja')}</th><th>{tr('Muddat')}</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.id}>
-                <td className="muted">{i + 1}</td><td className="bold">{r.name}</td><td className="small">{r.dep}</td>
+                <td className="muted">{i + 1}</td><td className="bold">{r.name}</td>
+                <td><select className="cell" style={{ minWidth: 140 }} aria-label={`${r.name}: ${tr('Ijrochi')}`} value={r.employee} disabled={r.finished || !r.people.length}
+                  onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, employee: e.target.value } : x)))}>
+                  {!r.executor && <option value="">{tr('— tanlanmagan —')}</option>}
+                  {r.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></td>
                 <td className="num muted">{qty(r.done)} {tr(r.unit)}</td>
                 <td className="num"><NumInput className="cell num" style={{ width: 100 }} value={r.plan_qty} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, plan_qty: e.target.value } : x)))} /></td>
                 <td><DateInput value={r.deadline} onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, deadline: e.target.value } : x)))} /></td>
@@ -196,13 +205,13 @@ export function JobCard({ id, onClose, onChanged }) {
       <h2>{tr("Bosqichlar")}</h2>
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th>#</th><th>{tr("Bosqich")}</th><th>{tr("Bo'lim")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Bajarildi")}</th><th className="num">{tr("Brak")}</th><th style={{ width: 160 }}>{tr("Holat")}</th><th /></tr></thead>
+          <thead><tr><th>#</th><th>{tr("Bosqich")}</th><th>{tr('Ijrochi')}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Bajarildi")}</th><th className="num">{tr("Brak")}</th><th style={{ width: 160 }}>{tr("Holat")}</th><th /></tr></thead>
           <tbody>
             {(tasks.data || []).sort((a, b) => a.position - b.position).map((t, i) => (
               <tr key={t.id}>
                 <td className="muted">{i + 1}</td>
                 <td className="bold">{t.operation_name}</td>
-                <td>{t.department_name}</td>
+                <td>{(t.assigned || []).map((a) => a.name).join(', ') || <span className="muted">—</span>}</td>
                 <td className="num">{qty(t.plan_qty)} {t.unit}</td>
                 <td className="num">{qty(t.done_qty)}</td>
                 <td className="num">{Number(t.defect_qty) ? qty(t.defect_qty) : '—'}</td>
@@ -246,7 +255,12 @@ export function JobsTab({ onManual }) {
   const [f, setF] = useState({ search: '', status: '', kind: '' })
   const params = useMemo(() => Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, v]) => v !== '')), [f, stamp])
   const { data, error } = useFetch('/production/jobs/', params)
-  const [open, setOpen] = useState(null)
+  const [sp, setSp] = useSearchParams()
+  const [open, setOpen] = useState(() => Number(sp.get('job')) || null)   // havoladan: /production?tab=jobs&job=5
+  const closeJob = () => {
+    setOpen(null)
+    if (sp.get('job')) { const p = new URLSearchParams(sp); p.delete('job'); setSp(p, { replace: true }) }
+  }
   const [exp, setExp] = useState({})
   const rows = data || []
   // bitta buyurtma — bitta qator; ichida har bir ish (ПВХ, ТЕРМО…)
@@ -321,7 +335,7 @@ export function JobsTab({ onManual }) {
           </table>
         )}
       </div>
-      {open && <JobCard id={open} onClose={() => setOpen(null)} onChanged={() => setStamp((s) => s + 1)} />}
+      {open && <JobCard id={open} onClose={closeJob} onChanged={() => setStamp((s) => s + 1)} />}
       {manual && <ManualTaskForm onClose={() => setManual(false)} onSaved={(po) => { setManual(false); toast(tr('Topshiriq {n} yaratildi', { n: po.code })); onManual?.(po) }} />}
     </>
   )

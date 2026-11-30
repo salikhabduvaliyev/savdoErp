@@ -91,10 +91,17 @@ class NewFeatureRules(Base):
             complete_stage(t, 1)  # bir nechta — ijrochini tanlash shart
         complete_stage(t, 2, employee=b)
         self.assertEqual(PieceworkEntry.objects.get(task=t).employee_id, b.id)
-        job2 = _job_from_stages(self.order, None, [(self.op_cut, D("1"), [a])])  # start oynasida tanlangan
-        self.assertEqual(list(job2.tasks.get().employees.all()), [a])
+        job2 = _job_from_stages(self.order, None, [(self.op_cut, D("2"), a)])  # start oynasida tanlangan yagona ijrochi
         t2 = job2.tasks.get()
-        complete_stage(t2, 1, employee=b)  # rahbar boshqa bajaruvchini tanladi — o'shanga yoziladi
+        self.assertEqual((list(t2.employees.all()), t2.executor), ([a], a))
+        with self.assertRaises(ValidationError):
+            complete_stage(t2, 1, employee=b)  # boshqaga yozilmaydi — avval ijrochi almashtiriladi
+        complete_stage(t2, 1)  # avtomatik — tanlangan ijrochiga
+        self.assertEqual(PieceworkEntry.objects.get(task=t2).employee_id, a.id)
+        PieceworkEntry.objects.filter(task=t2).delete()
+        t2.refresh_from_db()
+        t2.set_executor(b)
+        complete_stage(t2, 1)
         self.assertEqual(PieceworkEntry.objects.get(task=t2).employee_id, b.id)
 
     def test_order_material_issue_and_return(self):
@@ -2149,7 +2156,8 @@ class ManualTaskLinkTests(Base):
 
     def _start(self, po, qty="10", **stage):
         return self.api.post(f"/api/production/orders/{po['id']}/start/", {"items": [
-            {"item": po["items"][0]["id"], "qty": qty, "stages": [{"operation": self.op_cut.id, "qty": qty, **stage}]}]}, format="json")
+            {"item": po["items"][0]["id"], "qty": qty, "stages": [
+                {"operation": self.op_cut.id, "qty": qty, "employee": self.emp.id, **stage}]}]}, format="json")
 
     def _task(self, po):
         with tenant_context(self.company):
@@ -2168,18 +2176,66 @@ class ManualTaskLinkTests(Base):
         op = next(o for o in self.api.get("/api/production/operations/").json() if o["id"] == self.op_cut.id)
         self.assertEqual({x["id"] for x in op["people"]}, {self.emp.id, self.emp2.id})  # ishdan ketgani chiqmaydi
         po = self._manual()
-        for bad in ([self.stranger.id], [self.emp.id, self.stranger.id], [self.gone.id], ["x"], [10**9]):
-            self.assertEqual(self._start(po, employees=bad).status_code, 400, bad)
-        self.assertEqual(self._start(po, "4", employees=[self.emp2.id, self.emp2.id]).status_code, 200)
-        people = lambda: set(self._task(po).employees.values_list("full_name", flat=True))  # noqa: E731
+        # bir nechta xodimli bosqichda bitta ijrochi tanlash shart
+        for bad in (self.stranger.id, self.gone.id, "x", 10**9, [self.emp.id, self.emp2.id], None, ""):
+            self.assertEqual(self._start(po, employee=bad).status_code, 400, bad)
+        self.assertEqual(self._start(po, "4", employee=self.emp2.id).status_code, 200)
         with tenant_context(self.company):
-            self.assertEqual(people(), {"Yordamchi"})
-        self.assertEqual(self._start(po, "3").status_code, 200)  # tanlanmasa — bosqichning hamma ishlaydigan xodimlari
+            t = self._task(po)
+            self.assertEqual((t.executor_id, list(t.employees.all())), (self.emp2.id, [self.emp2]))
+            self.op_cut.employees.set([self.emp])
+        self.assertEqual(self._start(po, "3", employee=None).status_code, 200)  # bitta xodim — o'zi tanlanadi
         with tenant_context(self.company):
-            self.assertEqual(people(), {"Usta", "Yordamchi"})
-        self.assertEqual(self._start(po, "3", employees=[]).status_code, 200)
+            self.assertEqual(self._task(po).executor_id, self.emp.id)
+            self.op_cut.employees.clear()
+        self.assertEqual(self._start(po, "3", employee=None).status_code, 200)  # xodimsiz bosqich ham boshlanadi
         with tenant_context(self.company):
-            self.assertEqual(people(), {"Usta", "Yordamchi"})
+            self.assertIsNone(self._task(po).executor_id)
+
+    def test_executor_is_automatic_and_stays_single(self):
+        """Tanlangan bitta ijrochi: haq avtomatik shunga; bosqichga yangi xodim qo'shilsa ham o'zgarmaydi; tahrirda almashadi."""
+        from apps.hr.models import PieceworkEntry
+
+        po = self._manual()
+        self.assertEqual(self._start(po, employee=self.emp2.id).status_code, 200)
+        task = self._task(po)
+        url = f"/api/production/tasks/{task.id}/"
+        row = self.api.get(url).json()
+        self.assertEqual((row["executor"], [x["id"] for x in row["assigned"]]), (self.emp2.id, [self.emp2.id]))
+        self.assertEqual({x["id"] for x in row["people"]}, {self.emp.id, self.emp2.id})
+        r = self.api.patch(f"/api/production/operations/{self.op_cut.id}/",
+                           {"employees": [self.emp.id, self.emp2.id, self.stranger.id]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([x["id"] for x in self.api.get(url).json()["assigned"]], [self.emp2.id])
+        self.api.patch(url, {"executor": self.emp.id}, format="json")  # to'g'ridan-to'g'ri o'zgartirib bo'lmaydi
+        # ishchilar: faqat tanlangan ijrochi ko'radi
+        with tenant_context(self.company):
+            role = Role.objects.create(code="w7", name="W7", own_department_only=True, permissions={"production": {"view": True, "edit": True}})
+            users = [User.objects.create_user(username=f"ishchi7{n}", password="Parol12345!", company=self.company, role=role,
+                                              department=self.dep) for n in range(2)]
+            for emp, user in zip((self.emp, self.emp2), users):
+                emp.user = user
+                emp.save()
+        self.assertEqual(self._api(users[0]).get(url).status_code, 404)
+        self.assertEqual(self._api(users[1]).post(url + "complete/", {"qty": "2"}, format="json").status_code, 200)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "3"}, format="json").status_code, 200)  # rahbar — avtomatik
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.emp.id}, format="json").status_code, 400)
+        # ijrochini almashtirish: faqat biriktirilganlardan; eski haq joyida qoladi
+        edit = f"/api/production/jobs/{task.job_id}/edit/"
+        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.gone.id}]}, format="json").status_code, 400)
+        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.emp.id}]}, format="json").status_code, 200)
+        self.assertEqual(self._api(users[1]).get(url).status_code, 404)
+        self.assertEqual(self._api(users[0]).post(url + "complete/", {"qty": "4"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            pay = sorted(PieceworkEntry.objects.filter(task=task).values_list("employee_id", "qty"))
+            self.assertEqual(pay, sorted([(self.emp2.id, D("2")), (self.emp2.id, D("3")), (self.emp.id, D("4"))]))
+            self.emp.is_active = False
+            self.emp.save()
+        r = self.api.post(url + "complete/", {"qty": "1"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ishdan ketgan", r.content.decode())
+        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.stranger.id}]}, format="json").status_code, 200)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1"}, format="json").status_code, 200)
 
     def test_start_only_chosen_fields(self):
         """Bir nechta maydondan faqat bittasini boshlash mumkin; qolgani keyin alohida beriladi."""
@@ -2218,6 +2274,9 @@ class ManualTaskLinkTests(Base):
             self.assertEqual(([f["name"] for f in job["order_files"]], job["client_name"]), (["chizma.pdf"], "Mijoz B"))
             self.assertEqual(D(self.api.get(f"{base}/cost/").json()["total"]), D("0"))
             self._complete(po, "6", extra="8")
+            t = self._task(po)  # ijrochi almashtirildi — keyingi ish haqi unga
+            self.assertEqual(self.api.post(f"/api/production/jobs/{t.job_id}/edit/", {
+                "stages": [{"id": t.id, "employee": self.emp2.id}]}, format="json").status_code, 200)
             self._complete(po, "4", extra="-3", emp=self.emp2)  # 3 tasi qaytarildi
             c = self.api.get(f"{base}/cost/").json()
             self.assertEqual((D(c["materials_total"]), D(c["labor_total"]), D(c["total"])), (D("2500"), D("10000"), D("12500")))
@@ -2373,7 +2432,7 @@ class StageBoardAndScheduleTests(Base):
         self.op_cut.save()
         self.op_cut.employees.set([me, other])
         both = _job_from_stages(self.order, None, [(self.op_cut, D("5"))]).tasks.get()
-        theirs = _job_from_stages(self.order, None, [(self.op_cut, D("5"), [other])]).tasks.get()  # startda faqat boshqasi
+        theirs = _job_from_stages(self.order, None, [(self.op_cut, D("5"), other)]).tasks.get()  # startda faqat boshqasi
         free = _job_from_stages(self.order, None, [(self.op_mount, D("2"))]).tasks.get()  # hech kimga biriktirilmagan
         set_context(None, None)
         api, boss = self._api(User.objects.get(pk=user.pk)), self._api(self.owner)

@@ -326,7 +326,7 @@ export function StagesTab() {
             { name: 'name', label: t("Nomi"), required: true },
             { name: 'unit', label: t("O'lchov birligi"), type: 'select', options: UNITS, noEmpty: true },
             { name: 'piece_rate', label: t("Ishbay stavka, so'm / birlik"), type: 'number' },
-            { name: 'employees', label: t("Bajaruvchi xodimlar (topshiriqda avtomatik tanlanadi, ishbay haq bajargan xodimga)"), type: 'multi', full: true, placeholder: t("+ xodim qo'shish"), options: (emps.data?.results || emps.data || []).map((x) => [x.id, x.full_name]) },
+            { name: 'employees', label: t("Bajaruvchi xodimlar (ish boshlanganda shulardan bittasi tanlanadi, haq shunga yoziladi)"), type: 'multi', full: true, placeholder: t("+ xodim qo'shish"), options: (emps.data?.results || emps.data || []).map((x) => [x.id, x.full_name]) },
             { name: 'default_rate', label: t("Xizmat narxi (smeta B blok)"), type: 'number' },
             { name: 'rate_currency', label: t("Xizmat narxi valyutasi"), type: 'select', options: CUR, noEmpty: true },
             { name: 'description', label: t("Tavsif"), full: true },

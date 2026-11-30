@@ -1598,7 +1598,6 @@
   "bekor": "отменено",
   "hozir": "сейчас",
   "Bajaruvchi xodimlar": "Исполнители",
-  "Bajaruvchi xodimlar (topshiriqda avtomatik tanlanadi, ishbay haq bajargan xodimga)": "Исполнители (подставляются в задание автоматически, сдельная оплата — тому, кто выполнил)",
   "+ xodim qo'shish": "+ добавить сотрудника",
   "+ qo'shish": "+ добавить",
   "+ xodim": "+ сотрудник",
@@ -1687,8 +1686,6 @@
   "−{n} bayram": "−{n} праздн.",
   "Hayit kunlari har yili o'zgaradi — ularni «har yili» belgisisiz qo'shing. Dam olish kuniga tushgan bayram normani kamaytirmaydi.": "Даты хайитов меняются каждый год — добавляйте их без «ежегодно». Праздник, выпавший на выходной, норму не уменьшает.",
   "Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring": "Сотрудник не назначен — назначьте во вкладке «Этапы»",
-  "{s}: bajaruvchilar": "{s}: исполнители",
-  "Kamida bitta xodim tanlangan bo'lishi kerak": "Должен быть выбран хотя бы один сотрудник",
   "Topshiriq xarajati": "Затраты по заданию",
   "Xarajat hali yo'q — bosqich bajarilganda material va ish haqi shu yerda jamlanadi": "Затрат пока нет — материалы и зарплата появятся после выполнения этапа",
   "{t} buyurtma №{n} ga bog'landi": "{t} привязано к заказу №{n}",
@@ -1790,5 +1787,12 @@
   "ishlab chiqarishdan": "с производства",
   "Buyurtma materiallari sotuv narxida qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" = (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.": "Материалы заказа добавлены по цене продажи (списанные в производстве повторно не списываются). «Ishlab chiqarish xizmati» = (сумма договора − позиции − материалы) ÷ м². Излишек записывается в скидку.",
   "Sotuv narxi yo'q, tannarxda olindi": "Нет цены продажи, взята себестоимость",
-  "Material (sotuv narxida)": "Материал (по цене продажи)"
+  "Material (sotuv narxida)": "Материал (по цене продажи)",
+  "{s}: ijrochi": "{s}: исполнитель",
+  "Bitta xodimni tanlang": "Выберите одного сотрудника",
+  "Ijrochi tanlanmagan": "Не выбран исполнитель",
+  "Har bir bosqichga bitta xodimni tanlang": "Выберите одного сотрудника на каждый этап",
+  "Ish boshlanganda tanlangan. Almashtirish: topshiriq → Tahrirlash": "Выбран при запуске. Заменить: задание → Изменить",
+  "Almashtirilsa, keyingi bajarilgan ish haqi yangi ijrochiga yoziladi": "После замены оплата за дальнейшую работу начислится новому исполнителю",
+  "Bajaruvchi xodimlar (ish boshlanganda shulardan bittasi tanlanadi, haq shunga yoziladi)": "Исполнители (при запуске выбирается один из них, оплата начисляется ему)"
 }

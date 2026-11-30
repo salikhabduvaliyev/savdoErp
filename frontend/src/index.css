@@ -1056,6 +1056,8 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
 .sp-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--border-strong); border-radius: 5px; }
 .sp-item.on .sp-mark { border-color: var(--primary); background: var(--primary); color: #fff; }
 .sp-name { min-width: 0; overflow-wrap: anywhere; }
+label.sp-item:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.sp-item input[type="radio"] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
 .sp-empty { margin-top: 4px; color: var(--amber); font-size: 12px; }
 .task-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
 .task-cost > div { display: flex; flex-direction: column; }

@@ -106,8 +106,8 @@ def _job_from_stages(order, process, stages, *, production_order=None, plan_star
         t = ProductionTask(job=job, order=order, position=pos, operation=op, plan_qty=q,
                            deadline=plan_end or (order.plan_date if order else None),
                            planned_date=plan_start or (order.production_date if order else None))
-        if len(st) > 2 and st[2] is not None:
-            t._employees = st[2]
+        if len(st) > 2:
+            t.executor = st[2]  # ish boshlanganda tanlangan bitta xodim
         t.save()
     return job
 
@@ -509,7 +509,14 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, user
                     warehouse=job.materials_warehouse if job else None, date=date, user=user, note=f"{tag} · qaytarildi")
 
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
-    # ijrochi: ko'rsatilgan xodim (rahbar istalgan biriktirilganni tanlaydi); ko'rsatilmasa — yagona biriktirilgan
+    # ijrochi: ish boshlanganda tanlangan bitta xodim — haq avtomatik shunga; tanlanmagan (eski) topshiriqda:
+    # ko'rsatilgan xodim, ko'rsatilmasa — yagona biriktirilgan
+    if task.executor_id:
+        if not task.executor.is_active:
+            raise ValidationError(f"Ijrochi {task.executor.full_name} ishdan ketgan — topshiriqni tahrirlab, ijrochini almashtiring")
+        if employee is not None and employee.pk != task.executor_id:
+            raise ValidationError(f"Bu bosqich ijrochisi — {task.executor.full_name}. Almashtirish uchun topshiriqni tahrirlang")
+        employee = task.executor
     if employee is None:
         assigned = list(task.employees.all()) or list(task.operation.employees.all())
         if len(assigned) == 1:
@@ -757,12 +764,13 @@ def drop_empty_stage_department(dep):
 
 
 def sync_stage_employees(operation, before):
-    """Bosqich xodimlari o'zgarsa — tugamagan topshiriqlarga ham: yangisi qo'shiladi, olib tashlangani chiqariladi."""
+    """Bosqich xodimlari o'zgarsa — tugamagan topshiriqlarga ham: yangisi qo'shiladi, olib tashlangani chiqariladi.
+    Ijrochisi tanlangan topshiriqlar o'zgarmaydi."""
     now = set(operation.employees.values_list("id", flat=True))
     added, removed = now - before, before - now
     if not added and not removed:
         return
-    tasks = (ProductionTask.objects.filter(operation=operation).exclude(status=ProductionTask.Status.DONE)
+    tasks = (ProductionTask.objects.filter(operation=operation, executor__isnull=True).exclude(status=ProductionTask.Status.DONE)
              .exclude(job__status=ProductionJob.Status.CANCELLED))
     for t in tasks:
         if added:

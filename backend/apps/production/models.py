@@ -324,6 +324,8 @@ class ProductionTask(TenantModel, TimeStamped):
     note = models.CharField(max_length=300, blank=True)
     employees = models.ManyToManyField("hr.Employee", blank=True, related_name="assigned_tasks",
                                        help_text="Shu bosqichni bajaradigan xodimlar (ishbay haq ulardan biriga yoziladi)")
+    executor = models.ForeignKey("hr.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="executor_tasks",
+                                 help_text="Ish boshlanganda tanlangan yagona ijrochi: ishni shu ko'radi, haq shunga yoziladi")
 
     class Meta:
         ordering = ["deadline", "position", "id"]
@@ -332,12 +334,16 @@ class ProductionTask(TenantModel, TimeStamped):
         self.department_id = self.operation.department_id
         new = self.pk is None
         super().save(*args, **kwargs)
-        if new:  # bosqichga biriktirilgan xodimlar (start oynasida boshqacha tanlangan bo'lsa — o'sha)
-            emps = getattr(self, "_employees", None)
-            if emps is None:
-                emps = self.operation.people()
+        if new:  # start oynasida tanlangan bitta ijrochi; tanlanmagan bo'lsa (eski usullar) — bosqichning hamma xodimlari
+            emps = [self.executor] if self.executor_id else self.operation.people()
             if emps:
                 self.employees.set(emps)
+
+    def set_executor(self, employee):
+        """Ijrochini almashtirish: keyingi bajarilgan ish haqi yangi ijrochiga (oldin yozilgan haq o'zgarmaydi)."""
+        self.executor = employee
+        self.save(update_fields=["executor", "updated_at"])
+        self.employees.set([employee])
 
     @property
     def unit(self):

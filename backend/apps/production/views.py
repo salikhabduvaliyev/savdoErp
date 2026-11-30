@@ -390,6 +390,19 @@ class TechCardViewSet(viewsets.ModelViewSet):
 
 # =================================================================== ishlab chiqarish buyurtmasi
 
+def _stage_executor(op, raw, required=True):
+    """Bosqichning yagona ijrochisi: faqat biriktirilgan ishlaydigan xodim; bitta bo'lsa — o'zi, bir nechta bo'lsa — tanlash shart."""
+    people = op.people()
+    if raw not in (None, ""):
+        emp = next((e for e in people if str(e.id) == str(raw)), None)
+        if emp is None:
+            raise serializers.ValidationError({"stages": f"{op.name}: faqat shu bosqichga biriktirilgan bitta xodim tanlanadi"})
+        return emp
+    if len(people) > 1 and required:
+        raise serializers.ValidationError({"stages": f"{op.name}: ijrochini tanlang (bitta xodim)"})
+    return people[0] if len(people) == 1 else None
+
+
 class ProductionOrderItemSerializer(serializers.ModelSerializer):
     techcard_name = serializers.CharField(source="techcard.name", read_only=True, default=None)
     process_name = serializers.CharField(source="process.name", read_only=True, default=None)
@@ -694,14 +707,8 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
                 op = Operation.objects.filter(pk=st.get("operation")).first()
                 if op is None:
                     raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
-                emps = None
-                if isinstance(st.get("employees"), list):
-                    people = {e.id: e for e in op.people()}
-                    ids = [int(x) if str(x).isdigit() else 0 for x in st["employees"]]
-                    if any(x not in people for x in ids):
-                        raise serializers.ValidationError({"stages": f"{op.name}: faqat shu bosqichga biriktirilgan xodim tanlanadi"})
-                    emps = [people[x] for x in dict.fromkeys(ids)] or None  # bo'sh — bosqichning hamma xodimlari
-                stages.append((op, Decimal(str(st.get("qty") or 0)), emps))
+                st_qty = Decimal(str(st.get("qty") or 0))
+                stages.append((op, st_qty, _stage_executor(op, st.get("employee"), required=st_qty > 0)))
             rows.append({"item": item, "qty": qty, "stages": stages,
                          "process": TechProcess.objects.filter(pk=r.get("process")).first() if r.get("process") else None})
         allow = bool(d.get("allow_negative")) or SystemSettings.load().production_without_stock
@@ -768,13 +775,21 @@ class TaskSerializer(serializers.ModelSerializer):
     assigned = serializers.SerializerMethodField()
 
     def get_assigned(self, obj):
-        """Topshiriqqa biriktirilganlar + bosqichning hozirgi xodimlari (keyin qo'shilganlar ham)."""
+        """Tanlangan ijrochi (yagona); tanlanmagan bo'lsa — topshiriqqa biriktirilganlar + bosqichning hozirgi xodimlari."""
+        if obj.executor_id:
+            return [{"id": obj.executor_id, "name": obj.executor.full_name}]
         out, seen = [], set()
         for e in list(obj.employees.all()) + list(obj.operation.employees.all()):
             if e.id not in seen:
                 seen.add(e.id)
                 out.append({"id": e.id, "name": e.full_name})
         return out
+    people = serializers.SerializerMethodField()
+
+    def get_people(self, obj):
+        """Ijrochi qilib tanlash mumkin bo'lganlar (topshiriqni tahrirlashda)."""
+        return [{"id": e.id, "name": e.full_name} for e in obj.operation.people()]
+
     department_name = serializers.CharField(source="department.name", read_only=True)
     unit = serializers.CharField(source="operation.get_unit_display", read_only=True)
     piece_rate = serializers.DecimalField(source="operation.piece_rate", max_digits=18, decimal_places=2, read_only=True)
@@ -794,12 +809,12 @@ class TaskSerializer(serializers.ModelSerializer):
         model = ProductionTask
         fields = ["flow",
             "id", "job", "job_number", "job_title", "position", "order", "order_number", "client_name", "operation",
-            "operation_name", "operation_employee", "assigned", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
+            "operation_name", "operation_employee", "assigned", "executor", "people", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
             "remaining", "defect_qty", "status", "status_display", "progress", "deadline", "planned_date",
             "is_overdue", "overdue_days", "started_at", "finished_at", "blocked_reason", "drawing", "note", "materials",
             "order_files",
         ]
-        read_only_fields = ["department", "status", "started_at", "finished_at", "blocked_reason", "done_qty", "defect_qty"]
+        read_only_fields = ["department", "status", "started_at", "finished_at", "blocked_reason", "done_qty", "defect_qty", "executor"]
 
     def get_client_name(self, obj):
         if obj.order_id:
@@ -964,7 +979,7 @@ class JobViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def edit(self, request, pk=None):
-        """Tahrirlash: {plan_start, plan_end, note, stages: [{id, plan_qty, deadline}]}"""
+        """Tahrirlash: {plan_start, plan_end, note, stages: [{id, plan_qty, deadline, employee}]}"""
         job = self.get_object()
         if job.status in (ProductionJob.Status.DONE, ProductionJob.Status.CANCELLED):
             raise serializers.ValidationError({"detail": "Yopilgan topshiriqni tahrirlab bo'lmaydi"})
@@ -991,6 +1006,8 @@ class JobViewSet(viewsets.ModelViewSet):
                 if "deadline" in st:
                     t.deadline = parse(st.get("deadline"))
                 t.save()
+                if st.get("employee") and str(st["employee"]) != str(t.executor_id) and t.status != ProductionTask.Status.DONE:
+                    t.set_executor(_stage_executor(t.operation, st["employee"]))
                 if t.done_qty >= t.plan_qty and t.status != ProductionTask.Status.DONE:
                     t.status = ProductionTask.Status.DONE
                     t.save(update_fields=["status", "updated_at"])
@@ -1041,7 +1058,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        qs = (ProductionTask.objects.select_related("order__client", "operation", "department", "job__techcard__product",
+        qs = (ProductionTask.objects.select_related("order__client", "operation", "department", "job__techcard__product", "executor",
                                                     "job__order__client", "job__production_order__client", "job__po_item")
               .prefetch_related("job__tasks__department", "job__techcard__materials__material", "job__tasks__operation",
                                 "order__estimates__materials__material", "order__reservations"))
@@ -1074,7 +1091,9 @@ class TaskViewSet(viewsets.ModelViewSet):
         """Ijrochi: so'rovda ko'rsatilgan → yagona biriktirilgan → bo'lim ekranida o'zi (biriktirilganlar ichida bo'lsa)."""
         emp_id = self.request.data.get("employee")
         user = self.request.user
-        if task is not None and user.own_department_only:
+        if task is not None and task.executor_id and not emp_id:
+            return task.executor  # ish boshlanganda tanlangan — avtomatik
+        if task is not None and not task.executor_id and user.own_department_only:
             me = getattr(user, "employee", None)  # ishchi o'zi bosadi — haq faqat o'ziga yoziladi
             if me is not None and (task.employees.filter(pk=me.pk).exists() or task.operation.employees.filter(pk=me.pk).exists()):
                 return me

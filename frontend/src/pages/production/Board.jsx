@@ -90,7 +90,7 @@ function TaskCard({ t, onDone, employees, me, worker }) {
               <button onClick={() => setDone(String(Math.min(ready, amount + 1)))}>+</button>
               <span className="muted">{unit}</span>
             </div>
-            <select className="emp-select" value={emp} disabled={self || assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
+            <select className="emp-select" value={emp} disabled={self || assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={t.executor ? tr("Ish boshlanganda tanlangan. Almashtirish: topshiriq → Tahrirlash") : tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
               <option value="">{tr('Ijrochi: tanlanmagan')}</option>
               {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
             </select>

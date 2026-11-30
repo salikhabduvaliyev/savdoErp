@@ -1,5 +1,5 @@
 // Ishlab chiqarish buyurtmalari (MoySklad "Заказы на производство"): forma, karta, ishni boshlash, tarix
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
@@ -69,24 +69,22 @@ function ProdOrderForm({ item, onClose, onSaved }) {
   )
 }
 
-/* Bosqichni kim bajaradi: faqat shu bosqichga biriktirilganlar, bosib tanlanadi (kamida bittasi qoladi) */
-function StagePeople({ people, value, onChange, stage }) {
+/* Bosqichni kim bajaradi: biriktirilganlardan bittasi (haq avtomatik shunga yoziladi); bitta bo'lsa o'zi tanlanadi */
+function StagePerson({ people, value, onChange, stage }) {
+  const name = useId()
   if (!people.length) return <div className="sp-empty">{tr("Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring")}</div>
-  const sel = people.filter((p) => !value || value.includes(p.id)).map((p) => p.id)
   return (
-    <div className="stage-people" role="group" aria-label={tr('{s}: bajaruvchilar', { s: stage })}>
+    <div className="stage-people" role="radiogroup" aria-label={tr('{s}: ijrochi', { s: stage })}>
       {people.map((p) => {
-        const on = sel.includes(p.id)
-        const last = on && sel.length === 1
+        const on = String(value) === String(p.id)
         return (
-          <button key={p.id} type="button" className={'sp-item' + (on ? ' on' : '')} aria-pressed={on} disabled={last}
-            title={last ? (people.length > 1 ? tr('Kamida bitta xodim tanlangan bo\'lishi kerak') : p.name) : p.name}
-            onClick={() => onChange(on ? sel.filter((x) => x !== p.id) : [...sel, p.id])}>
-            <span className="sp-mark">{on && <Icon name="check" size={12} strokeWidth={3} />}</span>
+          <label key={p.id} className={'sp-item' + (on ? ' on' : '')}>
+            <input type="radio" name={name} checked={on} onChange={() => onChange(p.id)} />
             <span className="sp-name">{p.name}</span>
-          </button>
+          </label>
         )
       })}
+      {!value && <div className="small amber">{tr('Bitta xodimni tanlang')}</div>}
     </div>
   )
 }
@@ -210,6 +208,12 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const chosen = open.filter((i) => rows[i.id].on && filled(i))
   const later = open.filter((i) => !chosen.includes(i))
   const needWh = chosen.some((i) => i.techcard)
+  // bosqichning yagona ijrochisi: biriktirilgan bitta bo'lsa — o'zi, bir nechta bo'lsa — tanlangani
+  const peopleOf = (st) => opList.find((o) => String(o.id) === String(st.operation))?.people || []
+  const personOf = (st) => { const p = peopleOf(st); return p.length === 1 ? p[0].id : p.some((x) => x.id === st.employee) ? st.employee : '' }
+  const unassigned = chosen.filter((i) => !i.techcard).flatMap((i) => rows[i.id].stages
+    .filter((st) => Number(st.qty) > 0 && peopleOf(st).length > 1 && !personOf(st))
+    .map((st) => `${i.product_name} — ${opList.find((o) => String(o.id) === String(st.operation))?.name}`))
   const start = async () => {
     setBusy(true)
     setError(null)
@@ -217,7 +221,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       const { data } = await api.post(`/production/orders/${po.id}/start/`, {
         materials_warehouse: needWh ? mw : null, products_warehouse: needWh ? pw : null,
         items: chosen.map((i) => ({ item: i.id, qty: rows[i.id].qty, process: rows[i.id].process || null,
-          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, ...(st.employees ? { employees: st.employees } : {}) })) })),
+          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, employee: personOf(st) || null })) })),
       })
       toast(tr('Ish boshlandi: {n} ta topshiriq', { n: data.created }))
       onStarted()
@@ -270,8 +274,8 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                               <span className="po-stage-in"><NumInput className="cell num" value={st.qty}
                                 onChange={(e) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />
                                 <span className="small muted">{tr(op?.unit_display || '')}</span></span>
-                              <StagePeople people={op?.people || []} value={st.employees} stage={op?.name || ''}
-                                onChange={(v) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, employees: v } : x)) })} />
+                              {ops.data && <StagePerson people={peopleOf(st)} value={personOf(st)} stage={op?.name || ''}
+                                onChange={(v) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, employee: v } : x)) })} />}
                             </div>
                           )
                         })}
@@ -293,9 +297,11 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       {chosen.length > 0 && later.length > 0 && (
         <p className="hint">{tr('Keyin beriladi')}: <b>{later.map((i) => i.product_name).join(', ')}</b></p>
       )}
+      {unassigned.length > 0 && <p className="small amber">{tr('Ijrochi tanlanmagan')}: <b>{unassigned.join(', ')}</b></p>}
       <div className="form-actions">
         <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
-        <button className="btn success" title={chosen.length ? '' : tr('Kamida bitta ishga texjarayon tanlang')} disabled={busy || !chosen.length} onClick={start}>
+        <button className="btn success" title={!chosen.length ? tr('Kamida bitta ishga texjarayon tanlang') : unassigned.length ? tr('Har bir bosqichga bitta xodimni tanlang') : ''}
+          disabled={busy || !ops.data || !chosen.length || unassigned.length > 0} onClick={start}>
           <Icon name="check" size={16} /> {tr('Ishni boshlash')} {chosen.length > 0 && `(${chosen.length})`}
         </button>
       </div>

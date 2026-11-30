@@ -137,7 +137,7 @@ export default function Estimate({ order }) {
 
       <div className="card">
         <div className="card-head"><h3>{t("A. Materiallar (ombordan)")}</h3>{blockTotal(A)}</div>
-        <table className="t">
+        <table className="t est-t">
           <thead><tr><th>{t("Material")}</th><th className="num">{t("Omborda")}</th><th className="num">{t("Sarf")}</th><th className="num">{t("Chiqindi, %")}</th><th className="num">{t("Narx")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th><th /></tr></thead>
           <tbody>
             {A.rows.map((r) => (
@@ -160,7 +160,7 @@ export default function Estimate({ order }) {
 
       <div className="card">
         <div className="card-head"><h3>{t("B. Xizmatlar (operatsiyalar)")}</h3>{blockTotal(B)}</div>
-        <table className="t">
+        <table className="t est-t">
           <thead><tr><th>{t("Xizmat")}</th><th>{t("Bo'lim")}</th><th>{t("Xodim")}</th><th className="num">{t("Miqdor")}</th><th>{t("Birlik")}</th><th className="num">{t("Tarif")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th><th /></tr></thead>
           <tbody>
             {B.rows.map((r) => (
@@ -193,7 +193,7 @@ export default function Estimate({ order }) {
           <h3>{t("C. Biriktirilgan xarajatlar")} <span className="muted small">{t("(Moliyadan — sana va summa bitta manbadan)")}</span></h3>
           {blockTotal(C)}
         </div>
-        <table className="t">
+        <table className="t est-t">
           <thead><tr><th>{t("Xarajat")}</th><th>{t("Sana")}</th><th>{t("Valyuta")}</th><th className="num">{t("Summa")}</th></tr></thead>
           <tbody>
             {C.rows.map((r) => (
@@ -206,7 +206,7 @@ export default function Estimate({ order }) {
 
       <div className="card">
         <div className="card-head"><h3>{t("D. Ish haqi ulushi (xizmatlar va topshiriqlar)")}</h3>{blockTotal(Dd)}</div>
-        <table className="t">
+        <table className="t est-t">
           <thead><tr><th>{t('Xodim')}</th><th>{t('Ish')}</th><th>{t('Manba')}</th><th>{t('Sana')}</th><th className="num">{t('Miqdor')}</th><th className="num">{t('Stavka')}</th><th className="num">{t('Summa')}</th></tr></thead>
           <tbody>
             {Dd.rows.map((r) => (
@@ -225,7 +225,7 @@ export default function Estimate({ order }) {
       {data.blocks.P?.rows.length > 0 && (
         <div className="card">
           <div className="card-head"><h3>{t("P. Pozitsiyalar tannarxi (tovar va mahsulotlar)")}</h3>{blockTotal(data.blocks.P)}</div>
-          <table className="t">
+          <table className="t est-t">
             <thead><tr><th>{t('Nomi')}</th><th className="num">{t('Miqdor')}</th><th className="num">{t("Jo'natilgan")}</th><th>{t('Asos')}</th><th className="num">{t('1 birlik tannarxi')}</th><th className="num">{t('Tannarx')}</th></tr></thead>
             <tbody>
               {data.blocks.P.rows.map((r) => (
@@ -243,7 +243,7 @@ export default function Estimate({ order }) {
       {data.blocks.X?.rows.length > 0 && (
         <div className="card">
           <div className="card-head"><h3>{t("A+. Qo'shimcha materiallar (ishlab chiqarishda sarflangan)")}</h3>{blockTotal(data.blocks.X)}</div>
-          <table className="t">
+          <table className="t est-t">
             <thead><tr><th>{t('Material')}</th><th className="num">{t('Miqdor')}</th><th>{t('Valyuta')}</th><th className="num">{t('Summa')}</th></tr></thead>
             <tbody>
               {data.blocks.X.rows.map((r) => (
@@ -263,12 +263,18 @@ export default function Estimate({ order }) {
             <tr><td>{t('Ish haqi (ishbay, D)')}</td><td className="num">{money(sm.labor, data.currency)}</td></tr>
             <tr><td>{t('Xarajatlar (C)')}</td><td className="num">{money(sm.expenses, data.currency)}</td></tr>
             {Number(sm.goods) > 0 && <tr><td>{t('Tovar va mahsulotlar (P)')}</td><td className="num">{money(sm.goods, data.currency)}</td></tr>}
+            {Math.abs(Number(sm.fact_diff)) >= 1 && <tr><td>{t("Ombordagi haqiqiy sarf bilan farqi")}</td><td className="num">{money(sm.fact_diff, data.currency, { sign: true })}</td></tr>}
+            {Number(sm.service_norm) > 0 && <tr><td>{t("Xizmat kirim narxi × kv (ish haqi va xarajat yozilmagan)")}</td><td className="num">{money(sm.service_norm, data.currency)}</td></tr>}
             <tr className="bold"><td>{t('Jami tannarx')}</td><td className="num">{money(data.cost, data.currency)}</td></tr>
             <tr><td>{t('Shartnoma summasi')}</td><td className="num">{money(data.amount, data.currency)}</td></tr>
+            {data.sold_total !== null && Math.abs(Number(data.sold_total) - Number(data.amount)) >= 1 && (
+              <tr className="amber"><td>{t('Sotuv summasi (foyda shundan)')}</td><td className="num">{money(data.sold_total, data.currency)}</td></tr>
+            )}
             <tr className={'bold big ' + (profit < 0 ? 'red' : 'green')}><td>{t('Sof foyda')} · {t('rentabellik')} {data.margin_pct}%</td><td className="num">{money(data.profit, data.currency)}</td></tr>
           </tbody>
         </table>
         {Object.keys(data.total).length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{t("Tannarx (valyuta bo'yicha)")}: <MoneyBag bag={data.total} inline /></div>}
+        {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.")}</div>}
         <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Xizmatlar + Ish haqi + Xarajatlar + Tovarlar). A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>
     </>

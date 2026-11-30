@@ -25,7 +25,7 @@ COSTING_PREFETCH = (
     "estimates__materials__material", "estimates__services__operation__department",
     "transactions__category", "transactions__supplier",
     "tasks__piecework__employee", "tasks__operation", "tasks__job",
-    "items__product__stocks", "sale_items__sale",
+    "items__product__stocks", "sale_items__sale", "sales__items__product",
 )
 
 
@@ -81,6 +81,8 @@ def order_costing(order: Order) -> dict:
     for t in order.transactions.all():
         if t.direction != Transaction.Direction.OUT or (t.category_id and not t.category.affects_profit):
             continue
+        if t.kind == Transaction.Kind.SALARY and t.employee_id:
+            continue  # xodimga to'lov — hisoblangan haq (D) to'lovi, xarajat sifatida qayta qo'shilmaydi
         c_bag.add(t.amount, t.currency)
         c_conv += t.order_amount or ZERO
         c_rows.append({
@@ -146,14 +148,22 @@ def order_costing(order: Order) -> dict:
         return None, prod.currency, None
 
     sale_items = list(order.sale_items.all())
+    left = {}  # tovar bo'yicha sotilgan, hali pozitsiyaga taqsimlanmagan [miqdor, tannarx]
+    for s in sale_items:
+        if s.product_id and s.sale.status == Sale.Status.COMPLETED:
+            r = left.setdefault(s.product_id, [ZERO, ZERO])
+            r[0] += s.qty
+            r[1] += s.cost_amount  # sotuv valyutasi = buyurtma valyutasi
     pending = []  # tannarxi smetadan olinadigan qatorlar
     for it in order.items.all():
         prod = it.product
         if not prod or not prod.is_stocked:
             continue
-        shipped = [s for s in sale_items if s.product_id == prod.id and s.sale.status == Sale.Status.COMPLETED]
-        sh_qty = sum((s.qty for s in shipped), ZERO)
-        sh_cost = sum((s.cost_amount for s in shipped), ZERO)  # sotuv valyutasi = buyurtma valyutasi
+        pool = left.setdefault(prod.id, [ZERO, ZERO])
+        sh_qty = min(pool[0], Decimal(it.qty))
+        sh_cost = pool[1] * sh_qty / pool[0] if pool[0] else ZERO
+        pool[0] -= sh_qty
+        pool[1] -= sh_cost
         rest = max(ZERO, Decimal(it.qty) - sh_qty)
         unit, unit_cur, basis = (ZERO, cur, None) if not rest else unit_cost(prod)
         row = {"id": it.id, "name": prod.name, "unit": prod.get_unit_display(), "qty": str(it.qty),
@@ -210,8 +220,42 @@ def order_costing(order: Order) -> dict:
 
     total_bag = a_bag + x_bag + b_bag + c_bag + d_bag + p_bag
     cost = a_conv + x_conv + b_conv + c_conv + d_conv + p_conv
-    profit = order.amount - cost
-    margin = (profit / order.amount * 100) if order.amount else ZERO
+
+    # Sotilgan buyurtma: material va tovarlar — ombordan haqiqatda chiqqani bo'yicha (reja bilan farqi alohida qator).
+    # Ombor harakati umuman yo'q smeta materiali (hisobi yuritilmagan) smeta narxida qoladi.
+    sold = [s for s in order.sales.all() if s.status == Sale.Status.COMPLETED]
+    revenue, fact_diff, norm_cost = order.amount, ZERO, ZERO
+    if sold:
+        revenue = sum((i.amount for s in sold for i in s.items.all()), ZERO) - sum((s.discount or ZERO for s in sold), ZERO)
+        real, used, sold_qty, pos_qty = {}, set(), {}, {}
+        moves = [m for m in order_material_moves(order).select_related("job") if not (m.job_id and m.job.techcard_id)]
+        used.update(m.material_id for m in moves)
+        moves += list(StockMove.objects.filter(sale__in=sold, doc__isnull=True))
+        for mv in moves:
+            sign = 1 if mv.type == StockMove.Type.OUT else -1
+            real[mv.material_id] = real.get(mv.material_id, ZERO) + sign * conv(mv.qty * mv.price, mv.currency, mv.date)
+        for s in sold:
+            for i in s.items.all():
+                if i.product_id:
+                    sold_qty[i.product_id] = sold_qty.get(i.product_id, ZERO) + i.qty
+        for it in order.items.all():
+            if it.product_id:
+                pos_qty[it.product_id] = pos_qty.get(it.product_id, ZERO) + it.qty
+        fact = sum((max(ZERO, v) for v in real.values()), ZERO)
+        for m in (estimate.materials.all() if estimate else []):
+            tracked = m.material_id in used or sold_qty.get(m.material_id, ZERO) > pos_qty.get(m.material_id, ZERO)
+            if not tracked:
+                fact += conv(m.amount, m.currency, order.date)
+        fact_diff = fact - (a_conv + x_conv + p_conv)
+        if not (b_conv or c_conv or d_conv):
+            # ish haqi ham, xarajat ham yozilmagan — xizmatning kirim narxi × miqdor
+            norm_cost = sum((conv(i.qty * i.product.purchase_price, i.product.currency, s.date)
+                             for s in sold for i in s.items.all() if i.product_id and not i.product.is_stocked), ZERO)
+        if q2(fact_diff) or norm_cost:
+            total_bag.add(fact_diff + norm_cost, cur)
+        cost += fact_diff + norm_cost
+    profit = revenue - cost
+    margin = (profit / revenue * 100) if revenue else ZERO
     try:
         rate = str(get_rate(order.date))
     except RateNotFound:
@@ -233,7 +277,9 @@ def order_costing(order: Order) -> dict:
             "X": {"rows": x_rows, "total": x_bag.as_dict(), "converted": str(q2(x_conv))},
         },
         "summary": {"materials": str(q2(a_conv + x_conv)), "services": str(q2(b_conv)), "labor": str(q2(d_conv)),
-                    "expenses": str(q2(c_conv)), "goods": str(q2(p_conv))},
+                    "expenses": str(q2(c_conv)), "goods": str(q2(p_conv)),
+                    "fact_diff": str(q2(fact_diff)), "service_norm": str(q2(norm_cost))},
+        "sold_total": str(q2(revenue)) if sold else None,
         "total": total_bag.as_dict(),
         "cost": str(q2(cost)),
         "amount": str(q2(order.amount)),

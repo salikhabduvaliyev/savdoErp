@@ -1743,5 +1743,20 @@
   "sotilganda oylikka yoziladi": "начислится в зарплату при продаже",
   "Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (jami kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".": "Тариф для полей заказа типа «Сотрудники» (например, бригада монтажа). При продаже заказа общая сумма (всего м² × тариф) делится поровну между сотрудниками поля, попадает в зарплатную ведомость и в блок D себестоимости. При первом вводе тарифа рассчитываются и заказы, проданные в текущем и прошлом месяце; дальнейшие изменения действуют только на новые продажи. Новое поле: Поля → тип «Сотрудники».",
   "Olingan va ushlangan": "Получено и удержано",
-  "Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling": "Заказ продан — сумму изменить нельзя. Чтобы изменить, снимите отметку «Проведено» в продаже"
+  "Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling": "Заказ продан — сумму изменить нельзя. Чтобы изменить, снимите отметку «Проведено» в продаже",
+  "Ombordagi haqiqiy sarf bilan farqi": "Разница с фактическим расходом со склада",
+  "Xizmat kirim narxi × kv (ish haqi va xarajat yozilmagan)": "Закупочная цена услуги × м² (зарплата и расходы не внесены)",
+  "Sotuv summasi (foyda shundan)": "Сумма продажи (прибыль от неё)",
+  "Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Foyda Foydalilik va Foyda-zarar hisobotlaridagi bilan bir xil.": "Заказ продан: материалы и товары — по фактической себестоимости списания. Прибыль совпадает с отчётами «Прибыльность» и «Прибыли и убытки».",
+  "Foyda = sotuv − haqiqiy tannarx (material + ish haqi + montaj + buyurtma xarajatlari). Xizmat kirim narxi faqat buyurtmada ish haqi va xarajat yozilmagan bo'lsa ishlatiladi. Ijara, oklad kabi umumiy xarajatlar — Moliya → Foyda va zarar.": "Прибыль = продажа − фактическая себестоимость (материалы + зарплата + монтаж + расходы заказа). Закупочная цена услуги применяется, только если в заказе нет зарплаты и расходов. Общие расходы (аренда, оклады) — в разделе Финансы → Прибыли и убытки.",
+  "Tushum va tannarx buyurtma sotilganda hisoblanadi (Foydalilik bilan bir xil). Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish haqi — buyurtma tannarxida.": "Выручка и себестоимость учитываются при продаже заказа (как в «Прибыльности»). Оклады и KPI — по начислению; выплата сотруднику из кассы второй раз расходом не считается. Оплата выполненной работы — в себестоимости заказа.",
+  "Hali sotilmagan buyurtmalar: {n}": "Ещё не проданные заказы: {n}",
+  "Kutilayotgan foyda": "Ожидаемая прибыль",
+  "sotilganda tushum va foydaga qo'shiladi": "войдут в выручку и прибыль после продажи",
+  "so'mdagi sotuvlar · USD sotuvlar: {n}": "продажи в сумах · продажи в USD: {n}",
+  "Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.": "Синий — выручка, зелёный — прибыль (красный — убыток). По месяцу продажи, каждая продажа в своей валюте.",
+  "Sotilgan buyurtmalar": "Проданные заказы",
+  "Oylik: oklad va KPI (hisoblangan)": "Зарплата: оклады и KPI (начислено)",
+  "Buyurtmasiz topshiriqlar (T-…)": "Задания без заказа (T-…)",
+  "Bekor qilingan buyurtmalar": "Отменённые заказы"
 }

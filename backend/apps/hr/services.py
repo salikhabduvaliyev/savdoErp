@@ -139,6 +139,51 @@ def payroll(month):
     }
 
 
+def wages_start():
+    """Ish haqi hisoblash bo'yicha xarajat boshlanadigan sana — kompaniya tizimga kirgan oy boshi."""
+    from django.utils import timezone
+
+    from apps.core.models import Company
+    from apps.core.tenancy import current_company_id
+
+    c = Company.objects.filter(pk=current_company_id()).first()
+    return timezone.localtime(c.created_at).date().replace(day=1) if c else timezone.localdate().replace(day=1)
+
+
+def payroll_employee_ids():
+    """Oyligi tizimda hisoblanadigan xodimlar — ularga to'lov yangi xarajat emas, hisoblangan haqning to'lovi."""
+    ids = set(Employee.objects.exclude(pay_system=Employee.PaySystem.PIECE).filter(base_salary__gt=0).values_list("pk", flat=True))
+    ids |= set(PieceworkEntry.objects.values_list("employee_id", flat=True))
+    ids |= set(KpiResult.objects.filter(employee__isnull=False).values_list("employee_id", flat=True))
+    ids |= set(PayrollAdjustment.objects.filter(kind=PayrollAdjustment.Kind.BONUS).values_list("employee_id", flat=True))
+    return ids
+
+
+def wage_expense(date_from, date_to):
+    """Davrda hisoblangan oklad + KPI va mukofot − ushlanma (so'm). Bajarilgan ish haqi bu yerda emas — u buyurtma
+    tannarxida. To'liq bo'lmagan oy ish kunlari ulushida olinadi."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.core.models import SystemSettings
+
+    cfg = SystemSettings.load()
+    today = timezone.localdate()
+    date_from, stop = max(date_from, wages_start()), min(date_to, today)
+    total, m = ZERO, date_from.replace(day=1)
+    while m <= stop:
+        start, end = month_range(m)
+        t = payroll(start)["totals"]
+        value = Decimal(t["salary"]) + Decimal(t["bonus"]) - Decimal(t["deduction"])
+        upto = min(end, today + timedelta(days=1))
+        whole = work_days(start, upto, cfg.week_days, cfg.holidays)
+        part = work_days(max(start, date_from), min(upto, stop + timedelta(days=1)), cfg.week_days, cfg.holidays)
+        total += value * part / whole if whole else value
+        m = end
+    return q2(total)
+
+
 @transaction.atomic
 def accrue_order_tariffs(order, sale, fields=None):
     """Buyurtma sotilganda: umumiy summa = jami kv × tarif, "Xodimlar" maydonidagi xodimlarga teng taqsimlanadi.

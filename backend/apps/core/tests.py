@@ -1249,6 +1249,205 @@ class OrderSalePresetTests(Base):
             self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("6"))  # qayta chiqim yo'q
 
 
+class ProfitConsistencyTests(Base):
+    """Foyda hamma joyda bir xil: smeta, sotuv, Foydalilik, Dashboard, Foyda va zarar."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import CustomField, FieldTariff
+        from apps.hr.models import Employee
+
+        Order.objects.all().delete()
+        CustomField.objects.create(entity="order", key="field", name="Шартнома суммаси", type="number", main=True)
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", production=True)
+        crew = CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees")
+        FieldTariff.objects.create(field=crew, rate=10000)
+        self.usta = Employee.objects.create(full_name="Usta", pay_system="piece")
+        self.montajchi = Employee.objects.create(full_name="Montajchi", pay_system="piece")
+        self.op_cut.piece_rate = 40000
+        self.op_cut.save()
+        self.op_cut.employees.set([self.usta])
+        self.kassa = Account.objects.create(name="Kassa 2", currency="UZS", opening_balance=0)
+        self.transport, _ = ExpenseCategory.objects.get_or_create(name="Transport", defaults={"affects_profit": True})
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=1000))
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def _order(self, contract="10000000", kv="50", items=(), crew=True):
+        r = self.api.post("/api/orders/", {"client": self.client_obj.id, "currency": "UZS", "plan_date": str(T), "items": list(items),
+                                           "extra": {"field": contract, "pvx": kv, "montaj": [self.montajchi.id] if crew else []}},
+                          format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _produce(self, po, qty="50"):
+        r = self.api.post(f"/api/production/orders/{po}/start/", {"items": [
+            {"item": self.api.get(f"/api/production/orders/{po}/").json()["items"][0]["id"], "qty": qty,
+             "stages": [{"operation": self.op_cut.id, "qty": qty}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        with tenant_context(self.company):
+            task = ProductionTask.objects.get(job_id=r.json()["jobs"][0])
+        r = self.api.post(f"/api/production/tasks/{task.id}/complete/", {
+            "qty": qty, "extra_materials": [{"material": self.oyna.id, "qty": "20"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def _sell(self, o):
+        pre = self.api.get(f"/api/orders/{o['id']}/sale_preset/").json()
+        items = [{"product": i["product"], "qty": i["qty"], "price": i["price"]} for i in o["items"]]
+        items += [{"product": m["product"], "qty": m["qty"], "price": m["price"]} for m in pre["materials"]]
+        items.append({"product": pre["service"]["product"], "qty": pre["service"]["qty"], "price": pre["service"]["price"]})
+        r = self.api.post("/api/sales/from_order/", {"order": o["id"], "warehouse": self.wh.id, "items": items,
+                                                     "discount": pre["discount"]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _expense(self, amount, **kw):
+        with tenant_context(self.company):
+            return Transaction.objects.create(**{"account": self.kassa, "kind": "expense", "category": self.transport,
+                                                 "amount": amount, "date": T, **kw})
+
+    def _pnl(self):
+        rows = self.api.get("/api/finance/pnl/", {"date_from": str(T), "date_to": str(T), "currency": "UZS"}).json()["rows"]
+        return {r["key"]: D(r["amount"]) for r in rows}
+
+    def _check(self, revenue, cost, order=None, sale=None):
+        """Barcha hisobotlarda bir xil tushum va tannarx."""
+        period = {"date_from": str(T), "date_to": str(T)}
+        for by in ("product", "client", "seller"):
+            t = self.api.get("/api/sales/profitability/", {**period, "by": by, "currency": "UZS"}).json()
+            self.assertEqual((D(t["totals"]["revenue"]), D(t["totals"]["cost"])), (D(revenue), D(cost)), by)
+            self.assertEqual(sum(D(r["cost"]) for r in t["rows"]), D(cost))
+        pnl = self._pnl()
+        self.assertEqual((pnl["revenue"], pnl["cogs"]), (D(revenue), D(cost)))
+        plain = self.api.get("/api/finance/pnl/", period).json()
+        self.assertEqual((D(plain["revenue"]["UZS"]), D(plain["cost"]["UZS"])), (D(revenue), D(cost)))
+        self.assertEqual(D(plain["net_profit"]["UZS"]), pnl["net"])
+        dash = self.api.get("/api/dashboard/director/", period).json()
+        self.assertEqual((D(dash["revenue"]["UZS"]), D(dash["cost"]["UZS"])), (D(revenue), D(cost)))
+        self.assertEqual(D(dash["monthly"][-1]["profit"]["UZS"]), D(revenue) - D(cost))
+        if order:
+            c = self.api.get(f"/api/orders/{order['id']}/costing/").json()
+            self.assertEqual((D(c["cost"]), D(c["profit"])), (D(cost), D(revenue) - D(cost)))
+        if sale:
+            s = self.api.get(f"/api/sales/{sale['id']}/").json()
+            self.assertEqual((D(s["cost"]), sum(D(i["cost_amount"]) for i in s["items"])), (D(cost), D(cost)))
+        return dash
+
+    def test_same_profit_everywhere(self):
+        o = self._order(items=[{"product": self.oyna.id, "qty": "5", "price": "2000"}])
+        po = self.api.post(f"/api/orders/{o['id']}/send_to_production/").json()["production_order"]
+        self._produce(po)  # ish haqi 50 × 40 000 = 2 000 000; qo'shimcha material 20 × 1 000
+        self._expense(100000, order_id=o["id"])
+        # sotilmagan — hech qayerda tushum emas, dashboardda "kutilayotgan"
+        dash = self._check(0, 0)
+        self.assertEqual((dash["pending"]["count"], D(dash["pending"]["amount"]["UZS"])), (1, D("10000000")))
+        plan = self.api.get(f"/api/orders/{o['id']}/costing/").json()
+        self.assertEqual(D(plan["cost"]), D("2125000"))  # 20 000 + 2 000 000 + 100 000 + pozitsiya 5 000
+        sale = self._sell(o)
+        # bitta tovar ham pozitsiyada (5), ham materialda (20): 25 × 1 000, ikki marta emas; montaj 50 × 10 000
+        cost = D("25000") + D("2000000") + D("500000") + D("100000")
+        dash = self._check("10000000", cost, o, sale)
+        self.assertEqual(dash["pending"]["count"], 0)
+        self.assertEqual(D(dash["best_orders"][0]["profit"]), D("10000000") - cost)
+        # sotuvdan keyin yozilgan xarajat va montaj o'zgarishi ham darhol hisobga olinadi
+        self._expense(50000, order_id=o["id"])
+        self._check("10000000", cost + 50000, o, sale)
+        self.api.patch(f"/api/orders/{o['id']}/", {"extra": {"montaj": []}}, format="json")
+        self._check("10000000", cost + 50000 - 500000, o, sale)
+        # xizmat yo'q qatorga ham, chegirmaga ham bog'liq emas: belgi olinsa — hammasi nolga qaytadi
+        self.api.post(f"/api/sales/{sale['id']}/unpost/")
+        self._check(0, 0)
+
+    def test_wage_payment_is_not_second_expense(self):
+        """Xodimga kassadan to'lov — hisoblangan haq to'lovi: foydadan ikkinchi marta ayirilmaydi."""
+        from apps.hr.models import Employee
+
+        o = self._order(crew=False)
+        po = self.api.post(f"/api/orders/{o['id']}/send_to_production/").json()["production_order"]
+        self._produce(po)
+        sale = self._sell(o)
+        base = self._pnl()["net"]
+        self.assertEqual(base, D("10000000") - D("2020000"))
+        self._expense(2000000, kind="salary", category=None, employee=self.usta)
+        self._expense(300000, kind="salary", category=None, employee=self.usta, order_id=o["id"])
+        self.assertEqual(self._pnl()["net"], base)
+        self._check("10000000", "2020000", o, sale)
+        # oyligi tizimda hisoblanmaydigan xodim yoki xodimsiz to'lov — xarajat
+        with tenant_context(self.company):
+            boss = Employee.objects.create(full_name="Rahbar", pay_system="salary", base_salary=0)
+        self._expense(700000, kind="salary", category=None, employee=boss)
+        self._expense(40000, kind="salary", category=None)
+        self.assertEqual(self._pnl()["net"], base - 740000)
+        # hisobdan chiqarish va boshqa daromad ham ikkala hisobotda bir xil (_check ichida solishtiriladi)
+        self._expense(90000, kind="other_income", category=None)
+        r = self.api.post("/api/warehouse/docs/", {"type": "loss", "warehouse": self.wh.id, "date": str(T), "currency": "UZS",
+                                                   "posted": True, "items": [{"material": self.oyna.id, "qty": "5", "price": "1000"}]},
+                          format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        if not r.json().get("posted"):
+            self.assertEqual(self.api.post(f"/api/warehouse/docs/{r.json()['id']}/post/").status_code, 200)
+        self.assertEqual(self._pnl()["net"], base - 740000 + 90000 - 5000)
+        self._check("10000000", "2020000", o, sale)
+
+    def test_salary_accrual_in_pnl(self):
+        """Oklad to'langanda emas, hisoblanganda xarajat; davr ulushi ish kunlari bo'yicha."""
+        from datetime import date
+        from unittest import mock
+
+        from apps.core.models import SystemSettings
+        from apps.hr.models import Employee, PayrollAdjustment
+        from apps.hr.services import wage_expense
+
+        with tenant_context(self.company):
+            Company.objects.filter(pk=self.company.pk).update(created_at="2026-09-10T05:00:00Z")
+            s = SystemSettings.load()
+            s.week_days, s.holidays = [1, 2, 3, 4, 5], []
+            s.save()
+            e = Employee.objects.create(full_name="Okladli", pay_system="salary", base_salary=2200000, hired_at=date(2026, 1, 5))
+            PayrollAdjustment.objects.create(employee=e, month=date(2026, 9, 1), kind="deduction", amount=200000)
+            PayrollAdjustment.objects.create(employee=e, month=date(2026, 9, 1), kind="advance", amount=900000)
+            with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 10, 9)):
+                self.assertEqual(wage_expense(date(2026, 9, 1), date(2026, 9, 30)), D("2000000"))  # avans xarajat emas
+                self.assertEqual(wage_expense(date(2026, 9, 1), date(2026, 9, 15)), D("1000000"))  # 11 / 22 kun
+                self.assertEqual(wage_expense(date(2026, 10, 1), date(2026, 10, 31)), D("700000"))  # 7 / 22 kun
+                self.assertEqual(wage_expense(date(2026, 1, 1), date(2026, 8, 31)), D("0"))  # tizimgacha
+                self.assertEqual(wage_expense(date(2027, 1, 1), date(2027, 1, 31)), D("0"))
+
+    def test_manual_and_cancelled_costs_are_not_lost(self):
+        """Buyurtmasiz T- topshiriq va bekor qilingan buyurtma xarajatlari ham foydadan ayiriladi."""
+        po = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "50"}}, format="json").json()["id"]
+        self._produce(po)
+        self.assertEqual(self._pnl()["net"], D("-2020000"))
+        o = self._order(crew=False)
+        r = self.api.post(f"/api/production/orders/{po}/link/", {"order": o["id"]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self._pnl()["net"], D("0"))  # buyurtma tannarxiga o'tdi, sotilganda hisoblanadi
+        self._expense(100000, order_id=o["id"])
+        self.assertEqual(self._pnl()["net"], D("0"))
+        with tenant_context(self.company):
+            Order.objects.filter(pk=o["id"]).update(status="cancelled")
+        self.assertEqual(self._pnl()["net"], D("-2120000"))
+
+    def test_service_purchase_price(self):
+        """Kirim narxi: ish haqi va xarajat yozilmagan buyurtmada (va buyurtmasiz xizmat sotuvida) ishlatiladi."""
+        from apps.warehouse.services import production_service
+
+        with tenant_context(self.company):
+            svc = production_service()
+            svc.purchase_price = 100000
+            svc.save()
+        o = self._order(crew=False)
+        sale = self._sell(o)
+        self._check("10000000", "5000000", o, sale)  # 50 kv × 100 000
+        self._expense(30000, order_id=o["id"])
+        self._check("10000000", "30000", o, sale)  # haqiqiy xarajat paydo bo'ldi
+        r = self.api.post("/api/sales/", {"client": self.client_obj.id, "currency": "UZS", "date": str(T), "warehouse": self.wh.id,
+                                          "items": [{"product": svc.id, "qty": "2", "price": "300000"}]}, format="json")
+        self.assertEqual(self.api.post(f"/api/sales/{r.json()['id']}/complete/").status_code, 200)
+        self._check("10600000", "230000")
+
+
 class CrewTariffTests(Base):
     """Montaj komandasi: saqlanadi, sotilganda umumiy summa (kv × tarif) komandaga teng taqsimlanadi."""
 

@@ -49,27 +49,29 @@ def _base_sum(bag, base):
     return total
 
 
-def _boss_extras(date_from, date_to):
+def _boss_extras(date_from, date_to, facts):
     """Rahbar uchun: eng ko'p sotilgan 5 tovar, eng katta 5 qarzdor, bizning 5 kreditor, kassa, sotuvlar soni."""
     from apps.core.currency import company_base_currency
     from apps.crm.models import Counterparty
-    from apps.sales.models import Sale, SaleItem
+    from apps.sales.models import Sale
     from apps.warehouse.models import Material, Stock
 
     base = company_base_currency()
     # --- eng ko'p sotilgan tovarlar (yakunlangan sotuvlar, davr ichida)
-    items = SaleItem.objects.filter(sale__status=Sale.Status.COMPLETED, sale__date__range=(date_from, date_to),
-                                    product__isnull=False).values("product_id", "product__name", "product__code",
-                                                                  "product__unit", "sale__currency")
     agg = defaultdict(lambda: {"qty": ZERO, "revenue": MoneyBag(), "profit": MoneyBag(), "base": ZERO})
     names = {}
-    for r in items.annotate(q=Sum("qty"), a=Sum("amount"), c=Sum("cost_amount")):
-        k = r["product_id"]
-        names[k] = (r["product__name"], r["product__code"], r["product__unit"])
-        g = agg[k]
-        g["qty"] += r["q"] or ZERO
-        g["revenue"].add(r["a"] or ZERO, r["sale__currency"])
-        g["profit"].add((r["a"] or ZERO) - (r["c"] or ZERO), r["sale__currency"])
+    for sale, total, costs in facts:
+        lines = list(sale.items.all())
+        gross = sum((i.amount for i in lines), ZERO)
+        for i in lines:
+            if not i.product_id:
+                continue
+            names[i.product_id] = (i.product.name, i.product.code, i.product.unit)
+            amount = i.amount * total / gross if gross else ZERO  # umumiy chegirma qatorlarga bo'linadi
+            g = agg[i.product_id]
+            g["qty"] += i.qty
+            g["revenue"].add(amount, sale.currency)
+            g["profit"].add(amount - costs[i.id], sale.currency)
     for k, g in agg.items():
         g["base"] = _base_sum(g["revenue"].as_dict(), base)
     from apps.production.models import Unit
@@ -121,32 +123,39 @@ def director(request):
 
     chart_from = _month_start(today, 5)
     from apps.orders.services import with_costing
+    from apps.sales.services import return_facts, sales_facts
 
-    orders = list(with_costing(
-        Order.objects.filter(date__gte=min(date_from, chart_from), date__lte=max(date_to, today))
-        .exclude(status=Order.Status.CANCELLED)
-        .select_related("client")
-    ))
+    # tushum va foyda — sotilgan kunda (Foydalilik va Foyda-zarar bilan bir xil manba)
+    d1, d2 = min(date_from, chart_from), max(date_to, today)
+    facts = list(sales_facts(d1, d2))
     revenue, cost = MoneyBag(), MoneyBag()
     monthly = defaultdict(lambda: {"revenue": MoneyBag(), "profit": MoneyBag()})
     order_profits = []
-    for o in orders:
-        c = order_costing(o)
-        o_cost, o_profit = Decimal(c["cost"]), Decimal(c["profit"])
-        if date_from <= o.date <= date_to:
-            revenue.add(o.amount, o.currency)
-            cost.add(o_cost, o.currency)
-            order_profits.append({"id": o.id, "number": o.number, "client": o.client.name,
-                                  "currency": o.currency, "profit": str(q2(o_profit)), "amount": str(q2(o.amount)),
-                                  "margin_pct": c["margin_pct"]})
-        if o.date >= chart_from:
-            key = o.date.strftime("%Y-%m")
-            monthly[key]["revenue"].add(o.amount, o.currency)
-            monthly[key]["profit"].add(o_profit, o.currency)
-    from apps.sales.services import sales_revenue_cost
 
-    s_rev, s_cost = sales_revenue_cost(date_from, date_to)
-    revenue, cost = revenue + s_rev, cost + s_cost
+    def add(day, cur, rev, c):
+        if date_from <= day <= date_to:
+            revenue.add(rev, cur)
+            cost.add(c, cur)
+        if day >= chart_from:
+            key = day.strftime("%Y-%m")
+            monthly[key]["revenue"].add(rev, cur)
+            monthly[key]["profit"].add(rev - c, cur)
+
+    for sale, total, costs in facts:
+        c = sum(costs.values(), ZERO)
+        add(sale.date, sale.currency, total, c)
+        if sale.order_id and date_from <= sale.date <= date_to:
+            order_profits.append({"id": sale.order_id, "number": sale.order.number, "client": sale.order.client.name,
+                                  "currency": sale.currency, "profit": str(q2(total - c)), "amount": str(q2(total)),
+                                  "margin_pct": str(((total - c) / total * 100).quantize(Decimal("0.1"))) if total else "0"})
+    for d, total, c in return_facts(d1, d2):
+        add(d.date, d.currency, -total, -c)
+    # hali sotilmagan buyurtmalar — kutilayotgan foyda (tushumga kirmaydi)
+    pending = {"count": 0, "amount": MoneyBag(), "profit": MoneyBag()}
+    for o in with_costing(Order.objects.exclude(status=Order.Status.CANCELLED).exclude(sales__status="completed").distinct()):
+        pending["count"] += 1
+        pending["amount"].add(o.amount, o.currency)
+        pending["profit"].add(Decimal(order_costing(o)["profit"]), o.currency)
     profit = revenue - cost
     margin = {cur: _pct(profit[cur], revenue[cur]) for cur in ("UZS", "USD")}
     worst = sorted([p for p in order_profits if Decimal(p["profit"]) < 0], key=lambda p: Decimal(p["profit"]))[:5]
@@ -165,11 +174,12 @@ def director(request):
 
     ensure_order_states()
     st_counts = {row["state"]: row["n"] for row in Order.objects.values("state").annotate(n=Count("id"))}
-    extra = _boss_extras(date_from, date_to)
+    extra = _boss_extras(date_from, date_to, [f for f in facts if date_from <= f[0].date <= date_to])
     return Response({
         **extra,
         "period": {"from": date_from, "to": date_to},
         "revenue": revenue.as_dict(), "cost": cost.as_dict(), "profit": profit.as_dict(), "margin_pct": margin,
+        "pending": {"count": pending["count"], "amount": pending["amount"].as_dict(), "profit": pending["profit"].as_dict()},
         "monthly": months,
         "worst_orders": worst,
         "best_orders": best,

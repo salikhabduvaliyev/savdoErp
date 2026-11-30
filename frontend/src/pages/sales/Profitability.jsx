@@ -59,6 +59,7 @@ export default function Profitability() {
           <Stat label="Rentabellik" value={T.margin_pct != null ? `${T.margin_pct}%` : '—'} />
         </div>
       )}
+      <p className="hint">{tr("Foyda = sotuv − haqiqiy tannarx (material + ish haqi + montaj + buyurtma xarajatlari). Xizmat kirim narxi faqat buyurtmada ish haqi va xarajat yozilmagan bo'lsa ishlatiladi. Ijara, oklad kabi umumiy xarajatlar — Moliya → Foyda va zarar.")}</p>
       <div className="table-wrap">
         {!data ? <Loading error={error} /> : (
           <table className="t prof-t">

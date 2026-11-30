@@ -90,7 +90,9 @@ class Sale(TenantModel, TimeStamped):
 
     @property
     def cost(self) -> Decimal:
-        return self.items.aggregate(s=Sum("cost_amount"))["s"] or ZERO
+        from .services import sale_line_costs
+
+        return sum(sale_line_costs(self).values(), ZERO)
 
 
 class SaleItem(TenantModel):

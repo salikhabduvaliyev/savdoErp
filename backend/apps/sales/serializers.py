@@ -67,7 +67,18 @@ class SaleSerializer(SaleListSerializer):
         read_only_fields = ["status", "order", "completed_at"]
 
     def get_cost(self, obj):
-        return str(q2(obj.cost)) if obj.status == Sale.Status.COMPLETED else None
+        return None  # to_representation'da qatorlar bilan birga
+
+    def to_representation(self, obj):
+        from .services import sale_line_costs
+
+        data = super().to_representation(obj)
+        if obj.status == Sale.Status.COMPLETED:
+            costs = sale_line_costs(obj)
+            for row in data["items"]:
+                row["cost_amount"] = str(q2(costs.get(row["id"], 0)))
+            data["cost"] = str(q2(sum(costs.values())))
+        return data
 
     def validate(self, attrs):
         if self.instance and self.instance.status == Sale.Status.CANCELLED:

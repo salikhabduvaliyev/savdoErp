@@ -1102,3 +1102,6 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
 @media (prefers-reduced-motion: reduce) { .mp-box > .mp-arrow { transition: none; } }
 .crew-pay { margin-top: 4px; line-height: 1.45; }
 .pay-kpi { max-width: 170px; margin-left: auto; white-space: normal; }
+.dash-pending { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin-bottom: 16px; padding: 12px 18px; }
+/* smeta jadvallari telefonda o'zi suriladi */
+@media (max-width: 900px) { .est-t { display: block; overflow-x: auto; } }

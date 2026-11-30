@@ -57,7 +57,7 @@ function Director() {
         <Stat label={t("Tushum")} bag={data.revenue} />
         <Stat label={t("Tannarx")} bag={data.cost} />
         <Stat label={t("Foyda")} bag={data.profit} />
-        <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi buyurtmalar · USD buyurtmalar: {n}", { n: pct(data.margin_pct.USD) })} />
+        <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi sotuvlar · USD sotuvlar: {n}", { n: pct(data.margin_pct.USD) })} />
       </div>
       <div className="stats dash-kpi">
         <Stat label={t("Kassa va bank qoldig'i")} bag={data.cash} />
@@ -65,6 +65,14 @@ function Director() {
         <Stat label={t('Yangi kontragentlar')} value={data.kpi.new_clients} sub={t('davr ichida')} />
         <Stat label={t('Kam qolgan tovarlar')} value={data.kpi.low_stock} valueClass={data.kpi.low_stock ? 'red' : 'green'} sub={<Link to="/warehouse/stock">{t("minimal qoldiqdan kam — ko'rish")}</Link>} />
       </div>
+      {data.pending.count > 0 && (
+        <div className="card dash-pending">
+          <b>{t('Hali sotilmagan buyurtmalar: {n}', { n: data.pending.count })}</b>
+          <span>{t('Summa')}: <MoneyBag bag={data.pending.amount} inline /></span>
+          <span>{t('Kutilayotgan foyda')}: <MoneyBag bag={data.pending.profit} inline /></span>
+          <span className="small muted">{t("sotilganda tushum va foydaga qo'shiladi")}</span>
+        </div>
+      )}
       <div className="dash-3">
         <div className="card">
           <h2>{t("Eng ko'p sotilgan 5 ta tovar")}</h2>
@@ -124,7 +132,7 @@ function Director() {
             </div>
           </div>
           <Chart months={data.monthly} currency={cur} />
-          <div className="hint">{t("Ko'k — tushum, yashil — foyda (qizil — zarar). Har bir buyurtma foydasi o'z valyutasida hisoblanadi.")}</div>
+          <div className="hint">{t("Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.")}</div>
         </div>
         <div>
           <div className="card">

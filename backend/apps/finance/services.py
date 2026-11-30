@@ -120,41 +120,86 @@ def supplier_debts():
     return {"rows": rows, "total": total.as_dict()}
 
 
+def _opex_transactions(date_from, date_to):
+    """Operatsion xarajat to'lovlari (hisoblash sanasi bo'yicha, bo'lmasa to'lov sanasi): buyurtmaga biriktirilmagan yoki
+    buyurtmasi bekor qilingan. Oyligi tizimda hisoblanadigan xodimga to'lov kirmaydi — uning haqi hisoblanganda xarajat."""
+    from apps.hr.services import payroll_employee_ids, wages_start
+
+    K = Transaction.Kind
+    start, on_payroll = wages_start(), payroll_employee_ids()
+    qs = (Transaction.objects.annotate(pdate=Coalesce("accrual_date", "date"))
+          .filter(pdate__range=(date_from, date_to), direction=Transaction.Direction.OUT, kind__in=[K.EXPENSE, K.SALARY])
+          .filter(Q(order__isnull=True) | Q(order__status="cancelled") | Q(kind=K.SALARY, employee__isnull=False))
+          .exclude(category__affects_profit=False).select_related("category"))
+    for t in qs:
+        if t.kind == K.SALARY and t.employee_id in on_payroll and t.pdate >= start:
+            continue
+        yield t
+
+
+def _unsold_costs(date_from, date_to):
+    """Hech qachon sotilmaydigan ishlar xarajati (material va bajarilgan ish haqi): (guruh, summa, valyuta, sana).
+    T-… topshiriq keyin buyurtmaga bog'lansa, bu yerdan chiqib, buyurtma tannarxiga o'tadi."""
+    from apps.hr.models import PieceworkEntry
+    from apps.warehouse.models import StockMove
+
+    period = {"date__range": (date_from, date_to)}
+    free_job = Q(order__isnull=True, job__order__isnull=True, job__production_order__client_order__isnull=True)
+    moves = (StockMove.objects.filter(sale__isnull=True, doc__isnull=True, job__techcard__isnull=True, **period)
+             .filter(Q(type=StockMove.Type.OUT) | Q(type=StockMove.Type.IN, is_return=True)))
+    works = PieceworkEntry.objects.filter(task__job__techcard__isnull=True, **period)
+    free_work = Q(task__order__isnull=True, task__job__order__isnull=True, task__job__production_order__client_order__isnull=True,
+                  estimate_service__isnull=True, order__isnull=True, sale__isnull=True)
+    groups = (
+        ("Buyurtmasiz topshiriqlar (T-…)", moves.filter(free_job, job__isnull=False), works.filter(free_work)),
+        ("Bekor qilingan buyurtmalar", moves.filter(Q(order__status="cancelled") | Q(job__order__status="cancelled")),
+         works.filter(Q(task__order__status="cancelled") | Q(estimate_service__estimate__order__status="cancelled")
+                      | Q(order__status="cancelled"))),
+    )
+    for label, mv_qs, pw_qs in groups:
+        for m in mv_qs:
+            yield label, (1 if m.type == StockMove.Type.OUT else -1) * m.qty * m.price, m.currency, m.date
+        for p in pw_qs:
+            yield label, p.amount, "UZS", p.date
+
+
+def _losses_and_income(date_from, date_to):
+    """Hisobdan chiqarish va kamomad (nomi None, tannarxda) hamda boshqa daromadlar: (nomi, summa, valyuta, sana)."""
+    from apps.warehouse.models import StockMove
+
+    period = {"date__range": (date_from, date_to)}
+    for mv in StockMove.objects.filter(doc__type="loss", **period):
+        yield None, Decimal(mv.qty) * Decimal(mv.price), mv.currency, mv.date
+    for mv in StockMove.objects.filter(type=StockMove.Type.ADJUST, **period):
+        amount = Decimal(mv.qty) * Decimal(mv.price)
+        if amount:
+            yield ("Inventarizatsiya ortiqchasi" if amount > 0 else None), abs(amount), mv.currency, mv.date
+    for t in (Transaction.objects.filter(kind=Transaction.Kind.OTHER_INCOME, **period)
+              .exclude(category__affects_profit=False).select_related("category")):
+        yield (t.category.name if t.category else "Boshqa daromadlar"), t.amount, t.currency, t.date
+
+
 def profit_and_loss(date_from, date_to):
-    """Foyda va zarar (valyuta bo'yicha alohida).
-
-    Buyurtmalar foydasi — buyurtma valyutasida (tushum − tannarx);
-    ustama xarajatlar (buyurtmaga biriktirilmagan) — alohida qator.
-    """
-    from apps.orders.models import Order
-    from apps.orders.services import order_costing
-
-    revenue, cost = MoneyBag(), MoneyBag()
-    from apps.orders.services import with_costing
-
-    for o in with_costing(Order.objects.filter(date__range=(date_from, date_to)).exclude(status=Order.Status.CANCELLED)):
-        c = order_costing(o)
-        revenue.add(o.amount, o.currency)
-        cost.add(Decimal(c["cost"]), o.currency)
+    """Foyda va zarar (valyuta bo'yicha alohida): sotilganlar tushumi va tannarxi, ustama xarajatlar — pnl_report bilan
+    bir xil manbalardan."""
+    from apps.hr.services import wage_expense
     from apps.sales.services import sales_revenue_cost
 
-    s_rev, s_cost = sales_revenue_cost(date_from, date_to)
-    revenue, cost = revenue + s_rev, cost + s_cost
+    revenue, cost = sales_revenue_cost(date_from, date_to)
     overhead = MoneyBag()
-    for row in (
-        Transaction.objects.annotate(pdate=Coalesce("accrual_date", "date")).filter(
-            pdate__range=(date_from, date_to), direction=Transaction.Direction.OUT, order__isnull=True,
-            kind__in=[Transaction.Kind.EXPENSE, Transaction.Kind.SALARY],
-        ).exclude(category__affects_profit=False)
-        .values("currency")
-        .annotate(s=Sum("amount"))
-    ):
-        overhead.add(row["s"], row["currency"])
+    for t in _opex_transactions(date_from, date_to):
+        overhead.add(t.amount, t.currency)
+    overhead.add(wage_expense(date_from, date_to), "UZS")
+    for _label, amount, cur, _day in _unsold_costs(date_from, date_to):
+        overhead.add(amount, cur)
+    other = MoneyBag()
+    for label, amount, cur, _day in _losses_and_income(date_from, date_to):
+        (overhead if label is None else other).add(amount, cur)
     gross = revenue - cost
-    net = gross - overhead
+    net = gross - overhead + other
     return {
         "revenue": revenue.as_dict(), "cost": cost.as_dict(), "gross_profit": gross.as_dict(),
-        "overhead": overhead.as_dict(), "net_profit": net.as_dict(),
+        "overhead": overhead.as_dict(), "other_income": other.as_dict(), "net_profit": net.as_dict(),
     }
 
 
@@ -203,11 +248,6 @@ def pnl_report(date_from, date_to, currency="UZS"):
     bilan) → Operatsion foyda → Boshqa daromadlar → Sof foyda.
     """
     from apps.core.money import RateNotFound, convert
-    from apps.orders.models import Order
-    from apps.orders.services import order_costing
-    from apps.sales.models import Sale
-    from apps.warehouse.documents import doc_cost
-    from apps.warehouse.models import StockDoc, StockMove
 
     warnings = set()
 
@@ -220,49 +260,35 @@ def pnl_report(date_from, date_to, currency="UZS"):
 
     rev = {"orders": Decimal("0"), "sales": Decimal("0"), "returns": Decimal("0")}
     cost = {"orders": Decimal("0"), "sales": Decimal("0"), "returns": Decimal("0")}
-    from apps.orders.services import with_costing
+    from apps.hr.services import wage_expense
+    from apps.sales.services import return_facts, sales_facts
 
-    for o in with_costing(Order.objects.filter(date__range=(date_from, date_to)).exclude(status=Order.Status.CANCELLED)):
-        c = order_costing(o)
-        rev["orders"] += cv(o.amount, o.currency, o.date)
-        cost["orders"] += cv(c["cost"], o.currency, o.date)
-    for sale in Sale.objects.filter(status=Sale.Status.COMPLETED, date__range=(date_from, date_to)).prefetch_related("items"):
-        lines = [i for i in sale.items.all() if not i.order_id]
-        if not lines:
-            continue
-        rev["sales"] += cv(sum((i.amount for i in lines), Decimal("0")) - (sale.discount or 0), sale.currency, sale.date)
-        cost["sales"] += cv(sum((i.cost_amount for i in lines), Decimal("0")), sale.currency, sale.date)
-    for d in StockDoc.objects.filter(type="sales_return", posted=True, date__range=(date_from, date_to)).prefetch_related("items", "moves"):
-        rev["returns"] -= cv(d.total, d.currency, d.date)
-        cost["returns"] -= cv(doc_cost(d), d.currency, d.date)
+    # tushum va tannarx — sotilgan kunda (Foydalilik hisoboti bilan bir xil); sotilmagan buyurtma hali foyda emas
+    for sale, total, costs in sales_facts(date_from, date_to):
+        k = "orders" if sale.order_id else "sales"
+        rev[k] += cv(total, sale.currency, sale.date)
+        cost[k] += cv(sum(costs.values(), Decimal("0")), sale.currency, sale.date)
+    for d, total, c in return_facts(date_from, date_to):
+        rev["returns"] -= cv(total, d.currency, d.date)
+        cost["returns"] -= cv(c, d.currency, d.date)
 
-    # operatsion xarajatlar: buyurtmaga biriktirilmagan, foydaga ta'sir qiladigan
+    # operatsion xarajatlar: to'lovlar + hisoblangan oylik + sotilmaydigan ishlar
     opex = defaultdict(lambda: Decimal("0"))
-    # foyda-zararda hisoblash sanasi (accrual_date) bo'yicha, bo'lmasa to'lov sanasi
-    for t in (Transaction.objects.annotate(pdate=Coalesce("accrual_date", "date"))
-              .filter(pdate__range=(date_from, date_to), direction=Transaction.Direction.OUT,
-                      order__isnull=True, kind__in=[Transaction.Kind.EXPENSE, Transaction.Kind.SALARY])
-              .exclude(category__affects_profit=False).select_related("category")):
+    for t in _opex_transactions(date_from, date_to):
         name = t.category.name if t.category else ("Ish haqi" if t.kind == Transaction.Kind.SALARY else "Boshqa xarajatlar")
         opex[name] += cv(t.amount, t.currency, t.pdate)
-    # hisobdan chiqarishlar (Списания) va inventarizatsiya kamomadi — tannarx bo'yicha
+    wages = wage_expense(date_from, date_to)
+    if wages:
+        opex["Oylik: oklad va KPI (hisoblangan)"] += cv(wages, "UZS", date_to)
+    for label, amount, cur, day in _unsold_costs(date_from, date_to):
+        opex[label] += cv(amount, cur, day)
     losses = Decimal("0")
-    for mv in StockMove.objects.filter(date__range=(date_from, date_to), doc__type="loss"):
-        losses += cv(Decimal(mv.qty) * Decimal(mv.price), mv.currency, mv.date)
-    surplus = Decimal("0")
-    for mv in StockMove.objects.filter(date__range=(date_from, date_to), type=StockMove.Type.ADJUST):
-        amount = Decimal(mv.qty) * Decimal(mv.price)
-        if amount < 0:
-            losses += cv(-amount, mv.currency, mv.date)
-        else:
-            surplus += cv(amount, mv.currency, mv.date)
-
     other = defaultdict(lambda: Decimal("0"))
-    for t in (Transaction.objects.filter(date__range=(date_from, date_to), kind=Transaction.Kind.OTHER_INCOME)
-              .exclude(category__affects_profit=False).select_related("category")):
-        other[t.category.name if t.category else "Boshqa daromadlar"] += cv(t.amount, t.currency, t.date)
-    if surplus:
-        other["Inventarizatsiya ortiqchasi"] += surplus
+    for label, amount, cur, day in _losses_and_income(date_from, date_to):
+        if label is None:
+            losses += cv(amount, cur, day)
+        else:
+            other[label] += cv(amount, cur, day)
 
     q = lambda v: str(Decimal(v).quantize(Decimal("0.01")))  # noqa: E731
     revenue = sum(rev.values(), Decimal("0"))
@@ -276,7 +302,7 @@ def pnl_report(date_from, date_to, currency="UZS"):
 
     rows = [
         {"key": "revenue", "label": "Tushum", "amount": q(revenue), "level": 0, "bold": True},
-        {"key": "rev_orders", "label": "Buyurtmalar", "amount": q(rev["orders"]), "level": 1},
+        {"key": "rev_orders", "label": "Sotilgan buyurtmalar", "amount": q(rev["orders"]), "level": 1},
         {"key": "rev_sales", "label": "Sotuvlar (tovarlar)", "amount": q(rev["sales"]), "level": 1},
         {"key": "rev_returns", "label": "Mijoz qaytarishlari", "amount": q(rev["returns"]), "level": 1},
         {"key": "cogs", "label": "Tannarx", "amount": q(cogs), "level": 0},

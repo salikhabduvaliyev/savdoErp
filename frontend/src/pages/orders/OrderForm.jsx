@@ -1,7 +1,7 @@
 // Buyurtma hujjati — MoySklad "Заказ покупателя" uslubida
 import { useEffect, useState } from 'react'
 import api, { errorText } from '../../api'
-import { CustomFieldInput, CustomFieldInputs, useCustomFields } from '../../components/CustomFields'
+import { CrewPay, CustomFieldInput, CustomFieldInputs, useCustomFields } from '../../components/CustomFields'
 import { useFieldConfig } from '../../components/FieldConfig'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, useLinesTotal } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
@@ -180,6 +180,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           {mainFields.map((f) => (
             <DocField key={f.id} label={f.name} required={f.required}>
               <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />
+              {f.type === 'employees' && <CrewPay field={f} value={v.extra?.[f.key]} kv={kvTotal} sold={order?.is_sold} />}
             </DocField>
           ))}
         </div>

@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from apps.accounts.models import Role, User
 from apps.core.models import Branch
 from apps.core.tenancy import current_branch_id
-from apps.accounts.permissions import module_perm
+from apps.accounts.permissions import TenantUser, module_perm
 
 from .models import (
     Employee,
@@ -24,6 +24,17 @@ from .models import (
     Timesheet,
 )
 from .services import month_norm, payroll
+
+
+@api_view(["GET"])
+@permission_classes([TenantUser])
+def employee_lookup(request):
+    """Tanlash uchun (Montaj komandasi ...) — huquqdan qat'i nazar faqat ism va lavozim (maoshsiz).
+    active=False (ishdan ketgan / boshqa filial) — yangi tanlanmaydi, lekin oldin tanlangani nomi bilan ko'rinadi."""
+    bid = current_branch_id()
+    return Response([{"id": e.id, "full_name": e.full_name, "position": e.position,
+                      "active": e.is_active and (not bid or e.branch_id in (None, bid))}
+                     for e in Employee.objects.order_by("full_name")])
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
@@ -72,9 +83,12 @@ class TimesheetSerializer(serializers.ModelSerializer):
         fields = ["id", "employee", "employee_name", "month", "days_worked", "working_days"]
         extra_kwargs = {"working_days": {"required": False}}
 
-    def create(self, validated):
-        from apps.core.models import SystemSettings
+    def validate_days_worked(self, v):
+        if v > 31:
+            raise serializers.ValidationError("Ishlangan kun 31 dan oshmaydi")
+        return v
 
+    def create(self, validated):
         validated.setdefault("working_days", month_norm(validated["month"]))
         return super().create(validated)
 
@@ -253,6 +267,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
 
 class TimesheetViewSet(viewsets.ModelViewSet):
     module = "hr"
+    action_perms = {"destroy": "edit"}  # qo'lda kiritilgan kunni bekor qilish — yana avtomatik hisoblanadi
     def get_queryset(self):
         return Timesheet.objects.select_related("employee")
 

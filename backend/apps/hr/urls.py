@@ -12,4 +12,4 @@ router.register("kpi-templates", views.KpiTemplateViewSet, basename="hr-kpi-temp
 router.register("kpi-scale", views.KpiScaleViewSet, basename="hr-kpi-scale")
 router.register("kpi-results", views.KpiResultViewSet, basename="hr-kpi-results")
 
-urlpatterns = [path("payroll/", views.payroll_view)] + router.urls
+urlpatterns = [path("payroll/", views.payroll_view), path("employees-lookup/", views.employee_lookup)] + router.urls

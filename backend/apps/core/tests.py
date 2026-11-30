@@ -1249,6 +1249,215 @@ class OrderSalePresetTests(Base):
             self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("6"))  # qayta chiqim yo'q
 
 
+class CrewTariffTests(Base):
+    """Montaj komandasi: saqlanadi, sotilganda umumiy summa (kv × tarif) komandaga teng taqsimlanadi."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import CustomField
+        from apps.hr.models import Employee
+
+        CustomField.objects.create(entity="order", key="field", name="Шартнома суммаси", type="number", main=True)
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", production=True)
+        self.crew = CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True)
+        self.emps = [Employee.objects.create(full_name=f"Montajchi {i}", pay_system=p).id
+                     for i, p in enumerate(("piece", "salary", "piece"))]
+        other, _ = register_company(company_name="Boshqa3", full_name="B", phone="9", username="boshqa3", password="Parol12345!")
+        with tenant_context(other):
+            self.foreign = Employee.objects.create(full_name="Begona").id
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def _order(self, montaj, kv="50"):
+        r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T),
+                                           "extra": {"field": "10000000", "pvx": kv, "montaj": montaj}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _sell(self, o):
+        pre = self.api.get(f"/api/orders/{o['id']}/sale_preset/").json()["service"]
+        r = self.api.post("/api/sales/from_order/", {"order": o["id"], "warehouse": self.wh.id, "items": [
+            {"product": pre["product"], "qty": pre["qty"], "price": pre["price"]}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _pay(self, o):
+        from apps.hr.models import PieceworkEntry
+
+        with tenant_context(self.company):
+            return {p.employee_id: p.amount for p in PieceworkEntry.objects.filter(order_id=o["id"])}
+
+    def _tariff(self, rate="10000"):
+        r = self.api.post("/api/core/field-tariffs/", {"field": self.crew.id, "rate": rate, "is_active": True}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def test_crew_saved_as_list_and_total_is_split(self):
+        from apps.hr.services import payroll
+
+        self._tariff()
+        a, b, c = self.emps
+        o = self._order([a, b, b, c, None, self.foreign])
+        self.assertEqual(self.api.get(f"/api/orders/{o['id']}/").json()["extra"]["montaj"], [a, b, c])
+        self.assertEqual(self._pay(o), {})  # sotilmaguncha haq yozilmaydi
+        sale = self._sell(o)
+        # 50 kv × 10 000 = 500 000 → 3 kishiga, yig'indisi aniq 500 000
+        self.assertEqual(self._pay(o), {a: D("166666.67"), b: D("166666.67"), c: D("166666.66")})
+        with tenant_context(self.company):
+            rows = {r["employee"]: D(r["accrued"]) for r in payroll(T.replace(day=1))["rows"]}
+        self.assertEqual((rows[a], rows[b]), (D("166666.67"), D("166666.67")))  # ishbayga ham, okladliga ham
+        url = f"/api/orders/{o['id']}/"
+        # sotuvdan keyin komanda o'zgardi — qayta taqsimlanadi (takror yozilmaydi)
+        self.api.patch(url, {"extra": {"montaj": [a, b]}}, format="json")
+        self.assertEqual(self._pay(o), {a: D("250000"), b: D("250000")})
+        self.api.patch(url, {"note": "x", "extra": {"montaj": [b, a]}}, format="json")
+        self.assertEqual(self._pay(o), {a: D("250000"), b: D("250000")})
+        self.api.patch(url, {"extra": {"pvx": "100"}}, format="json")
+        self.assertEqual(self._pay(o), {a: D("500000"), b: D("500000")})
+        self.api.patch(url, {"extra": {"montaj": []}}, format="json")
+        self.assertEqual(self._pay(o), {})
+        self.api.patch(url, {"extra": {"montaj": [c]}}, format="json")
+        self.assertEqual(self._pay(o), {c: D("1000000")})
+        self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/cancel/").status_code, 200)
+        self.assertEqual(self._pay(o), {})
+
+    def test_text_values_and_late_tariff(self):
+        """Matn bo'lib saqlangan eski qiymat o'qiladi; tarif sotuvdan keyin kiritilsa ham haq yoziladi."""
+        from apps.core.custom_fields import employee_ids
+        from apps.orders.models import Order
+
+        self.assertEqual(employee_ids("[None, 15]"), [15])
+        self.assertEqual(employee_ids(["15", 15, None, True, 7]), [15, 7])
+        self.assertEqual((employee_ids(None), employee_ids(""), employee_ids(4)), ([], [], [4]))
+        a, b, _ = self.emps
+        o, o2 = self._order([a]), self._order([a])
+        with tenant_context(self.company):
+            for x, text in ((o, f"[None, {a}]"), (o2, f"[{a}]")):
+                row = Order.objects.get(pk=x["id"])
+                row.extra = {**row.extra, "montaj": text}
+                row.save()
+        self._sell(o)
+        self.assertEqual(self._pay(o), {})  # tarif yo'q
+        t = self._tariff("0")
+        self.assertEqual(self._pay(o), {})
+        self.api.patch(f"/api/core/field-tariffs/{t['id']}/", {"rate": "8000"}, format="json")
+        self.assertEqual(self._pay(o), {a: D("400000")})
+        # tarif narxi keyin o'zgarsa — yozilgan haq o'zgarmaydi, yangi sotuvlar yangi narxda
+        self.api.patch(f"/api/core/field-tariffs/{t['id']}/", {"rate": "9000"}, format="json")
+        self.api.patch(f"/api/orders/{o['id']}/", {"extra": {"montaj": [a, b]}}, format="json")
+        self.assertEqual(self._pay(o), {a: D("200000"), b: D("200000")})
+        self._sell(o2)
+        self.assertEqual(self._pay(o2), {a: D("450000")})
+
+
+class AutoPayrollTests(Base):
+    """Oylik avtomatik: oklad — ish kunlaridan, hajmga ishlaganlarga ish kuni ta'sir qilmaydi."""
+
+    def test_salary_by_days_piece_by_volume(self):
+        from datetime import date
+        from unittest import mock
+
+        from apps.core.models import SystemSettings
+        from apps.hr.models import Employee, PieceworkEntry, Timesheet
+        from apps.hr.services import payroll
+
+        s = SystemSettings.load()
+        s.week_days, s.holidays = [1, 2, 3, 4, 5], [{"date": "2026-09-01", "name": "Mustaqillik", "yearly": True}]
+        s.save()
+        old = date(2025, 1, 1)
+        oklad = Employee.objects.create(full_name="Okladli", pay_system="salary", base_salary=2100000, hired_at=old)
+        both = Employee.objects.create(full_name="Oklad va ish", pay_system="salary_plan", base_salary=2100000, hired_at=date(2026, 9, 14))
+        piece = Employee.objects.create(full_name="Ishbay", pay_system="piece", base_salary=9999999, hired_at=old)
+        gone = Employee.objects.create(full_name="Ketgan", pay_system="piece", is_active=False)
+        idle = Employee.objects.create(full_name="Ketgan oklad", pay_system="salary", base_salary=2100000, is_active=False, hired_at=old)
+        sep = date(2026, 9, 1)
+        for e in (both, piece, gone):
+            PieceworkEntry.objects.create(employee=e, date=date(2026, 9, 15), qty=10, rate=40000)
+        Timesheet.objects.create(employee=piece, month=sep, days_worked=3, working_days=21)  # ishbayga ta'sir qilmaydi
+
+        def rows(today, month=sep):
+            with mock.patch("django.utils.timezone.localdate", return_value=today):
+                return {r["employee"]: r for r in payroll(month)["rows"]}
+
+        r = rows(date(2026, 9, 18))  # sentabr: 22 ish kuni − 1 bayram = 21; 18-sanagacha 13 kun
+        self.assertEqual((r[oklad.id]["days"], r[oklad.id]["norm"], D(r[oklad.id]["accrued"])), (13, 21, D("1300000")))
+        self.assertEqual((r[both.id]["days"], D(r[both.id]["salary"]), D(r[both.id]["piece"]), D(r[both.id]["accrued"])),
+                         (5, D("500000"), D("400000"), D("900000")))  # 14-sanadan ishlaydi; bajargan ishi ustiga
+        for e in (piece, gone):
+            self.assertEqual((r[e.id]["days"], D(r[e.id]["salary"]), D(r[e.id]["accrued"])), (None, D("0"), D("400000")))
+        self.assertNotIn(idle.id, r)
+        # oy tugagach — to'liq oklad; kelasi oy va ishga kirishdan oldingi oy — 0
+        self.assertEqual(D(rows(date(2026, 10, 20))[oklad.id]["salary"]), D("2100000"))
+        self.assertEqual(D(rows(date(2026, 9, 18), date(2026, 10, 1))[oklad.id]["salary"]), D("0"))
+        self.assertEqual(D(rows(date(2026, 9, 18), date(2026, 8, 1))[both.id]["salary"]), D("0"))
+        # tabelda qo'lda kiritilgani ustun; o'chirilsa yana avtomatik
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        body = {"employee": oklad.id, "month": "2026-09-01"}
+        self.assertEqual(api.post("/api/hr/timesheets/", {**body, "days_worked": 40}, format="json").status_code, 400)
+        ts = api.post("/api/hr/timesheets/", {**body, "days_worked": 10}, format="json").json()
+        with tenant_context(self.company):
+            row = rows(date(2026, 9, 18))[oklad.id]
+            self.assertEqual((row["days"], row["timesheet"], D(row["salary"])), (10, ts["id"], D("1000000")))
+        self.assertEqual(api.delete(f"/api/hr/timesheets/{ts['id']}/").status_code, 204)
+        with tenant_context(self.company):
+            self.assertEqual(rows(date(2026, 9, 18))[oklad.id]["days"], 13)
+
+    def test_stage_wage_goes_to_payroll_of_salaried_worker(self):
+        """Ishlab chiqarishda bosqich bajarilsa — okladli xodimga ham haq o'zi yoziladi va vedomostga tushadi."""
+        from apps.hr.models import Employee
+        from apps.hr.services import payroll
+
+        emp = Employee.objects.create(full_name="Okladli usta", pay_system="salary", base_salary=0)
+        self.op_cut.piece_rate = 40000
+        self.op_cut.save()
+        self.op_cut.employees.set([emp])
+        from apps.core.models import CustomField
+
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", production=True)
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        po = api.post("/api/production/orders/manual/", {"fields": {"pvx": "37"}}, format="json").json()
+        r = api.post(f"/api/production/orders/{po['id']}/start/", {"items": [{"item": po["items"][0]["id"], "qty": "37",
+                     "stages": [{"operation": self.op_cut.id, "qty": "37"}]}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        with tenant_context(self.company):
+            task = ProductionTask.objects.get(job_id=r.json()["jobs"][0])
+        r = api.post(f"/api/production/tasks/{task.id}/complete/", {"qty": "37"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        with tenant_context(self.company):
+            row = [x for x in payroll(T.replace(day=1))["rows"] if x["employee"] == emp.id][0]
+        self.assertEqual((D(row["piece"]), D(row["accrued"]), D(row["net"])), (D("1480000"),) * 3)
+        labor = api.get("/api/production/labor/").json()
+        self.assertEqual(D([x for x in labor["rows"] if x["employee"] == emp.id][0]["amount"]), D("1480000"))
+
+
+class EmployeeLookupTests(Base):
+    def test_seller_sees_names_without_salary(self):
+        """Kadrlar huquqi yo'q sotuvchi ham montaj komandasini tanlay oladi; maosh va boshqa kompaniya ko'rinmaydi."""
+        from apps.hr.models import Employee
+
+        Employee.objects.create(full_name="Montajchi", position="Usta", base_salary=5000000)
+        Employee.objects.create(full_name="Ketgan", is_active=False)
+        role = Role.objects.create(code="seller9", name="Sotuvchi 9", permissions={"orders": {"view": True, "edit": True}})
+        user = User.objects.create_user(username="sotuvchi9", password="Parol12345!", company=self.company, role=role)
+        other, _ = register_company(company_name="Boshqa2", full_name="B", phone="9", username="boshqa2", password="Parol12345!")
+        with tenant_context(other):
+            Employee.objects.create(full_name="Begona")
+        set_context(None, None)
+        api = APIClient()
+        self.assertIn(api.get("/api/hr/employees-lookup/").status_code, (401, 403))
+        api.force_authenticate(user)
+        self.assertEqual(api.get("/api/hr/employees/").status_code, 403)
+        rows = {r["full_name"]: r for r in api.get("/api/hr/employees-lookup/").json()}
+        self.assertNotIn("Begona", rows)
+        self.assertEqual((rows["Montajchi"]["position"], rows["Montajchi"]["active"], rows["Ketgan"]["active"]), ("Usta", True, False))
+        self.assertEqual(set(rows["Montajchi"]), {"id", "full_name", "position", "active"})
+
+
 class ContractAmountTests(Base):
     """Buyurtma summasi, qarz va balans — shartnoma summasidan (pozitsiya bo'lsa ham)."""
 

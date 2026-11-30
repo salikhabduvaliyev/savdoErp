@@ -1,10 +1,20 @@
 """Qo'shimcha maydonlar (extra JSON) qiymatlarini tekshirish."""
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
 from .models import CustomField
+
+
+def employee_ids(raw):
+    """"Xodimlar" maydoni qiymati → [id]. Eski xato yozuvlar ham o'qiladi: "[15]", "[None, 15]" (matn bo'lib saqlangan)."""
+    if isinstance(raw, str):
+        raw = re.findall(r"\d+", raw)
+    elif not isinstance(raw, (list, tuple)):
+        raw = [raw]
+    return list(dict.fromkeys(int(x) for x in raw if not isinstance(x, bool) and str(x).isdecimal()))
 
 
 def clean_extra(entity, value, partial=False, existing=None):
@@ -19,7 +29,13 @@ def clean_extra(entity, value, partial=False, existing=None):
                 errors[f.key] = f"\"{f.name}\" majburiy"
             continue
         v = value.get(f.key)
-        if v in (None, ""):
+        if f.type == CustomField.Type.EMPLOYEES:
+            from apps.hr.models import Employee
+
+            ids = employee_ids(v)
+            known = set(Employee.objects.filter(pk__in=ids).values_list("pk", flat=True))
+            v = [x for x in ids if x in known]
+        if v in (None, "", []):
             if f.required:
                 errors[f.key] = f"\"{f.name}\" majburiy"
             out.pop(f.key, None)
@@ -37,6 +53,8 @@ def clean_extra(entity, value, partial=False, existing=None):
                 v = str(v)
             elif f.type == CustomField.Type.USER:
                 v = int(v)
+            elif f.type == CustomField.Type.EMPLOYEES:
+                pass  # yuqorida tozalangan: [id, ...]
             else:
                 v = str(v)[:1000]
         except (ValueError, InvalidOperation, TypeError):

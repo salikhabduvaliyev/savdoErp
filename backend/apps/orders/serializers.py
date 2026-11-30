@@ -121,6 +121,24 @@ class OrderSerializer(serializers.ModelSerializer):
             order.amount = amount
             order.save(update_fields=["amount", "updated_at"])
 
+    @staticmethod
+    def _sync_tariffs(order, old_extra):
+        """Sotilgan buyurtmada komanda (Montaj ...) yoki kv o'zgarsa — tarif haqi qayta taqsimlanadi."""
+        from apps.core.custom_fields import employee_ids
+        from apps.core.models import CustomField
+        from apps.hr.services import accrue_order_tariffs
+
+        sale = order.sales.filter(status="completed").order_by("id").first()
+        if sale is None:
+            return
+        fields = list(CustomField.objects.filter(entity="order"))
+        kv = any(f.production and old_extra.get(f.key) != order.extra.get(f.key) for f in fields)
+        crew = [f.id for f in fields if f.type == CustomField.Type.EMPLOYEES and (
+            kv or employee_ids(old_extra.get(f.key)) != employee_ids(order.extra.get(f.key))
+            or isinstance(old_extra.get(f.key), str))]  # matn bo'lib saqlangan eski qiymat — haqi yozilmay qolgan
+        if crew:
+            accrue_order_tariffs(order, sale, fields=crew)
+
     def _write_items(self, order, items):
         order.items.all().delete()
         for pos, it in enumerate(items):
@@ -146,6 +164,7 @@ class OrderSerializer(serializers.ModelSerializer):
         items = validated.pop("items", None)
         was = instance.reserve
         volumes = validated.pop("volumes", None)
+        old_extra = dict(instance.extra or {})
         money_changed = items is not None or "extra" in validated or "amount" in validated
         order = super().update(instance, validated)
         if items is not None:
@@ -153,6 +172,8 @@ class OrderSerializer(serializers.ModelSerializer):
         if money_changed:
             order._prefetched_objects_cache = {}
             self._sync_amount(order)
+        if order.extra != old_extra:
+            self._sync_tariffs(order, old_extra)
         self._write_volumes(order, volumes)
         self._sync_volume(order)
         if order.reserve or was:

@@ -60,6 +60,8 @@ class PieceworkEntry(TenantModel, TimeStamped):
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="tariff_entries",
                               help_text="Tarif bo'yicha (montaj va h.k.): buyurtma sotilganda")
     sale = models.ForeignKey("sales.Sale", null=True, blank=True, on_delete=models.CASCADE, related_name="tariff_entries")
+    tariff_field = models.ForeignKey("core.CustomField", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                     help_text="Qaysi maydon tarifi (Montaj komandasi ...)")
     note = models.CharField(max_length=200, blank=True)
     date = models.DateField(default=timezone.localdate)
     qty = qty_field()

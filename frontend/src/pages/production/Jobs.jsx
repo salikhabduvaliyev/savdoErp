@@ -10,6 +10,7 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { SearchSelect } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import ManualTaskForm from './ManualTask'
+import WageHint from './WageHint'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 import { DateInput, NumInput } from '../../components/Inputs'
 
@@ -18,8 +19,10 @@ const JOB_BADGE = { new: 'new', in_progress: 'in_production', done: 'done', canc
 
 /* ------------------------------------------------------------ bosqichni bajarish */
 export function CompleteStageModal({ task, onClose, onSaved }) {
+  const { user } = useAuth()
   const emps = useFetch('/hr/employees/', { is_active: true })
   const assigned = task.assigned || []
+  const pool = assigned.length ? assigned.map((x) => ({ id: x.id, full_name: x.name })) : (emps.data?.results || emps.data || [])
   const [v, setV] = useState({ qty: String(Number(task.remaining ?? (task.plan_qty - task.done_qty))), defect_qty: '0', employee: assigned.length === 1 ? String(assigned[0].id) : '', date: todayISO(), note: '' })
   const [extra, setExtra] = useState([])
   const [error, setError] = useState(null)
@@ -52,11 +55,13 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         <Field label={tr("Ijrochi (ishbay haq hisoblanadi)")}>
           <select value={v.employee} required={assigned.length > 1} onChange={(e) => setV({ ...v, employee: e.target.value })}>
             <option value="">{assigned.length ? tr('— bajaruvchini tanlang —') : tr("— men —")}</option>
-            {(assigned.length ? assigned.map((x) => ({ id: x.id, full_name: x.name })) : (emps.data?.results || emps.data || [])).map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
+            {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{x.department_name ? ` · ${x.department_name}` : ''}</option>)}
           </select>
         </Field>
         <Field label={tr("Sana")}><DateInput value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
         <Field label={tr("Izoh")} full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
+        {task.piece_rate !== undefined && <div className="full"><WageHint rate={task.piece_rate} amount={v.qty} unit={task.unit}
+          name={pool.find((x) => String(x.id) === String(v.employee))?.full_name || (!assigned.length && user.employee?.full_name)} /></div>}
         <div className="full"><ExtraMaterials value={extra} onChange={setExtra} /></div>
         <p className="hint full" style={{ margin: 0 }}>{tr("Bajarilganda: shu bosqich materiallari ombordan chiqim qilinadi; oxirgi bosqichda tayyor mahsulot omborga kirim qilinadi.")}</p>
         <div className="full form-actions">

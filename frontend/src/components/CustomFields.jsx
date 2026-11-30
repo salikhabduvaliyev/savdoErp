@@ -2,7 +2,7 @@ import { ChipPicker } from './Controls'
 import { useState } from 'react'
 import api, { errorText } from '../api'
 import { t } from '../i18n'
-import { date, num } from '../format'
+import { date, money, num, qty } from '../format'
 import { Badge, Field, Loading, Modal, toast, useFetch } from './ui'
 import { IconBtn } from './Icon'
 import { confirmDialog } from './Confirm'
@@ -35,20 +35,45 @@ export function formatExtra(field, value, users = []) {
 
 export function CustomFieldInput(props) { return <Input {...props} /> }
 
+/** "Xodimlar" maydoni qiymati → [id]; eski xato yozuvlar ("[None, 15]" matni) ham o'qiladi */
+// eslint-disable-next-line react-refresh/only-export-components
+export function employeeIds(value) {
+  const raw = typeof value === 'string' ? value.match(/\d+/g) || [] : Array.isArray(value) ? value : [value]
+  return [...new Set(raw.filter((x) => x !== null && x !== undefined && x !== '').map(Number).filter((x) => Number.isInteger(x) && x > 0))]
+}
+
+/** Tarif haqi: jami kv × tarif = umumiy summa → komandaga teng (buyurtma sotilganda oylikka yoziladi) */
+export function CrewPay({ field, value, kv, sold }) {
+  const tariffs = useFetch('/core/field-tariffs/')
+  const n = employeeIds(value).length
+  if (!tariffs.data || !n) return null
+  const tf = (tariffs.data.results || tariffs.data).find((x) => x.field === field.id)
+  if (!tf?.is_active || !(Number(tf.rate) > 0)) return <div className="small amber">{t("Tarif kiritilmagan — haq hisoblanmaydi (Sozlamalar → Tariflar)")}</div>
+  if (!(Number(kv) > 0)) return <div className="small amber">{t("kv kiritilmagan — haq hisoblanmaydi")}</div>
+  if (sold) return null // yozilgan haq — Smeta, D blokda
+  const total = Number(kv) * Number(tf.rate)
+  return (
+    <div className="small muted crew-pay">
+      {qty(kv)} m² × {num(tf.rate)} = <b>{money(total, 'UZS')}</b>
+      {n > 1 && <> ÷ {n} = {t('har biriga')} <b>{money(total / n, 'UZS')}</b></>}
+      {' · '}{t('sotilganda oylikka yoziladi')}
+    </div>
+  )
+}
+
 /** "Xodimlar" maydoni qiymati: xodim nomlari */
 export function EmployeeNames({ ids }) {
-  const emps = useFetch('/hr/employees/')
-  const list = Array.isArray(ids) ? ids : ids ? [ids] : []
+  const emps = useFetch('/hr/employees-lookup/')
+  const list = employeeIds(ids)
   if (!list.length) return <span className="muted">—</span>
-  const all = emps.data?.results || emps.data || []
+  const all = emps.data || []
   return list.map((id) => all.find((e) => String(e.id) === String(id))?.full_name || '…').join(', ')
 }
 
-function EmployeesInput({ value, onChange }) {
-  const emps = useFetch('/hr/employees/', { is_active: true })
-  const opts = (emps.data?.results || emps.data || []).map((e) => [e.id, e.full_name])
-  const v = Array.isArray(value) ? value : value ? [value] : []
-  return <ChipPicker value={v} options={opts} onChange={onChange} placeholder={t("+ xodim")} />
+function EmployeesInput({ value, onChange, label }) {
+  const emps = useFetch('/hr/employees-lookup/')
+  const opts = (emps.data || []).map((e) => [e.id, e.full_name, e.position, !e.active])
+  return <ChipPicker value={employeeIds(value)} options={opts} onChange={onChange} placeholder={t('Xodimlarni tanlang…')} label={label} />
 }
 
 function Input({ f, value, onChange, users, compact }) {
@@ -68,7 +93,7 @@ function Input({ f, value, onChange, users, compact }) {
         </select>
       )
     case 'employees':
-      return <EmployeesInput value={value} onChange={onChange} />
+      return <EmployeesInput value={value} onChange={onChange} label={f.name} />
     case 'user':
       return (
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={f.required}>

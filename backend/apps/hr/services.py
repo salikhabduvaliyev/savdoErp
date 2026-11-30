@@ -3,15 +3,17 @@
 Maketdagi muammo: kartochkada "Jami 13 000 000", jadvalda "13 400 000".
 Yechim — kartochkalar va jadval jami bitta funksiyadan (payroll) olinadi.
 """
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
-from django.db.models import Sum
+from django.db import transaction
+from django.db.models import Q, Sum
 
 from apps.core.money import q2
 
 from .models import Employee, KpiResult, PayrollAdjustment, PieceworkEntry, Timesheet
 
 ZERO = Decimal("0")
+CENT = Decimal("0.01")
 
 
 def month_range(month):
@@ -22,6 +24,12 @@ def month_range(month):
 
 def month_norm(month, week_days=None, holidays=None):
     """Oydagi ish kunlari soni: haftalik ish kunlari − shu kunlarga to'g'ri kelgan bayramlar (kalendardan)."""
+    start, end = month_range(month)
+    return work_days(start, end, week_days, holidays)
+
+
+def work_days(start, end, week_days=None, holidays=None):
+    """[start, end) oralig'idagi ish kunlari soni."""
     from datetime import timedelta
 
     if week_days is None or holidays is None:
@@ -32,7 +40,6 @@ def month_norm(month, week_days=None, holidays=None):
         holidays = cfg.holidays if holidays is None else holidays
     once = {h["date"] for h in holidays if not h.get("yearly")}
     yearly = {h["date"][5:] for h in holidays if h.get("yearly")}
-    start, end = month_range(month)
     days = (start + timedelta(days=i) for i in range((end - start).days))
     return sum(1 for d in days if d.isoweekday() in week_days and d.isoformat() not in once and d.isoformat()[5:] not in yearly)
 
@@ -50,24 +57,46 @@ def employee_kpi_coefficient(employee, month):
     return sum((r.coefficient for r in results), ZERO) / len(results)
 
 
-def payroll(month):
-    start, end = month_range(month)
-    default_norm = month_norm(start)
-    rows = []
-    totals = {"accrued": ZERO, "bonus": ZERO, "advance": ZERO, "deduction": ZERO, "paid": ZERO, "net": ZERO}
-    for emp in Employee.objects.filter(is_active=True).select_related("department"):
-        ts = Timesheet.objects.filter(employee=emp, month=start).first()
-        days = ts.days_worked if ts else 0
-        norm = ts.working_days if ts else default_norm
-        piece = PieceworkEntry.objects.filter(employee=emp, date__gte=start, date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
+def auto_days(emp, start, end, week_days, holidays):
+    """Tabel kiritilmagan oklad xodimi: oy boshidan (yoki ishga kirgan kundan) bugungacha ish kunlari."""
+    from datetime import timedelta
 
+    from django.utils import timezone
+
+    if not emp.is_active:
+        return 0  # ishdan ketgan kuni noma'lum — kunlar tabelda kiritiladi
+    joined = emp.hired_at or timezone.localtime(emp.created_at).date()
+    return work_days(max(start, joined), min(end, timezone.localdate() + timedelta(days=1)), week_days, holidays)
+
+
+def payroll(month):
+    """Hisoblangan = oklad qismi + bajarilgan ish.
+      * Oklad / Oklad+plan: oklad × ishlangan kun / norma. Kun — tabeldan, kiritilmagan bo'lsa ish kunlari kalendaridan.
+      * Ishbay: oklad ham, ish kuni ham hisobga olinmaydi.
+      * Bajarilgan ish (bosqich miqdori × stavka, montaj tarifi ...) — tizimidan qat'i nazar kim bajargan bo'lsa shunga."""
+    from apps.core.models import SystemSettings
+
+    start, end = month_range(month)
+    cfg = SystemSettings.load()
+    default_norm = month_norm(start, cfg.week_days, cfg.holidays)
+    rows = []
+    totals = {"salary": ZERO, "piece": ZERO, "accrued": ZERO, "bonus": ZERO, "advance": ZERO, "deduction": ZERO, "paid": ZERO, "net": ZERO}
+    # shu oyda ishlab, keyin ishdan ketgan xodimning haqi ham vedomostda qoladi
+    worked = PieceworkEntry.objects.filter(date__gte=start, date__lt=end).values("employee_id")
+    tabel = Timesheet.objects.filter(month=start).values("employee_id")
+    for emp in Employee.objects.filter(Q(is_active=True) | Q(pk__in=worked) | Q(pk__in=tabel)).select_related("department"):
+        piece = PieceworkEntry.objects.filter(employee=emp, date__gte=start, date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
+        ts = None
         if emp.pay_system == Employee.PaySystem.PIECE:
-            accrued = piece
+            days = norm = None
+            salary = ZERO
         else:
-            accrued = (emp.base_salary * days / norm) if norm else ZERO
-            # tarif bo'yicha (montaj ...) — oklad xodimiga ham qo'shiladi
-            accrued += PieceworkEntry.objects.filter(employee=emp, order__isnull=False, task__isnull=True, date__gte=start,
-                                                     date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
+            ts = Timesheet.objects.filter(employee=emp, month=start).first()
+            days = ts.days_worked if ts else auto_days(emp, start, end, cfg.week_days, cfg.holidays)
+            norm = ts.working_days if ts else default_norm
+            salary = (emp.base_salary * days / norm) if norm else ZERO
+        salary, piece = q2(salary), q2(piece)
+        accrued = salary + piece
 
         coef = employee_kpi_coefficient(emp, start)
         res = list(KpiResult.objects.filter(month=start, employee=emp).select_related("template"))
@@ -91,7 +120,8 @@ def payroll(month):
             "employee": emp.id, "name": emp.full_name,
             "department": emp.department.name if emp.department else None,
             "pay_system": emp.pay_system, "pay_system_display": emp.get_pay_system_display(),
-            "days": days, "norm": norm, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
+            "is_active": emp.is_active, "base_salary": str(emp.base_salary), "timesheet": ts.id if ts else None,
+            "days": days, "norm": norm, "salary": salary, "piece": piece, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
             "bonus": q2(bonus), "advance": q2(adj["advance"]), "deduction": q2(adj["deduction"]), "paid": q2(paid), "net": q2(net),
         }
         for k in totals:
@@ -109,24 +139,58 @@ def payroll(month):
     }
 
 
-def accrue_order_tariffs(order, sale):
-    """Buyurtma sotilganda: tarifli "Xodimlar" maydonlaridagi xodimlarga tarif × jami kv (teng bo'lib)."""
+@transaction.atomic
+def accrue_order_tariffs(order, sale, fields=None):
+    """Buyurtma sotilganda: umumiy summa = jami kv × tarif, "Xodimlar" maydonidagi xodimlarga teng taqsimlanadi.
+    Qayta chaqirilsa (sotuvdan keyin komanda yoki kv o'zgardi) — farq bo'lsa qayta taqsimlanadi; yozilgan tarif narxi saqlanadi."""
+    from apps.core.custom_fields import employee_ids
     from apps.core.models import FieldTariff
     from apps.orders.services import order_kv
 
     kv = order_kv(order)["total"]
-    if kv <= 0:
-        return 0
+    tariffs = FieldTariff.objects.filter(field__entity="order", field__type="employees").select_related("field")
+    if fields is not None:
+        tariffs = tariffs.filter(field__in=fields)
     n = 0
-    for t in FieldTariff.objects.filter(is_active=True, rate__gt=0, field__entity="order", field__type="employees").select_related("field"):
-        raw = (order.extra or {}).get(t.field.key) or []
-        ids = raw if isinstance(raw, list) else [raw]
-        emps = list(Employee.objects.filter(pk__in=[int(x) for x in ids if str(x).isdigit()]))
+    for t in tariffs:
         tag = f"{t.field.name}: buyurtma №{order.number}"
-        if not emps or PieceworkEntry.objects.filter(order=order, note=tag).exists():
+        old = list(PieceworkEntry.objects.filter(order=order, sale=sale)
+                   .filter(Q(tariff_field=t.field) | Q(tariff_field__isnull=True, note=tag)).order_by("id"))
+        if not old and (not t.is_active or t.rate <= 0):
             continue
-        share = (kv / len(emps)).quantize(Decimal("0.001"))
+        rate = old[0].rate if old else t.rate
+        found = {e.id: e for e in Employee.objects.filter(pk__in=employee_ids((order.extra or {}).get(t.field.key)))}
+        emps = [found[x] for x in sorted(found)] if kv > 0 else []
+        # ulushlar tiyinigacha aniq: yig'indisi har doim umumiy summaga teng
+        total = (kv * rate).quantize(CENT)
+        base = (total / len(emps)).quantize(CENT, rounding=ROUND_DOWN) if emps else ZERO
+        extra = int((total - base * len(emps)) / CENT)
+        want = {e.id: base + (CENT if k < extra else ZERO) for k, e in enumerate(emps)}
+        if {p.employee_id: p.amount for p in old} == want and len(old) == len(want):
+            continue
+        for p in old:
+            p.delete()
         for e in emps:
-            PieceworkEntry.objects.create(employee=e, order=order, sale=sale, date=sale.date, qty=share, rate=t.rate, note=tag)
+            p = PieceworkEntry.objects.create(employee=e, order=order, sale=sale, tariff_field=t.field, date=sale.date,
+                                              qty=(kv / len(emps)).quantize(Decimal("0.001")), rate=rate, note=tag)
+            if p.amount != want[e.id]:  # miqdor yaxlitlangani summaga ta'sir qilmasin
+                PieceworkEntry.objects.filter(pk=p.pk).update(amount=want[e.id])
             n += 1
+    return n
+
+
+def accrue_missing_tariffs(tariff):
+    """Tarif birinchi marta kiritilganda: joriy va o'tgan oyda sotilgan, haqi yozilmay qolgan buyurtmalar ham hisoblanadi."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.sales.models import Sale
+
+    since = (timezone.localdate().replace(day=1) - timedelta(days=1)).replace(day=1)
+    n = 0
+    for sale in Sale.objects.filter(status="completed", order__isnull=False, date__gte=since).select_related("order"):
+        tag = f"{tariff.field.name}: buyurtma №{sale.order.number}"
+        if not PieceworkEntry.objects.filter(Q(tariff_field=tariff.field) | Q(note=tag), order=sale.order).exists():
+            n += accrue_order_tariffs(sale.order, sale, fields=[tariff.field_id])
     return n

@@ -1,5 +1,5 @@
 // Umumiy boshqaruv elementlari: qidiruvli tanlash, sahifalash, ommaviy amallar menyusi
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { t } from '../i18n'
 import Icon from './Icon'
 
@@ -168,23 +168,95 @@ export function DropMenu({ label, icon, items, align = 'left' }) {
   )
 }
 
-/** Bir nechta qiymat tanlash (chiplar): value — [id], options — [[id, label]] */
-export function ChipPicker({ value = [], options = [], onChange, placeholder = '+ qo\'shish', disabled }) {
-  const sel = (value || []).map(String)
-  const label = (id) => options.find(([v]) => String(v) === String(id))?.[1] || id
+/** Bir nechta qiymat tanlash (qidiruvli): value — [id], options — [[id, label, sub?, hidden?]]
+ *  hidden — ro'yxatda taklif qilinmaydi, lekin oldin tanlangan bo'lsa nomi bilan ko'rinadi.
+ *  Oyna tanlangandan keyin ochiq turadi — ketma-ket bir nechtasini belgilash mumkin. */
+export function ChipPicker({ value = [], options = [], onChange, placeholder = t("+ qo'shish"), disabled, label: name }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [active, setActive] = useState(0)
+  const box = useRef(null)
+  const btn = useRef(null)
+  const input = useRef(null)
+  const pop = useRef(null)
+  const listId = useId()
+  const sel = (Array.isArray(value) ? value : []).map(String)
+  const label = (id) => options.find(([v]) => String(v) === String(id))?.[1] || '…'
+  const n = norm(q.trim())
+  const list = options.filter(([v, l, sub, hidden]) => (!hidden || sel.includes(String(v))) && (!n || norm(l).includes(n) || norm(sub).includes(n)))
+  const cur = Math.min(active, list.length - 1)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const h = (e) => { if (box.current && !box.current.contains(e.target)) { setOpen(false); setQ('') } }
+    document.addEventListener('mousedown', h)
+    document.addEventListener('focusin', h)
+    const id = setTimeout(() => { input.current?.focus({ preventScroll: true }); pop.current?.scrollIntoView({ block: 'nearest' }) }, 0)
+    return () => { clearTimeout(id); document.removeEventListener('mousedown', h); document.removeEventListener('focusin', h) }
+  }, [open])
+  useEffect(() => {
+    if (open) pop.current?.querySelector('.ss-item.active')?.scrollIntoView({ block: 'nearest' })
+  }, [open, cur])
+
+  const emit = (ids) => onChange(ids.map(Number))
+  const close = () => { setOpen(false); setQ(''); btn.current?.focus() }
+  const toggle = (id) => {
+    const k = String(id)
+    emit(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k])
+    if (q) { setQ(''); setActive(0) } // keyingisini darhol qidirish mumkin
+    input.current?.focus({ preventScroll: true })
+  }
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(cur + 1, list.length - 1)) }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(cur - 1, 0)) }
+    if (e.key === 'Enter') { e.preventDefault(); if (list[cur]) toggle(list[cur][0]) }
+  }
+
   return (
-    <div className="chip-picker">
-      {sel.map((id) => (
-        <span key={id} className="chip">
-          {label(id)}
-          {!disabled && <button type="button" className="chip-x" title="×" onClick={() => onChange(sel.filter((x) => x !== id).map(Number))}>×</button>}
-        </span>
-      ))}
-      {!disabled && (
-        <select value="" onChange={(e) => e.target.value && onChange([...sel, e.target.value].map(Number))}>
-          <option value="">{placeholder}</option>
-          {options.filter(([v]) => !sel.includes(String(v))).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+    <div className={'ss mp' + (open ? ' open' : '') + (disabled ? ' disabled' : '')} ref={box}
+      onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() } }}>
+      <div className="mp-box">
+        <button type="button" ref={btn} className="mp-btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
+          aria-label={[name, sel.length ? sel.map(label).join(', ') : placeholder].filter(Boolean).join(': ')}
+          onClick={() => { if (open) { close() } else { setActive(0); setOpen(true) } }} />
+        {sel.length ? sel.map((id) => (
+          <span key={id} className="mp-chip" title={label(id)}>
+            <span>{label(id)}</span>
+            {!disabled && <button type="button" title={t('Olib tashlash')} aria-label={`${t('Olib tashlash')}: ${label(id)}`}
+              onClick={() => { emit(sel.filter((x) => x !== id)); if (!open) btn.current?.focus() }}><Icon name="close" size={13} /></button>}
+          </span>
+        )) : <span className="ss-ph">{placeholder}</span>}
+        <span className="mp-arrow"><Icon name="chevron-down" size={16} /></span>
+      </div>
+      {open && (
+        <div className="ss-pop" ref={pop}>
+          <div className="ss-search">
+            <Icon name="search" size={15} />
+            <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setActive(0) }} onKeyDown={onKey} placeholder={t('Qidirish…')}
+              role="combobox" aria-expanded="true" aria-controls={listId} aria-label={t('Qidirish…')}
+              aria-activedescendant={list[cur] ? `${listId}-${list[cur][0]}` : undefined} />
+          </div>
+          <div className="ss-list" id={listId} role="listbox" aria-multiselectable="true">
+            {list.map(([v, l, sub], k) => {
+              const on = sel.includes(String(v))
+              return (
+                <button type="button" key={v} id={`${listId}-${v}`} role="option" aria-selected={on} tabIndex={-1}
+                  className={'ss-item mp-item' + (k === cur ? ' active' : '') + (on ? ' on' : '')}
+                  onMouseMove={() => k !== cur && setActive(k)} onClick={() => toggle(v)}>
+                  <span className="sp-mark">{on && <Icon name="check" size={12} strokeWidth={3} />}</span>
+                  <span className="mp-name">{l}{sub && <small>{sub}</small>}</span>
+                </button>
+              )
+            })}
+            {!list.length && <div className="ss-empty">{q ? t('Topilmadi') : t("Ro'yxat bo'sh")}</div>}
+          </div>
+          <div className="mp-foot">
+            <span className="small muted">{t('Tanlandi')}: <b>{sel.length}</b></span>
+            <span className="grow" />
+            {sel.length > 0 && <button type="button" className="btn small ghost" onClick={() => { emit([]); input.current?.focus({ preventScroll: true }) }}>{t('Tozalash')}</button>}
+            <button type="button" className="btn small primary" onClick={close}>{t('Tayyor')}</button>
+          </div>
+        </div>
       )}
     </div>
   )

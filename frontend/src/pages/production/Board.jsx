@@ -8,6 +8,7 @@ import { DateInput } from '../../components/Inputs'
 import { cleanNum } from '../../components/DocEditor'
 import { t as tr } from '../../i18n'
 import { promptDialog } from '../../components/Confirm'
+import WageHint from './WageHint'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 
 /* Bo'lim ekrani (ishni boshlash): katta tugmalar, ketma-ket bosqichlar, ijrochi — kirgan xodim */
@@ -103,6 +104,8 @@ function TaskCard({ t, onDone, employees, me, worker }) {
           </>
         )}
       </div>
+      {running && <WageHint rate={t.piece_rate} amount={Math.min(amount, ready)} unit={unit}
+        name={pool.find((x) => String(x.id) === String(emp))?.full_name || (!assigned.length && me?.full_name)} />}
       {running && <ExtraMaterials compact value={extra} onChange={setExtra} />}
       {running && amount > ready && <div className="red small">{tr('Oldingi bosqichdan faqat {n} keldi', { n: qty(ready) })}</div>}
     </div>

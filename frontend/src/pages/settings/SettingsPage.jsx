@@ -715,7 +715,7 @@ function TariffsSection({ editable }) {
   return (
     <div className="card">
       <h3 style={{ marginTop: 0 }}>{t('Tariflar')}</h3>
-      <p className="hint">{t("Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda tarif × jami kv maydondagi xodimlarga teng bo'linib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Yangi maydon: Maydonlar → turi \"Xodimlar\".")}</p>
+      <p className="hint">{t("Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (jami kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".")}</p>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th>{t('Maydon')}</th><th className="num">{t("Tarif, so'm / m²")}</th><th>{t('Faol')}</th></tr></thead>

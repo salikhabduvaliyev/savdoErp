@@ -440,5 +440,21 @@ class FieldTariffViewSet(viewsets.ModelViewSet):
     module = "settings"
     public_read = True
 
+    def perform_create(self, serializer):
+        self._accrue(serializer.save())
+
+    def perform_update(self, serializer):
+        first = not serializer.instance.rate
+        t = serializer.save()
+        if first:
+            self._accrue(t)
+
+    @staticmethod
+    def _accrue(t):
+        from apps.hr.services import accrue_missing_tariffs
+
+        if t.is_active and t.rate > 0:
+            accrue_missing_tariffs(t)
+
     def get_queryset(self):
         return FieldTariff.objects.select_related("field")

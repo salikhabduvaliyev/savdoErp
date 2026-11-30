@@ -7,7 +7,7 @@ import EntityForm from '../../components/EntityForm'
 import { IconBtn } from '../../components/Icon'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
-import { MONTHS, money, monthStartISO, num, qty, workDaysInMonth } from '../../format'
+import { MONTHS, money, monthStartISO, num, qty } from '../../format'
 import { t as tr } from '../../i18n'
 
 function MonthPicker({ value, onChange }) {
@@ -71,7 +71,7 @@ function KpiAssignForm({ month, item, onClose, onSaved }) {
           <select value={source} onChange={(e) => setSource(e.target.value)}>{KPI_SOURCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </Field>
         {!item && <Field label={tr('Xodimlar')} full>
-          <ChipPicker value={rows.map((r) => Number(r.employee))} options={empList.map((e) => [e.id, e.full_name])} onChange={setEmployees} placeholder={tr("+ xodim qo'shish")} />
+          <ChipPicker value={rows.map((r) => Number(r.employee))} options={empList.map((e) => [e.id, e.full_name, e.position])} onChange={setEmployees} placeholder={tr("+ xodim qo'shish")} />
         </Field>}
         {!item && <Field label={tr("Umumiy reja summasi, so'm (xodimlarga teng bo'linadi)")}>
           <div className="qty-quick">
@@ -273,7 +273,9 @@ function KpiTemplates() {
   )
 }
 
-const PAY_KEYS = ['accrued', 'bonus', 'advance', 'deduction', 'paid', 'net']
+const PAY_KEYS = ['salary', 'piece', 'accrued', 'bonus', 'advance', 'deduction', 'paid', 'net']
+
+const taken = (r) => Number(r.advance) + Number(r.deduction) + Number(r.paid)
 
 function Payroll({ month, onMonth }) {
   const { data, error } = useFetch('/hr/payroll/', { month })
@@ -304,27 +306,31 @@ function Payroll({ month, onMonth }) {
         {filtered && <button type="button" className="link-btn small" onClick={() => setF({ search: '', department: '', system: '', due: false })}>{tr('Tozalash')}</button>}
       </div>
       <div className="stats">
-        <Stat label={tr("Jami hisoblangan")} value={money(t.accrued, 'UZS')} sub={tr('{n} xodim', { n: rows.length })} />
+        <Stat label={tr("Jami hisoblangan")} value={money(t.accrued, 'UZS')} sub={`${tr('{n} xodim', { n: rows.length })} · ${tr('oklad')} ${num(t.salary)} + ${tr('bajarilgan ish')} ${num(t.piece)}`} />
         <Stat label={tr("KPI bonus")} value={money(t.bonus, 'UZS')} />
         <Stat label={tr("Avans, ushlanma va to'langan")} value={money(Number(t.advance) + Number(t.deduction) + Number(t.paid || 0), 'UZS')} />
         <Stat label={tr("To'lanadi")} value={money(t.net, 'UZS')} />
       </div>
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num">{tr("Kun")}</th><th className="num">{tr("Hisoblangan")}</th><th>{tr('KPI (reja → fakt)')}</th><th className="num">{tr("KPI koeff.")}</th><th className="num">{tr("KPI bonus")}</th><th className="num">{tr("Avans")}</th><th className="num">{tr("Ushlanma")}</th><th className="num">{tr("Kassadan to'langan")}</th><th className="num">{tr("To'lanadi")}</th></tr></thead>
+          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num" title={tr("Ish kuni faqat okladga ta'sir qiladi")}>{tr("Kun")}</th><th className="num" title={tr('Oklad × kun ÷ norma')}>{tr('Oklad')}</th><th className="num" title={tr("Bosqichlar (miqdor × stavka) va montaj tarifi — ish kuni ta'sir qilmaydi")}>{tr('Bajarilgan ish')}</th><th className="num">{tr("Hisoblangan")}</th><th className="num">{tr("KPI bonus")}</th><th className="num">{tr("Olingan va ushlangan")}</th><th className="num">{tr("To'lanadi")}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.employee}>
-                <td>{r.name}{r.department && ` · ${r.department}`}</td>
+                <td>{r.name}{r.department && ` · ${r.department}`}{!r.is_active && <span className="small muted"> ({tr('ishdan ketgan')})</span>}</td>
                 <td>{tr(r.pay_system_display)}</td>
-                <td className="num">{r.days}<span className="muted"> / {r.norm}</span></td>
-                <td className="num">{num(r.accrued)}</td>
-                <td className="small">{r.kpi?.length ? r.kpi.map((k) => <div key={k.name}>{k.name}: {qty(k.plan)} → {qty(k.fact)} <b className={Number(k.pct) < 90 ? 'red' : 'green'}>{num(k.pct, 0)}%</b></div>) : <span className="muted">—</span>}</td>
-                <td className="num muted">{r.kpi_coefficient ? '×' + num(r.kpi_coefficient, 2) : '—'}</td>
-                <td className="num green">+ {num(r.bonus)}</td>
-                <td className="num">{Number(r.advance) ? '− ' + num(r.advance) : '—'}</td>
-                <td className="num">{Number(r.deduction) ? '− ' + num(r.deduction) : '—'}</td>
-                <td className="num">{Number(r.paid) ? '− ' + num(r.paid) : '—'}</td>
+                <td className="num">{r.days === null ? <span className="muted">—</span> : <>{r.days}<span className="muted"> / {r.norm}</span>
+                  <div className="small muted">{r.timesheet ? tr("qo'lda") : tr('avtomatik')}</div></>}</td>
+                <td className="num">{r.days === null ? <span className="muted">—</span> : num(r.salary)}</td>
+                <td className="num">{Number(r.piece) ? num(r.piece) : <span className="muted">—</span>}</td>
+                <td className="num bold">{num(r.accrued)}</td>
+                <td className="num"><span className="green">+ {num(r.bonus)}</span>
+                  {r.kpi?.map((k) => <div key={k.name} className="small muted pay-kpi">{k.name}: {qty(k.plan)} → {qty(k.fact)} <b className={Number(k.pct) < 90 ? 'red' : 'green'}>{num(k.pct, 0)}%</b></div>)}
+                  {r.kpi_coefficient && <div className="small muted">{tr('KPI koeff.')} ×{num(r.kpi_coefficient, 2)}</div>}</td>
+                <td className="num">{taken(r) ? '− ' + num(taken(r)) : '—'}
+                  {[['Avans', r.advance], ['Ushlanma', r.deduction], ["Kassadan to'langan", r.paid]].filter(([, v]) => Number(v)).map(([l, v]) => (
+                    <div key={l} className="small muted">{tr(l)}: {num(v)}</div>
+                  ))}</td>
                 <td className="num bold">{num(r.net)}</td>
               </tr>
             ))}
@@ -332,57 +338,69 @@ function Payroll({ month, onMonth }) {
           <tfoot>
             <tr>
               <td colSpan={3}>{tr("Jami")}</td>
-              <td className="num">{num(t.accrued)}</td><td /><td />
+              <td className="num">{num(t.salary)}</td><td className="num">{num(t.piece)}</td>
+              <td className="num">{num(t.accrued)}</td>
               <td className="num">{num(t.bonus)}</td>
-              <td className="num">{num(t.advance)}</td>
-              <td className="num">{num(t.deduction)}</td>
-              <td className="num">{num(t.paid)}</td>
+              <td className="num">{num(taken(t))}</td>
               <td className="num">{num(t.net)}</td>
             </tr>
           </tfoot>
         </table>
       </div>
+      <div className="hint">{tr("Hammasi avtomatik: oklad — ish kunlari bo'yicha (bugungacha, Davomatda tuzatish mumkin); bajarilgan ish — hajm × stavka, unga ish kuni ta'sir qilmaydi. Okladli xodim ish bajarsa, u okladga qo'shiladi.")}</div>
       <div className="hint">{tr("Ish haqi so'mda yuritiladi. «Kassadan to'langan» — Pul bo'limida chiqim orderi orqali xodimga berilgan ish haqi (kontragent tanlashda «Xodimlar» guruhi).")}</div>
     </>
   )
 }
 
+/* Davomat: faqat okladli xodimlar. Kun o'zi hisoblanadi; kelmagan kuni bo'lsa qo'lda yoziladi, bo'shatilsa yana avtomatik */
 function Timesheets({ month }) {
+  const { user } = useAuth()
+  const editable = canEdit(user, 'hr')
   const [stamp, setStamp] = useState(0)
-  const emps = useFetch('/hr/employees/', { is_active: true })
-  const ts = useFetch('/hr/timesheets/', { month, stamp })
-  const sched = useFetch('/core/work-schedule/')
-  const norm = sched.data ? workDaysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, sched.data.week_days, sched.data.holidays) : '…'
-  if (!emps.data || !ts.data) return <Loading error={emps.error || ts.error} />
-  const byEmp = Object.fromEntries(ts.data.map((t) => [t.employee, t]))
-  const save = async (emp, days) => {
+  const { data, error } = useFetch('/hr/payroll/', { month, stamp })
+  if (!data) return <Loading error={error} />
+  const list = data.rows.filter((r) => r.days !== null)
+  const save = async (r, raw) => {
+    const days = raw.trim()
     try {
-      const existing = byEmp[emp.id]
-      if (existing) await api.patch(`/hr/timesheets/${existing.id}/`, { days_worked: days })
-      else await api.post('/hr/timesheets/', { employee: emp.id, month, days_worked: days })
-      setStamp((s) => s + 1)
-      toast('Tabel saqlandi')
+      if (days === '') {
+        if (!r.timesheet) return
+        await api.delete(`/hr/timesheets/${r.timesheet}/`)
+      } else if (r.timesheet) await api.patch(`/hr/timesheets/${r.timesheet}/`, { days_worked: days })
+      else await api.post('/hr/timesheets/', { employee: r.employee, month, days_worked: days })
+      toast(days === '' ? tr('Avtomatik hisobga qaytarildi') : tr('Tabel saqlandi'))
     } catch (e) { toast(errorText(e), true) }
+    setStamp((s) => s + 1)
   }
   return (
-    <div className="table-wrap" style={{ maxWidth: 700 }}>
-      <table className="t">
-        <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num">{tr("Ishlagan kun")}</th><th className="num">{tr("Norma")}</th></tr></thead>
-        <tbody>
-          {emps.data.map((e) => (
-            <tr key={e.id}>
-              <td>{e.full_name}</td>
-              <td>{tr(e.pay_system_display)}</td>
-              <td className="num">
-                <input className="cell" defaultValue={byEmp[e.id]?.days_worked ?? ''} key={`${e.id}-${stamp}`}
-                  onBlur={(ev) => ev.target.value !== String(byEmp[e.id]?.days_worked ?? '') && save(e, ev.target.value)} />
-              </td>
-              <td className="num muted">{byEmp[e.id]?.working_days ?? norm}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="table-wrap" style={{ maxWidth: 900 }}>
+        <table className="t">
+          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num">{tr("Ishlagan kun")}</th><th className="num">{tr("Norma")}</th><th className="num">{tr('Oklad, oyiga')}</th><th className="num">{tr('Hisoblangan oklad')}</th></tr></thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.employee}>
+                <td>{r.name}</td>
+                <td>{tr(r.pay_system_display)}</td>
+                <td className="num">
+                  <input className="cell num" style={{ width: 90 }} inputMode="numeric" disabled={!editable} aria-label={`${r.name}: ${tr('Ishlagan kun')}`}
+                    defaultValue={r.timesheet ? r.days : ''} placeholder={String(r.days)} key={`${r.employee}-${month}-${stamp}`}
+                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    onBlur={(e) => e.target.value.trim() !== (r.timesheet ? String(r.days) : '') && save(r, e.target.value)} />
+                  <div className="small muted">{r.timesheet ? <>{tr("qo'lda")}{editable && <> · <button type="button" className="link-btn small" onClick={() => save(r, '')}>{tr('avtomatikka qaytarish')}</button></>}</> : tr('avtomatik')}</div>
+                </td>
+                <td className="num muted">{r.norm}</td>
+                <td className="num">{Number(r.base_salary) ? num(r.base_salary) : <span className="amber">{tr('kiritilmagan')}</span>}</td>
+                <td className="num bold">{num(r.salary)}</td>
+              </tr>
+            ))}
+            {!list.length && <tr><td colSpan={6} className="empty">{tr("Okladli xodim yo'q")}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="hint">{tr("Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi.")}</div>
+    </>
   )
 }
 

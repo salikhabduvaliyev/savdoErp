@@ -165,7 +165,9 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
                 {PAY_SYSTEMS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label={t("Oklad, oyiga")}><NumInput min="0" value={v.base_salary ?? ''} onChange={set('base_salary')} disabled={!hrEdit} /></Field>
+            {v.pay_system === 'piece'
+              ? <Field label={t("Oklad, oyiga")}><input value="—" disabled readOnly title={t("Ishbay: haq faqat bajarilgan hajmdan, ish kuni ta'sir qilmaydi")} /></Field>
+              : <Field label={t("Oklad, oyiga")}><NumInput min="0" value={v.base_salary ?? ''} onChange={set('base_salary')} disabled={!hrEdit} /></Field>}
             <Field label={t("KPI bonus bazasi")}><NumInput min="0" value={v.kpi_bonus_base ?? ''} onChange={set('kpi_bonus_base')} disabled={!hrEdit} /></Field>
           </>
         )}

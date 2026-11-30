@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { can, useAuth } from './auth'
 import Layout, { NAV } from './components/Layout'
 import { Loading } from './components/ui'
-import { date } from './format'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import { t } from './i18n'
@@ -47,10 +46,10 @@ function Expired() {
     <div className="lock-screen">
       <div className="card">
         <div style={{ fontSize: 40 }}>⏳</div>
-        <h1 style={{ margin: '8px 0' }}>{c.status === 'blocked' ? 'Kompaniya bloklangan' : 'Obuna muddati tugagan'}</h1>
+        <h1 style={{ margin: '8px 0' }}>{t('Kompaniya bloklangan')}</h1>
         <p className="muted">
-          <b>{c.name}</b> — {c.status === 'trial' ? 'sinov muddati' : 'obuna'} {c.access_until ? `${date(c.access_until)} da tugagan.` : 'faol emas.'}
-          <br />Tizimdan foydalanishni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib qoladi.
+          <b>{c.name}</b>
+          <br />{t("Tizimdan foydalanishni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib qoladi.")}
         </p>
         <button className="btn" onClick={logout}>{t("Chiqish")}</button>
       </div>
@@ -80,7 +79,8 @@ export default function App() {
     )
   }
   if (!user.company) return <div className="lock-screen"><div className="card">{t("Foydalanuvchi kompaniyaga biriktirilmagan.")}</div></div>
-  if (!user.company.is_accessible) return <Expired />
+  // muddati tugagan kompaniya kiradi va ko'radi (Layout'da ogohlantirish), bloklangani — yo'q
+  if (!user.company.is_accessible && !user.company.read_only) return <Expired />
 
   const guard = (module, el) => (can(user, module) ? el : <Navigate to={home(user)} replace />)
   return (
@@ -88,7 +88,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/dashboard" element={guard('dashboard', <DashboardPage />)} />
         <Route path="/orders" element={guard('orders', <OrdersPage />)} />
-        <Route path="/orders/profit" element={guard('orders', <OrdersPage tab="profit" />)} />
+        <Route path="/orders/profit" element={can(user, 'profit') ? guard('orders', <OrdersPage tab="profit" />) : <Navigate to="/orders" replace />} />
         <Route path="/orders/:id" element={guard('orders', <OrderDetail />)} />
         <Route path="/sales/:tab?" element={guard('sales', <SalesPage />)} />
         <Route path="/purchases/:tab?" element={guard(['purchase_orders', 'supplies', 'purchase_returns'], <PurchasesPage />)} />

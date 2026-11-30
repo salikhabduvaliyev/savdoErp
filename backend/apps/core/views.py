@@ -260,6 +260,11 @@ class CompanySerializer(serializers.ModelSerializer):
                   "website", "bank_name", "bank_mfo", "bank_account", "logo", "status", "trial_ends", "paid_until"]
         read_only_fields = ["status", "trial_ends", "paid_until"]
 
+    def validate_logo(self, f):
+        from .files import IMAGES, check_upload
+
+        return check_upload(f, IMAGES, max_mb=3) if f else f
+
 
 class SystemSettingsSerializer(serializers.ModelSerializer):
     class Meta:

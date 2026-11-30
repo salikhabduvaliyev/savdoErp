@@ -6,6 +6,7 @@ from django.db import models
 from django.utils import timezone
 
 from apps.core.models import TimeStamped, currency_field, money_field, now_time
+from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
 
@@ -125,6 +126,7 @@ class Transaction(TenantModel, TimeStamped):
         """To'lov biriktirilgan hujjat (valyutasi `order_amount` uchun)."""
         return self.sale if self.sale_id else (self.order if self.order_id else None)
 
+    @numbered("transaction")
     def save(self, *args, **kwargs):
         from apps.core.money import convert
 
@@ -186,6 +188,7 @@ class Adjustment(TenantModel, TimeStamped):
         if self.kind == self.Kind.COUNTERPARTY and not self.counterparty_id:
             raise ValidationError({"counterparty": "Kontragentni tanlang"})
 
+    @numbered("adjustment")
     def save(self, *args, **kwargs):
         if self.kind == self.Kind.ACCOUNT and self.account_id:
             self.currency = self.account.currency

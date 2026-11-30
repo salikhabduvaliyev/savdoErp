@@ -31,6 +31,8 @@ export function useRefs() {
 
 export default function OrdersPage({ tab = 'list' }) {
   const nav = useNavigate()
+  const { user } = useAuth()
+  if (!can(user, 'profit')) return <OrdersMain />
   return (
     <>
       <div className="tabs section-tabs">

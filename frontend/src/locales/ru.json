@@ -1836,5 +1836,18 @@
   "Tanlangan ish": "Выбранная работа",
   "Jami bajarilgan ish": "Всего выполнено работ",
   "Nima ishdan qancha — ko'rish": "Показать, за какую работу сколько",
-  "{n}: bajarilgan ish {s} — tafsiloti": "{n}: выполненная работа {s} — подробно"
+  "{n}: bajarilgan ish {s} — tafsiloti": "{n}: выполненная работа {s} — подробно",
+  "Foyda va tannarx (buyurtma, savdo, Foyda va zarar)": "Прибыль и себестоимость (заказы, продажи, Прибыли и убытки)",
+  "sotilganda tushumga qo'shiladi": "добавится к выручке при продаже",
+  "Oylik tushum": "Выручка по месяцам",
+  "Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.": "Учитывается в месяце продажи, каждая продажа — в своей валюте.",
+  "Kompaniya bloklangan": "Компания заблокирована",
+  "Tizimdan foydalanishni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib qoladi.": "Чтобы продолжить работу, свяжитесь с администратором платформы. Ваши данные сохранятся.",
+  "Ruxsat berilsa: buyurtma va savdo foydasi, tannarxlar, Smetaning jami qismi, Foyda va zarar hisoboti hamda Dashboarddagi foyda ko'rinadi. Bo'lim ham ochiq bo'lishi kerak (Buyurtmalar, Sotuvlar, Moliya, Dashboard). Bu huquqni faqat uni ko'ra oladigan rahbar bera oladi.": "С доступом видны: прибыль заказов и продаж, себестоимость, итог сметы, отчёт «Прибыли и убытки» и прибыль на дашборде. Сам раздел тоже должен быть открыт (Заказы, Продажи, Финансы, Дашборд). Выдать это право может только руководитель, у которого оно есть.",
+  "Sinov muddati tugagan": "Пробный период закончился",
+  "Obuna muddati tugagan": "Срок подписки истёк",
+  "Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.": "Данные можно просматривать, но изменять нельзя.",
+  "Bu amal bajarilmadi, hech narsa o'zgarmadi. Muddat tugagani uchun hozir faqat ko'rish mumkin.": "Действие не выполнено, ничего не изменилось. Срок истёк, поэтому сейчас доступен только просмотр.",
+  "Ishlashni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib turadi.": "Чтобы продолжить работу, свяжитесь с администратором платформы. Ваши данные сохраняются.",
+  "Tushunarli": "Понятно"
 }

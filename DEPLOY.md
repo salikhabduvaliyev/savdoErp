@@ -76,6 +76,10 @@ application = get_wsgi_application()
 | `/static/` | `/home/USERNAME/savdoErp/backend/staticfiles` |
 | `/assets/` | `/home/USERNAME/savdoErp/frontend/dist/assets` |
 
+   > **`/media/` ni bu jadvalga qo'shmang, qo'shilgan bo'lsa o'chiring.** Yuklangan fayllarni Django imzoli havola bilan
+   > beradi. `/media/` shu yerda tursa, fayllar tekshiruvsiz hammaga ochilib qoladi. Tekshirish: imzosiz
+   > `https://USERNAME.pythonanywhere.com/media/...` havolasi 403 qaytarishi kerak.
+
 5. **Force HTTPS** — yoqing. **Reload** tugmasini bosing.
 
 Ochish: `https://USERNAME.pythonanywhere.com`
@@ -106,6 +110,30 @@ cd ~/savdoErp/backend
 find . -name "__pycache__" -type d -prune -exec rm -rf {} +
 find apps config -name "*.py" -exec sh -c 'cp -p "$1" "$1.tmp" && mv "$1.tmp" "$1"' _ {} \;
 ```
+
+## 5. Kunlik zaxira
+
+`python manage.py backup` baza va yuklangan fayllarni bitta zip qiladi va tekshiradi. Oxirgi 14 kunlik nusxa saqlanadi.
+Buyruq faqat o'zi yaratgan `akfa-YYYY-MM-DD.zip` fayllarini o'chiradi. Papka: `--dir`, bo'lmasa muhitdagi yoki `.env` dagi
+`BACKUP_DIR`, bo'lmasa loyiha yonidagi `<loyiha>_zaxira/kunlik`.
+
+- **PythonAnywhere:** Tasks → Scheduled task, kuniga bir marta:
+  `/home/USERNAME/.virtualenvs/akfa/bin/python /home/USERNAME/savdoErp/backend/manage.py backup`
+- **Server tashqarisidagi nusxa:** zaxira server diskining o'zida turadi. Files bo'limidan zip faylni vaqti-vaqti bilan
+  kompyuterga yuklab oling. Faylda mijozlar ma'lumoti bor, uni begonalarga bermang.
+- **`.env` zaxiraga kirmaydi.** `DJANGO_SECRET_KEY` va (bo'lsa) `PASSWORD_VAULT_KEY` ni alohida, xavfsiz joyda saqlang.
+  Ularsiz platforma adminiga ko'rinadigan parollar ochilmaydi. `DJANGO_SECRET_KEY` ni almashtirmoqchi bo'lsangiz, avval
+  `PASSWORD_VAULT_KEY` ga eski qiymatni yozing.
+
+**Tiklash.** Avval yangi, bo'sh bazaga tiklab tekshiring, ishlayotgan baza ustiga yozmang:
+
+| Zip ichidagi fayl | Buyruq |
+|---|---|
+| `baza.dump` (PostgreSQL) | `pg_restore --no-owner -U FOYDALANUVCHI -d YANGI_BAZA baza.dump` |
+| `baza.sql` (MySQL) | `mysql -u FOYDALANUVCHI -p YANGI_BAZA < baza.sql` |
+| `baza.sqlite3` | saytni to'xtatib, `backend/db.sqlite3` o'rniga qo'ying (eskisini boshqa nom bilan saqlab) |
+
+`media/` papkasini `backend/media/` ga ko'chiring. Keyin `.env` ni yangi bazaga sozlab, `python manage.py migrate` ni bajaring.
 
 ## Eslatmalar
 

@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from apps.accounts.models import Role, User
 from apps.core.models import Branch
 from apps.core.tenancy import current_branch_id
-from apps.accounts.permissions import TenantUser, module_perm
+from apps.accounts.permissions import TenantUser, guard_profit_account, guard_profit_role, module_perm
 
 from .models import (
     Employee,
@@ -221,6 +221,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     def access(self, request, pk=None):
         """Tizimga kirish: login, parol, rol berish (Sozlamalar huquqi kerak). DELETE — bloklash."""
         emp = self.get_object()
+        guard_profit_account(request.user, emp.user)
         if request.method == "DELETE":
             if emp.user_id:
                 if emp.user == request.user:
@@ -246,6 +247,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
             if user == request.user and not d["is_active"]:
                 raise serializers.ValidationError("O'zingizni bloklay olmaysiz")
+            if d["role"] != user.role:
+                guard_profit_role(request.user, d["role"])
             user.username = d["username"]
             user.role = d["role"]
             user.is_active = d["is_active"]

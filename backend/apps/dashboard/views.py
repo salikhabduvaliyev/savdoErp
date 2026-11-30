@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.accounts.permissions import module_perm
+from apps.accounts.permissions import can_see_profit, module_perm
 from apps.core.models import SystemSettings
 from apps.core.money import MoneyBag, convert, q2
 from apps.finance import services as fin
@@ -179,7 +179,7 @@ def director(request):
     ensure_order_states()
     st_counts = {row["state"]: row["n"] for row in Order.objects.values("state").annotate(n=Count("id"))}
     extra = _boss_extras(date_from, date_to, [f for f in facts if date_from <= f[0].date <= date_to])
-    return Response({
+    data = {
         **extra,
         "period": {"from": date_from, "to": date_to},
         "revenue": revenue.as_dict(), "cost": cost.as_dict(), "profit": profit.as_dict(), "margin_pct": margin,
@@ -192,7 +192,14 @@ def director(request):
         "statuses": [{"status": st.kind, "label": st.name, "color": st.color, "count": st_counts.get(st.id, 0)}
                      for st in OrderState.objects.all()],
         "overdue_orders": Order.objects.filter(plan_date__lt=today).exclude(status__in=Order.CLOSED_STATUSES).count(),
-    })
+        "restricted": False,
+    }
+    if not can_see_profit(request):  # foyda va tannarx faqat rahbarga (Rollar → Foyda)
+        data.update(restricted=True, cost=None, profit=None, margin_pct=None, order_expenses=None, worst_orders=[], best_orders=[],
+                    monthly=[{**m, "profit": MoneyBag().as_dict()} for m in months],
+                    top_products=[{k: v for k, v in p.items() if k != "profit"} for p in extra["top_products"]])
+        data["pending"] = {k: v for k, v in data["pending"].items() if k != "profit"}
+    return Response(data)
 
 
 @api_view(["GET"])
@@ -283,7 +290,7 @@ def production(request):
         g = by_state.setdefault(o.state_id, {"count": 0, "amount": MoneyBag(), "debt": MoneyBag(), "orders": []})
         g["count"] += 1
         g["amount"].add(o.amount, o.currency)
-        debt = o.debt
+        debt = o.open_debt
         g["debt"].add(debt, o.currency)
         g["orders"].append({"id": o.id, "number": o.number, "client": o.client.name, "date": o.date, "plan_date": o.plan_date,
                             "amount": str(q2(o.amount)), "debt": str(q2(debt)), "currency": o.currency,

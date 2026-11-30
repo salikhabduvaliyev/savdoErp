@@ -2,13 +2,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import DecimalField, Exists, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django_filters import rest_framework as filters
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.accounts.permissions import can_see_profit, require_profit
 from apps.core.models import SystemSettings
 from apps.core.tenancy import current_branch_id
 from apps.core.money import MoneyBag
@@ -43,17 +45,24 @@ class OrderFilter(filters.FilterSet):
         return qs.filter(cond) if value else qs.exclude(cond)
 
     def filter_debt(self, qs, name, value):
-        ids = [o.id for o in qs if (o.debt > 0) == value]
+        ids = [o.id for o in qs if (o.open_debt > 0) == value]
         return qs.filter(id__in=ids)
+
+
+ZERO_SUM = Value(Decimal("0"), output_field=DecimalField(max_digits=18, decimal_places=2))
 
 
 def with_paid(qs):
     from apps.finance.models import Transaction
-    from apps.sales.models import Sale
+    from apps.sales.models import Sale, SaleItem
 
     return qs.annotate(
         _paid=Sum("transactions__order_amount", filter=Q(transactions__kind=Transaction.Kind.CLIENT_PAYMENT)),
         _sold=Exists(Sale.objects.filter(order=OuterRef("pk"), status="completed")),
+        _sold_total=Coalesce(Subquery(SaleItem.objects.filter(sale__order=OuterRef("pk"), sale__status="completed").order_by()
+                                      .values("sale__order").annotate(s=Sum("amount")).values("s")), ZERO_SUM)
+        - Coalesce(Subquery(Sale.objects.filter(order=OuterRef("pk"), status="completed").order_by()
+                            .values("order").annotate(s=Sum("discount")).values("s")), ZERO_SUM),
     )
 
 
@@ -80,7 +89,7 @@ def totals(orders):
             continue
         amount.add(o.amount, o.currency)
         paid.add(o.paid, o.currency)
-        debt.add(o.debt, o.currency)
+        debt.add(o.open_debt, o.currency)
     return {"amount": amount.as_dict(), "paid": paid.as_dict(), "debt": debt.as_dict()}
 
 
@@ -116,6 +125,8 @@ class OrderViewSet(viewsets.ModelViewSet):
         return with_paid(filter_by_extra(qs, self.request.query_params)).order_by("-date", "-number")
 
     def list(self, request, *args, **kwargs):
+        if request.query_params.get("negative_profit") in ("1", "true"):
+            require_profit(request)
         qs = self.filter_queryset(self.get_queryset())
         if request.query_params.get("negative_profit") in ("1", "true"):
             from .services import with_costing
@@ -212,6 +223,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
         from .services import orders_profit
 
+        require_profit(request)
         p, today = request.query_params, timezone.localdate()
         try:
             d1 = date.fromisoformat(p["date_from"]) if p.get("date_from") else today.replace(day=1)
@@ -231,7 +243,14 @@ class OrderViewSet(viewsets.ModelViewSet):
     # --- smeta ---
     @action(detail=True, methods=["get"])
     def costing(self, request, pk=None):
-        return Response(order_costing(self.get_object()))
+        data = order_costing(self.get_object())
+        if not can_see_profit(request):
+            # material va xizmatlarni kiritish mumkin, jami tannarx va foyda ko'rinmaydi
+            a = {**data["blocks"]["A"], "rows": [{k: v for k, v in r.items() if k != "cost_price"} for r in data["blocks"]["A"]["rows"]]}
+            keep = ("order", "estimate", "versions", "currency", "rate", "price_source", "warnings", "amount", "sold_total")
+            data = {**{k: data[k] for k in keep}, "restricted": True,
+                    "blocks": {"A": a, "B": data["blocks"]["B"], "X": data["blocks"]["X"]}}
+        return Response(data)
 
     @action(detail=True, methods=["post"])
     def new_estimate(self, request, pk=None):

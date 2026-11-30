@@ -171,7 +171,7 @@ function SaleCard({ id, onClose, onChanged }) {
             <div className="table-wrap">
               <table className="t positions-t">
                 <thead><tr><th style={{ width: 36 }}>№</th><th>{tr('Tovar / xizmat')}</th><th className="num">{tr('Miqdor')}</th><th className="num">{tr('Narx')}</th><th className="num">{tr('Chegirma')}</th><th className="num">{tr('Summa')}</th>
-                  {posted && can(user, 'finance') && <th className="num">{tr('Tannarx')}</th>}</tr></thead>
+                  {posted && can(user, 'profit') && <th className="num">{tr('Tannarx')}</th>}</tr></thead>
                 <tbody>
                   {s.items.map((i, n) => (
                     <tr key={i.id}>
@@ -181,7 +181,7 @@ function SaleCard({ id, onClose, onChanged }) {
                       <td className="num">{money(i.price, s.currency)}</td>
                       <td className="num">{Number(i.discount_pct) ? `${qty(i.discount_pct)}%` : '—'}</td>
                       <td className="num bold">{money(i.amount, s.currency)}</td>
-                      {posted && can(user, 'finance') && <td className="num muted">{money(i.cost_amount, s.currency)}</td>}
+                      {posted && can(user, 'profit') && <td className="num muted">{money(i.cost_amount, s.currency)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -362,11 +362,13 @@ const TABS = [['list', tr('Sotuvlar')], ['returns', tr('Mijoz qaytarishlari')], 
 export default function SalesPage() {
   const { tab: tabParam } = useParams()
   const nav = useNavigate()
-  const tab = TABS.some(([k]) => k === tabParam) ? tabParam : 'list'
+  const { user } = useAuth()
+  const tabs = TABS.filter(([k]) => k !== 'profit' || can(user, 'profit'))
+  const tab = tabs.some(([k]) => k === tabParam) ? tabParam : 'list'
   return (
     <>
       <div className="tabs section-tabs">
-        {TABS.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(k === 'list' ? '/sales' : `/sales/${k}`)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(k === 'list' ? '/sales' : `/sales/${k}`)}>{l}</button>)}
       </div>
       {tab === 'list' ? <SalesList /> : tab === 'profit' ? <Profitability /> : <DocList type="sales_return" />}
     </>

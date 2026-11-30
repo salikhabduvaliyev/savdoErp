@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework import serializers
 
+from apps.accounts.permissions import can_see_profit
 from apps.core.money import q2
 
 from .models import Sale, SaleItem
@@ -73,7 +74,11 @@ class SaleSerializer(SaleListSerializer):
         from .services import sale_line_costs
 
         data = super().to_representation(obj)
-        if obj.status == Sale.Status.COMPLETED:
+        request = self.context.get("request")
+        if request is not None and not can_see_profit(request):
+            for row in data["items"]:
+                row["cost_amount"] = None
+        elif obj.status == Sale.Status.COMPLETED:
             costs = sale_line_costs(obj)
             for row in data["items"]:
                 row["cost_amount"] = str(q2(costs.get(row["id"], 0)))

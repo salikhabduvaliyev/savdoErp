@@ -12,6 +12,7 @@ from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from apps.core.models import TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -47,6 +48,7 @@ class Sale(TenantModel, TimeStamped):
     def __str__(self):
         return f"Sotuv №{self.number}"
 
+    @numbered("sale")
     def save(self, *args, **kwargs):
         if not self.number:
             from apps.core.models import SystemSettings

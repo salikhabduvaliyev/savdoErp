@@ -525,6 +525,7 @@ def save_upload(request, **owner):
     f = request.FILES.get("file")
     if not f:
         raise ValidationError("Faylni tanlang")
-    if f.size > 20 * 1024 * 1024:
-        raise ValidationError("Fayl hajmi 20 MB dan oshmasin")
+    from apps.core.files import check_upload
+
+    check_upload(f)
     return OrderFile.objects.create(file=f, name=f.name[:255], size=f.size, uploaded_by=request.user, **owner)

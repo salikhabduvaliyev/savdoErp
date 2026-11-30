@@ -784,6 +784,11 @@ class TaskSerializer(serializers.ModelSerializer):
                 seen.add(e.id)
                 out.append({"id": e.id, "name": e.full_name})
         return out
+    def validate_drawing(self, f):
+        from apps.core.files import check_upload
+
+        return check_upload(f) if f else f
+
     people = serializers.SerializerMethodField()
 
     def get_people(self, obj):

@@ -224,7 +224,7 @@ const NONE = { view: false, create: false, edit: false, delete: false, post: fal
 const PERM_COLS = [['create', t('Yaratish')], ['edit', t('Tahrirlash')], ['delete', t("O'chirish")], ['post', t("O'tkazish")]]
 
 function Roles({ editable, onChanged }) {
-  const { reloadMe } = useAuth()
+  const { user, reloadMe } = useAuth()
   const [stamp, setStamp] = useState(0)
   const roles = useFetch('/auth/roles/', { stamp })
   const meta = useFetch('/auth/modules/')
@@ -241,6 +241,11 @@ function Roles({ editable, onChanged }) {
   const P = draft.permissions
   const allModules = meta.data.groups.flatMap((g) => g.modules.map((m) => m.key))
 
+  // "Foyda" faqat ko'riladi va uni faqat o'zi ko'ra oladigan rahbar beradi (server ham tekshiradi)
+  const viewOnly = meta.data.view_only || []
+  const locked = (m) => m === 'profit' && !can(user, 'profit')
+  const has = (m, a) => (a === 'post' ? (meta.data.postable || []).includes(m) : !viewOnly.includes(m))
+
   const setCell = (m, action, value) => {
     const cur = { ...P[m], [action]: value }
     if (action === 'view' && !value) Object.assign(cur, { create: false, edit: false, delete: false, post: false })
@@ -249,7 +254,9 @@ function Roles({ editable, onChanged }) {
   }
   const setModules = (mods, preset) => {
     const next = { ...P }
-    mods.forEach((m) => { next[m] = { ...next[m], ...preset } })
+    mods.filter((m) => !locked(m)).forEach((m) => {
+      next[m] = { ...next[m], ...preset, ...(viewOnly.includes(m) ? { create: false, edit: false, delete: false, post: false, scope: 'all' } : {}) }
+    })
     setDraft({ ...draft, permissions: next })
   }
   const columnAll = (mods, action) => mods.every((m) => P[m]?.[action])
@@ -329,7 +336,6 @@ function Roles({ editable, onChanged }) {
             {(() => {
               const g = meta.data.groups[section] || meta.data.groups[0]
               const mods = g.modules.map((m) => m.key)
-              const postable = meta.data.postable || []
               return (
                 <div className="access-body">
                   <div className="access-head">
@@ -350,8 +356,8 @@ function Roles({ editable, onChanged }) {
                         {PERM_COLS.map(([k, l]) => (
                           <th key={k} className="c">
                             {l}
-                            {editable && <div><input type="checkbox" checked={columnAll(mods.filter((m) => k !== 'post' || postable.includes(m)), k) && mods.some((m) => k !== 'post' || postable.includes(m))}
-                              onChange={() => toggleColumn(mods.filter((m) => k !== 'post' || postable.includes(m)), k)} title={t("Ustun bo'yicha hammasi")} /></div>}
+                            {editable && mods.some((m) => has(m, k)) && <div><input type="checkbox" checked={columnAll(mods.filter((m) => has(m, k)), k)}
+                              onChange={() => toggleColumn(mods.filter((m) => has(m, k)), k)} title={t("Ustun bo'yicha hammasi")} /></div>}
                           </th>
                         ))}
                       </tr>
@@ -365,7 +371,7 @@ function Roles({ editable, onChanged }) {
                           <tr key={m.key}>
                             <td className="bold">{t(m.label)}</td>
                             <td>
-                              <select className="perm-select" value={viewVal} disabled={!editable}
+                              <select className="perm-select" value={viewVal} disabled={!editable || locked(m.key)}
                                 onChange={(e) => {
                                   const val = e.target.value
                                   if (val === 'none') return setCell(m.key, 'view', false)
@@ -378,7 +384,7 @@ function Roles({ editable, onChanged }) {
                             </td>
                             {PERM_COLS.map(([a]) => (
                               <td key={a} className="c">
-                                {a === 'post' && !postable.includes(m.key) ? <span className="muted">—</span>
+                                {!has(m.key, a) ? <span className="muted">—</span>
                                   : <input type="checkbox" disabled={!editable} checked={!!p[a]} onChange={(e) => setCell(m.key, a, e.target.checked)} />}
                               </td>
                             ))}
@@ -387,6 +393,7 @@ function Roles({ editable, onChanged }) {
                       })}
                     </tbody>
                   </table>
+                  {mods.includes('profit') && <div className="hint">{t("Ruxsat berilsa: buyurtma va savdo foydasi, tannarxlar, Smetaning jami qismi, Foyda va zarar hisoboti hamda Dashboarddagi foyda ko'rinadi. Bo'lim ham ochiq bo'lishi kerak (Buyurtmalar, Sotuvlar, Moliya, Dashboard). Bu huquqni faqat uni ko'ra oladigan rahbar bera oladi.")}</div>}
                   <div className="hint">{t("\"Faqat o'zinikini\" — foydalanuvchi o'zi mas'ul yoki yaratgan hujjatlarni ko'radi. \"O'tkazish\" — hujjatni qoldiqqa o'tkazish / bekor qilish (MoySklad: Проводить).")}</div>
                 </div>
               )

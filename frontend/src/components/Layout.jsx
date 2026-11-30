@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import api, { errorText } from '../api'
 import { can, useAuth } from '../auth'
+import { date } from '../format'
 import { getLang, LANGS, setLang, t } from '../i18n'
 import { getTheme, setTheme } from '../theme'
 import Icon from './Icon'
@@ -140,8 +141,35 @@ function UserMenu() {
   )
 }
 
+/* Muddati tugagan kompaniya: doimiy ogohlantirish va amal bajarilganda (402) xabar oynasi */
+function ReadOnlyNotice({ company }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const on = () => setOpen(true)
+    window.addEventListener('erp:expired', on)
+    return () => window.removeEventListener('erp:expired', on)
+  }, [])
+  if (!company?.read_only) return null
+  const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Obuna muddati tugagan')
+  const when = company.access_until ? ` (${date(company.access_until)})` : ''
+  return (
+    <>
+      <div className="readonly-bar" role="status">
+        <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span>
+      </div>
+      {open && (
+        <Modal dialog title={what} onClose={() => setOpen(false)}>
+          <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Muddat tugagani uchun hozir faqat ko'rish mumkin.")}</p>
+          <p className="muted">{t("Ishlashni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib turadi.")}</p>
+          <div className="form-actions"><button className="btn primary" autoFocus onClick={() => setOpen(false)}>{t('Tushunarli')}</button></div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 function SubscriptionBadge({ company }) {
-  if (!company) return null
+  if (!company || company.read_only) return null
   if (company.status === 'trial') {
     return <span className={'sub-badge ' + (company.days_left <= 3 ? 'warn' : 'trial')} title={t('Sinov muddati')}>{t('Sinov: {n} kun qoldi', { n: company.days_left })}</span>
   }
@@ -227,6 +255,7 @@ export default function Layout({ platform = false }) {
           )}
           <UserMenu />
         </header>
+        {!platform && <ReadOnlyNotice company={company} />}
         <main className="page" key={branch /* filial almashsa sahifa qayta yuklanadi */}>
           <Suspense fallback={<div className="empty">{t('Yuklanmoqda…')}</div>}><Outlet /></Suspense>
         </main>

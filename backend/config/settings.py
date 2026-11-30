@@ -85,7 +85,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 DB_ENGINE = env("DB_ENGINE", "postgres")
 if DB_ENGINE == "sqlite":
     DATABASES = {
-        "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
+        "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3",
+                    # yozadigan so'rovlar navbat bilan kutadi ("database is locked" xatosi o'rniga)
+                    "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"}}
     }
 elif DB_ENGINE == "mysql":
     DATABASES = {
@@ -115,6 +117,8 @@ else:
 
 AUTH_USER_MODEL = "accounts.User"
 
+AUTHENTICATION_BACKENDS = ["apps.accounts.limits.LimitedBackend"]  # parolni terib ko'rishdan himoya
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -142,6 +146,11 @@ if not DEBUG:
     X_FRAME_OPTIONS = "DENY"
     if SECRET_KEY.startswith("dev-only"):
         raise RuntimeError("Production'da DJANGO_SECRET_KEY ni .env da o'rnating")
+# Yuklangan fayllar faqat muddatli imzoli havola bilan ochiladi (apps/core/files.py)
+STORAGES = {
+    "default": {"BACKEND": "apps.core.files.SignedMediaStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 

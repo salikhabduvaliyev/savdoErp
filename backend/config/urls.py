@@ -4,6 +4,8 @@ from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
 from django.views.static import serve
 
+from apps.core.files import protected_media
+
 
 def spa_index(request, *args, **kwargs):
     """React ilovasi (frontend/dist/index.html) — /api va /admin dan boshqa barcha manzillar uchun."""
@@ -27,8 +29,8 @@ urlpatterns = [
     path("api/dashboard/", include("apps.dashboard.urls")),
 ]
 
-# Yuklangan fayllar (kompaniya logosi, foydalanuvchi rasmi)
-urlpatterns += [re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT})]
+# Yuklangan fayllar — faqat imzoli havola bilan. Veb-server orqali /media/ ni to'g'ridan-to'g'ri bermang (DEPLOY.md)
+urlpatterns += [re_path(r"^media/(?P<path>.*)$", protected_media)]
 
 # Frontend build mavjud bo'lsa — Django o'zi beradi (production / PythonAnywhere).
 # PythonAnywhere'da /assets/ ni Web → Static files orqali berish tezroq (DEPLOY.md).

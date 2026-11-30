@@ -10,8 +10,10 @@ from rest_framework.throttling import AnonRateThrottle
 from apps.core.models import Branch
 from apps.core.tenancy import set_context
 
-from .models import ACTIONS, MODULE_GROUPS, POSTABLE_MODULES, SCOPED_MODULES, Role, User, normalize_permissions
-from .permissions import SubscriptionExpired, TenantUser, activate_tenant
+from .limits import clear_failures, locked_minutes
+from .models import (ACTIONS, MODULE_GROUPS, POSTABLE_MODULES, SCOPED_MODULES, VIEW_ONLY_MODULES, Role, User,
+                     normalize_permissions)
+from .permissions import SubscriptionExpired, TenantUser, activate_tenant, guard_profit_account, guard_profit_role
 from .services import register_company
 
 
@@ -24,7 +26,12 @@ class RoleSerializer(serializers.ModelSerializer):
         read_only_fields = ["is_system"]
 
     def validate_permissions(self, value):
-        return normalize_permissions(value)
+        new = normalize_permissions(value)
+        old = normalize_permissions(self.instance.permissions if self.instance else {})
+        request = self.context.get("request")
+        if new["profit"]["view"] != old["profit"]["view"] and not (request and request.user.can_view("profit")):
+            raise serializers.ValidationError("\"Foyda va tannarx\" huquqini faqat uni ko'ra oladigan rahbar berishi yoki olib qo'yishi mumkin")
+        return new
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
@@ -91,6 +98,7 @@ class MeSerializer(UserSerializer):
         return {
             "id": c.id, "name": c.name, "status": c.status, "status_display": c.get_status_display(),
             "access_until": c.access_until, "days_left": c.days_left, "is_accessible": c.is_accessible,
+            "read_only": c.read_only,
             "logo": req.build_absolute_uri(c.logo.url) if (c.logo and req) else None,
         }
 
@@ -132,10 +140,14 @@ def me(request):
                 setattr(user, k, str(d.get(k) or "").strip())
         f = request.FILES.get("avatar")
         if f:
-            if f.size > 3 * 1024 * 1024:
-                raise serializers.ValidationError({"avatar": "Rasm 3 MB dan katta bo'lmasin"})
-            if not (f.content_type or "").startswith("image/"):
-                raise serializers.ValidationError({"avatar": "Faqat rasm fayli"})
+            from django.core.exceptions import ValidationError as DjValidationError
+
+            from apps.core.files import IMAGES, check_upload
+
+            try:
+                check_upload(f, IMAGES, max_mb=3)
+            except DjValidationError as e:
+                raise serializers.ValidationError({"avatar": e.messages})
             if user.avatar:
                 user.avatar.delete(save=False)
             user.avatar = f
@@ -154,6 +166,7 @@ def modules(request):
         "actions": ACTIONS,
         "scoped": SCOPED_MODULES,
         "postable": POSTABLE_MODULES,
+        "view_only": VIEW_ONLY_MODULES,
     })
 
 
@@ -233,6 +246,9 @@ class UserViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         user = serializer.instance
         data = serializer.validated_data
+        guard_profit_account(self.request.user, user)
+        if "role" in data and data["role"] != user.role:
+            guard_profit_role(self.request.user, data["role"])
         if user == self.request.user and data.get("is_active") is False:
             raise serializers.ValidationError("O'zingizni bloklay olmaysiz")
         if user.is_owner and ("role" in data or data.get("is_active") is False):
@@ -243,12 +259,14 @@ class UserViewSet(viewsets.ModelViewSet):
         # Foydalanuvchi o'chirilmaydi (tarix saqlanadi) — faqat bloklanadi
         if instance == self.request.user or instance.is_owner:
             raise serializers.ValidationError("Bu foydalanuvchini bloklab bo'lmaydi")
+        guard_profit_account(self.request.user, instance)
         instance.is_active = False
         instance.save(update_fields=["is_active"])
 
     @action(detail=True, methods=["post"])
     def set_password(self, request, pk=None):
         user = self.get_object()
+        guard_profit_account(request.user, user)
         pw = request.data.get("password", "")
         validate_password(pw, user)
         user.set_password(pw)
@@ -301,8 +319,16 @@ class VaultTokenSerializer(TokenObtainPairSerializer):
         raw = attrs.get("password") or ""
         if raw and unseal(u.password_vault) != raw:
             User.objects.filter(pk=u.pk).update(password_vault=seal(raw))
+        clear_failures(attrs.get("username"), self.context.get("request"))
         return data
 
 
 class LoginView(TokenObtainPairView):
     serializer_class = VaultTokenSerializer
+
+    def post(self, request, *args, **kwargs):
+        username = request.data.get("username") if isinstance(request.data, dict) else None
+        wait = locked_minutes(username, request)
+        if wait:
+            return Response({"detail": f"Juda ko'p xato urinish. {wait} daqiqadan keyin qayta urinib ko'ring."}, status=429)
+        return super().post(request, *args, **kwargs)

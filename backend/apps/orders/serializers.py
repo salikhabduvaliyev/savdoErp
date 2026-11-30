@@ -251,7 +251,7 @@ class OrderSerializer(serializers.ModelSerializer):
         return str(q2(sum((s.debt for s in obj.sales.filter(status="completed")), Decimal("0"))))
 
     def get_debt(self, obj):
-        return str(q2(obj.debt))
+        return str(q2(obj.open_debt))
 
     def get_progress(self, obj):
         return float(round(obj.progress, 3))

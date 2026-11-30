@@ -6,6 +6,7 @@ from django.db.models import Max, Sum
 from django.utils import timezone
 
 from apps.core.models import Currency, TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -144,6 +145,7 @@ class Order(TenantModel, TimeStamped):
     def __str__(self):
         return f"#{self.number}"
 
+    @numbered("order")
     def save(self, *args, **kwargs):
         if not self.number:
             from apps.core.models import SystemSettings
@@ -187,6 +189,16 @@ class Order(TenantModel, TimeStamped):
         if self.status == self.Status.CANCELLED or self.is_sold:
             return ZERO
         return self.amount - self.paid
+
+    @property
+    def open_debt(self) -> Decimal:
+        """Mijoz shu buyurtma bo'yicha hozir qancha qarz (sotilgan bo'lsa — sotuv summasidan). Ko'rsatish va filtr uchun.
+        Balans hisoblarida sotilgan buyurtma qarzi sotuvda yuritiladi — u yerda `debt` ishlatiladi."""
+        if self.status == self.Status.CANCELLED or not self.is_sold:
+            return self.debt
+        if hasattr(self, "_sold_total"):
+            return (self._sold_total or ZERO) - self.paid
+        return sum((s.debt for s in self.sales.filter(status="completed")), ZERO)
 
     # --- muddat ---
     @property

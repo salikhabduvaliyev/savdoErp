@@ -88,6 +88,7 @@ export default function Estimate({ order }) {
   if (!data) return <Loading error={error} />
   const est = data.estimate
   const A = data.blocks.A, B = data.blocks.B, C = data.blocks.C, Dd = data.blocks.D
+  const full = !data.restricted // foyda va tannarx faqat rahbarga (Rollar → Foyda)
   const profit = Number(data.profit)
   const sm = data.summary || {}
 
@@ -167,7 +168,7 @@ export default function Estimate({ order }) {
                 <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setD('materials', r.id, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
                 <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : money(r.price, r.currency)}
                   {!Number(r.price) ? <div className="small amber">{t('narx 0')}</div>
-                    : r.price_basis === 'sale' ? <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${money(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
+                    : r.price_basis === 'sale' ? full && <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${money(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
                       : saleMode && <div className="small amber" title={t("Tovarga sotuv narxini kiriting va «Narxlarni yangilash»ni bosing")}>{t('hozircha tannarxda')}</div>}</td>
                 <td>{cur(r.currency)}</td>
                 <td className="num">{money(r.amount, r.currency)}</td>
@@ -210,7 +211,7 @@ export default function Estimate({ order }) {
         <div className="hint" style={{ marginTop: 8 }}>{t("Ishbay haq (bosqichning ishbay stavkasi × miqdor) avtomatik bosqichga biriktirilgan xodimga yoziladi — kerak bo'lsa boshqa xodimni tanlang. Oylik vedomost va KPI'ga tushadi, D blokida ko'rinadi. Tarif — tannarxdagi xizmat narxi.")}</div>
       </div>
 
-      <div className="card">
+      {full && <div className="card">
         <div className="card-head">
           <h3>{t("C. Biriktirilgan xarajatlar")} <span className="muted small">{t("(Moliyadan — sana va summa bitta manbadan)")}</span></h3>
           {blockTotal(C)}
@@ -224,9 +225,9 @@ export default function Estimate({ order }) {
             {!C.rows.length && <tr><td colSpan={4} className="muted small">{t("Xarajat yo'q. Moliya → Chiqim/Xarajat kiritishda shu buyurtmani tanlang.")}</td></tr>}
           </tbody>
         </table>
-      </div>
+      </div>}
 
-      <div className="card">
+      {full && <div className="card">
         <div className="card-head"><h3>{t("D. Ish haqi ulushi (xizmatlar va topshiriqlar)")}</h3>{blockTotal(Dd)}</div>
         <table className="t est-t">
           <thead><tr><th>{t('Xodim')}</th><th>{t('Ish')}</th><th>{t('Manba')}</th><th>{t('Sana')}</th><th className="num">{t('Miqdor')}</th><th className="num">{t('Stavka')}</th><th className="num">{t('Summa')}</th></tr></thead>
@@ -242,7 +243,7 @@ export default function Estimate({ order }) {
             {!Dd.rows.length && <tr><td colSpan={7} className="muted small">{t("Ishbay yozuvlar hali yo'q")}</td></tr>}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {data.blocks.P?.rows.length > 0 && (
         <div className="card">
@@ -276,7 +277,7 @@ export default function Estimate({ order }) {
         </div>
       )}
 
-      <div className="card" style={{ borderColor: profit < 0 ? 'var(--red)' : 'var(--border)' }}>
+      {full && <div className="card" style={{ borderColor: profit < 0 ? 'var(--red)' : 'var(--border)' }}>
         <h3 style={{ marginBottom: 10 }}>{t("Jami tannarx va foyda")}</h3>
         <table className="t cost-sum">
           <tbody>
@@ -323,7 +324,7 @@ export default function Estimate({ order }) {
         )}
         {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Shu foyda «Buyurtmalar foydasi»da ham ko'rinadi; savdo Foydaliligi esa tovar va xizmatning o'z tannarxidan hisoblanadi.")}</div>}
         <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati + Xarajatlar + Tovarlar). Xizmat: bajarilgan ish — yozilgan haq, qolgani — miqdor × bosqich stavkasi; montaj tanlangan bo'lsa qo'shiladi. Ish jarayoni ham, montaj ham bo'lmasa — kv × kirim narxi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
-      </div>
+      </div>}
     </>
   )
 }

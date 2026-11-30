@@ -1,9 +1,11 @@
 """Biznes-qoidalar, huquqlar, ko'p kompaniyalik va savdo testlari."""
 from datetime import timedelta
 from decimal import Decimal as D
+from unittest import skipUnless
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -389,13 +391,62 @@ class ApiTests(TestCase):
         r = self.api.post("/api/orders/", {"client": cp.id, "currency": "UZS", "plan_date": "2026-12-01"}, format="json")
         self.assertEqual((r.status_code, D(r.json()["amount"])), (201, D("0")))
 
-    def test_expired_subscription_blocks(self):
+    def test_expired_is_read_only_and_blocked_is_closed(self):
         Company.objects.filter(pk=self.c1.pk).update(trial_ends=T - timedelta(days=1))
-        self.owner1.refresh_from_db()
-        self.api.force_authenticate(self.owner1)
-        self.assertEqual(self.api.get("/api/orders/").status_code, 402)
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
+        # kiradi va ko'radi
+        self.assertEqual([r["name"] for r in self.api.get("/api/crm/counterparties/").json()], ["C1 mijozi"])
         me = self.api.get("/api/auth/me/").json()
-        self.assertFalse(me["company"]["is_accessible"])
+        self.assertEqual((me["company"]["is_accessible"], me["company"]["read_only"]), (False, True))
+        # amal bajarib bo'lmaydi, sababi yoziladi
+        cp = Counterparty.all_objects.get(company=self.c1)
+        for r in (self.api.post("/api/crm/counterparties/", {"name": "Yangi"}, format="json"),
+                  self.api.patch(f"/api/crm/counterparties/{cp.id}/", {"name": "X"}, format="json"),
+                  self.api.delete(f"/api/crm/counterparties/{cp.id}/")):
+            self.assertEqual(r.status_code, 402)
+            self.assertIn("Sinov muddati tugagan", r.json()["detail"])
+        self.assertEqual([c.name for c in Counterparty.all_objects.filter(company=self.c1)], ["C1 mijozi"])
+        Company.objects.filter(pk=self.c1.pk).update(status="active", paid_until=T - timedelta(days=1))
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
+        r = self.api.post("/api/crm/counterparties/", {"name": "Yangi"}, format="json")
+        self.assertIn("Obuna muddati tugagan", r.json()["detail"])
+        # bloklangan kompaniyada ko'rish ham yopiq
+        Company.objects.filter(pk=self.c1.pk).update(status="blocked")
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
+        self.assertEqual(self.api.get("/api/crm/counterparties/").status_code, 402)
+        self.assertFalse(self.api.get("/api/auth/me/").json()["company"]["read_only"])
+
+    def test_login_attempt_limit(self):
+        from apps.accounts.models import LoginFailure
+
+        def login(username, password, ip="10.0.0.1"):
+            return APIClient(REMOTE_ADDR=ip).post("/api/auth/login/", {"username": username, "password": password}, format="json")
+
+        for _ in range(4):
+            self.assertEqual(login("o1", "xato").status_code, 401)
+        self.assertEqual(login("o1", "Parol12345!").status_code, 200)  # to'g'ri kirish hisobni tozalaydi
+        for _ in range(5):
+            self.assertEqual(login("O1", "xato").status_code, 401)
+        r = login("o1", "Parol12345!")
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("daqiqadan keyin", r.json()["detail"])
+        self.assertEqual(LoginFailure.objects.count(), 5)  # yopiq paytdagi urinish muddatni uzaytirmaydi
+        self.assertEqual(login("o2", "Parol12345!").status_code, 200)  # boshqa foydalanuvchi bemalol kiradi
+        self.assertEqual(login("o1", "Parol12345!", ip="10.0.0.2").status_code, 200)  # boshqa kompyuterdan ham
+        self.assertEqual(login("o1", "Parol12345!").status_code, 429)
+        self.assertFalse(self.client.login(username="o1", password="x"))  # IP'siz kirish (masalan, konsol) ham sanaladi
+        LoginFailure.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(login("o1", "Parol12345!").status_code, 200)
+        # turli IP'lardan bitta login
+        LoginFailure.objects.bulk_create([LoginFailure(username="o1", ip=f"10.1.0.{i}") for i in range(30)])
+        self.assertEqual(login("o1", "Parol12345!", ip="10.9.9.9").status_code, 429)
+        # /admin/ ham himoyalangan
+        LoginFailure.objects.all().delete()
+        User.objects.create_superuser("plat9", "", "Parol12345!")
+        for _ in range(5):
+            self.client.post("/admin/login/", {"username": "plat9", "password": "xato"})
+        self.client.post("/admin/login/", {"username": "plat9", "password": "Parol12345!"})
+        self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_register_and_platform(self):
         r = self.api.post("/api/auth/register/", {"company_name": "Uchinchi", "full_name": "C D", "phone": "3",
@@ -1857,7 +1908,8 @@ class OrdersProfitTests(Base):
         for o in (open_, loss):
             Transaction.objects.create(account=acc, kind="expense", category=cat, amount=200000, order=o, date=T)
         sale = sales.sale_from_order(old, self.owner)[0]
-        role = Role.objects.create(code="s10", name="S10", permissions={"orders": {"view": True, "scope": "own"}})
+        role = Role.objects.create(code="s10", name="S10", permissions={"orders": {"view": True, "scope": "own"},
+                                                                         "profit": {"view": True}})
         seller = User.objects.create_user(username="s10", password="Parol12345!", company=self.company, role=role)
         blind = User.objects.create_user(username="s11", password="Parol12345!", company=self.company,
                                          role=Role.objects.create(code="s11", name="S11", permissions={"sales": {"view": True}}))
@@ -2234,7 +2286,7 @@ class ContractAmountTests(Base):
         sale = self._sell(o)
         self.assertEqual((D(sale["total"]), D(sale["debt"])), (D("50000000"), D("50000000")))
         card = self.api.get(f"/api/orders/{o['id']}/").json()
-        self.assertEqual((D(card["debt"]), D(card["sale_debt"])), (D("0"), D("50000000")))
+        self.assertEqual((D(card["debt"]), D(card["sale_debt"])), (D("50000000"), D("50000000")))
         with tenant_context(self.company):  # 3 — ishlab chiqarishda, 1 — pozitsiya; bir tovar ikki qatorda
             self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("96"))
         # pozitsiyalar shartnomadan ko'p — ortig'i chegirma
@@ -2724,7 +2776,7 @@ class ManualTaskLinkTests(Base):
 
         with tempfile.TemporaryDirectory() as tmp, self.settings(MEDIA_ROOT=tmp):
             po = self._manual()
-            self.api.post(f"/api/production/orders/{po['id']}/files/", {"file": SimpleUploadedFile("a.pdf", b"x")}, format="multipart")
+            self.api.post(f"/api/production/orders/{po['id']}/files/", {"file": SimpleUploadedFile("a.pdf", b"%PDF-1.4")}, format="multipart")
             self.assertEqual(self._link(po).status_code, 200)
             self.assertEqual(self.api.get(f"/api/orders/{self.order.id}/").json()["status"], "confirmed")
             self.assertEqual(self.api.delete(f"/api/orders/{self.order.id}/").status_code, 204)
@@ -2846,3 +2898,223 @@ class EstimateServicePieceworkTests(Base):
         api.delete(f"/api/orders/estimate-services/{r.json()['id']}/")
         with tenant_context(self.company):
             self.assertFalse(PieceworkEntry.objects.exists())
+
+
+class SoldDebtTests(Base):
+    """Sotilgan buyurtma qarzi ro'yxat, filtr va jamida ko'rinadi; mijoz balansida ikki marta sanalmaydi."""
+
+    def test_sold_order_debt(self):
+        from apps.finance.services import client_debts
+
+        Order.objects.all().delete()
+        acc = Account.objects.create(name="Kassa 8", currency="UZS", opening_balance=0)
+        o = Order.objects.create(client=self.client_obj, currency="UZS", amount=1000000, plan_date=T, date=T)
+        pay = lambda amount: Transaction.objects.create(  # noqa: E731
+            account=acc, kind="client_payment", direction="in", amount=amount, currency="UZS", date=T, client=self.client_obj, order=o)
+        pay(300000)
+        sale = sales.sale_from_order(o, self.owner)[0]
+        sales.complete_sale(sale)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+
+        def check(debt):
+            rows = {str(x["id"]): x for x in self._rows(api.get("/api/orders/"))}
+            self.assertEqual(D(rows[str(o.id)]["debt"]), D(debt))
+            self.assertEqual(D(api.get(f"/api/orders/{o.id}/").json()["debt"]), D(debt))
+            with_debt = {x["id"] for x in self._rows(api.get("/api/orders/", {"has_debt": "true"}))}
+            self.assertEqual(o.id in with_debt, D(debt) > 0)
+            with tenant_context(self.company):
+                fresh = Order.objects.get(pk=o.pk)
+                self.assertEqual((fresh.debt, fresh.open_debt), (D("0"), D(debt)))
+                total = sum((D(r["debt"].get("UZS", "0")) for r in client_debts()["rows"]), D("0"))
+                self.assertEqual(total, D(debt))  # bir marta
+
+        check("700000")
+        with tenant_context(self.company):
+            pay(700000)
+        check("0")
+
+    @staticmethod
+    def _rows(resp):
+        data = resp.json()
+        return data if isinstance(data, list) else data["results"]
+
+
+class ProfitPermissionTests(Base):
+    """Foyda va tannarxni faqat rahbar ko'radi; huquqni o'ziga berib olish yopiq."""
+
+    def setUp(self):
+        super().setUp()
+        self.roles = {r.code: r for r in Role.objects.all()}
+        mk = lambda name, code: User.objects.create_user(name, password="Parol12345!", company=self.company, role=self.roles[code])  # noqa: E731
+        self.admin, self.admin2, self.director = mk("adm", "admin"), mk("adm2", "admin"), mk("dir", "director")
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=10, price=1000))
+        self.sale = Sale.objects.create(client=self.client_obj, warehouse=self.wh, currency="UZS", date=T)
+        SaleItem.objects.create(sale=self.sale, product=self.oyna, qty=2, price=3000)
+        sales.complete_sale(self.sale)
+
+    def api(self, user):
+        api = APIClient()
+        api.force_authenticate(User.objects.get(pk=user.pk))
+        return api
+
+    def test_visibility(self):
+        urls = ("/api/orders/profit/", "/api/sales/profitability/", "/api/finance/pnl/", "/api/orders/?negative_profit=1")
+        for user, code in ((self.owner, 200), (self.director, 200), (self.admin, 403)):
+            for url in urls:
+                self.assertEqual(self.api(user).get(url).status_code, code, (user.username, url))
+        full = self.api(self.director).get(f"/api/orders/{self.order.id}/costing/").json()
+        cut = self.api(self.admin).get(f"/api/orders/{self.order.id}/costing/").json()
+        self.assertIn("profit", full)
+        self.assertTrue(cut["restricted"])
+        self.assertFalse({"profit", "cost", "total", "summary", "works", "crews", "margin_pct"} & set(cut))
+        self.assertEqual(set(cut["blocks"]), {"A", "B", "X"})
+        cost = lambda u: self.api(u).get(f"/api/sales/{self.sale.id}/").json()["items"][0]["cost_amount"]  # noqa: E731
+        self.assertEqual((D(cost(self.director)), cost(self.admin)), (D("2000"), None))
+        d = self.api(self.director).get("/api/dashboard/director/").json()
+        a = self.api(self.admin).get("/api/dashboard/director/").json()
+        self.assertEqual((d["restricted"], D(d["profit"]["UZS"])), (False, D("4000")))
+        self.assertEqual((a["restricted"], a["profit"], a["cost"], a["margin_pct"]), (True, None, None, None))
+        self.assertEqual(a["revenue"], d["revenue"])
+        self.assertNotIn("profit", a["pending"])
+        self.assertTrue(a["top_products"] and all("profit" not in x for x in a["top_products"]))
+        self.assertTrue(all(D(v) == 0 for m in a["monthly"] for v in m["profit"].values()))
+
+    def test_cannot_grant_to_self(self):
+        api, own = self.api(self.admin), self.roles["admin"]
+        perms = {**own.permissions, "profit": {"view": True}}
+        self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": perms}, format="json").status_code, 400)
+        self.assertEqual(api.post("/api/auth/roles/", {"code": "x1", "name": "X1", "permissions": perms}, format="json").status_code, 400)
+        director_role = self.roles["director"]
+        for target in (self.admin, self.admin2):
+            r = api.patch(f"/api/auth/users/{target.id}/", {"role": director_role.id}, format="json")
+            self.assertEqual(r.status_code, 403, r.content)
+        # rahbar hisobiga tegib bo'lmaydi
+        for target in (self.director, self.owner):
+            self.assertEqual(api.post(f"/api/auth/users/{target.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 403)
+            self.assertEqual(api.patch(f"/api/auth/users/{target.id}/", {"phone": "1"}, format="json").status_code, 403)
+        self.assertEqual(api.delete(f"/api/auth/users/{self.director.id}/").status_code, 403)
+        # xodim kartochkasi orqali ham
+        from apps.hr.models import Employee
+
+        with tenant_context(self.company):
+            boss = Employee.objects.create(full_name="Rahbar", user=self.director)
+            new = Employee.objects.create(full_name="Yangi xodim")
+        body = {"username": "dir", "password": "Yangi12345!", "role": director_role.id, "is_active": True}
+        self.assertEqual(api.post(f"/api/hr/employees/{boss.id}/access/", body, format="json").status_code, 403)
+        self.assertEqual(api.post(f"/api/hr/employees/{new.id}/access/", {**body, "username": "yangi"}, format="json").status_code, 403)
+        self.assertFalse(User.objects.filter(username="yangi").exists())
+        self.assertTrue(User.objects.get(pk=self.director.pk).check_password("Parol12345!"))
+        # boshqa ishlar ishlaydi; rahbar esa huquqni bera oladi
+        self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": own.permissions, "name": "Admin"}, format="json").status_code, 200)
+        self.assertEqual(api.post(f"/api/auth/users/{self.admin2.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 200)
+        r = self.api(self.director).patch(f"/api/auth/roles/{own.id}/", {"permissions": {**perms, "profit": {"view": True, "edit": True}}},
+                                          format="json")
+        self.assertEqual((r.status_code, r.json()["permissions"]["profit"]["view"], r.json()["permissions"]["profit"]["edit"]),
+                         (200, True, False))
+        self.assertEqual(self.api(self.admin).get("/api/orders/profit/").status_code, 200)
+
+
+class ProtectedFilesTests(Base):
+    """Fayl faqat imzoli havola bilan ochiladi; xavfli turdagi fayl yuklanmaydi."""
+
+    def test_signed_links_and_types(self):
+        import tempfile
+        from unittest import mock
+
+        from django.core.files.uploadedfile import SimpleUploadedFile as Up
+
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        with tempfile.TemporaryDirectory() as tmp, self.settings(MEDIA_ROOT=tmp):
+            url = f"/api/orders/{self.order.id}/files/"
+            up = lambda name, body: api.post(url, {"file": Up(name, body)}, format="multipart").status_code  # noqa: E731
+            for name, body in (("a.html", b"<script>"), ("a.svg", b"<svg/>"), ("a.exe", b"MZ"), ("a", b"x"), ("a.png", b"<script>"),
+                               ("a.pdf", b"<html>")):
+                self.assertEqual(up(name, body), 400, name)
+            self.assertLess(up("chizma 1.pdf", b"%PDF-1.4 x"), 300)
+            self.assertLess(up("hisob.xlsx", b"PK"), 300)
+            files = {f["name"]: f["url"] for f in api.get(url).json()}
+            link = files["chizma 1.pdf"].replace("http://testserver", "")
+            anon = APIClient()
+            r = anon.get(link)
+            self.assertEqual((r.status_code, b"".join(r.streaming_content), r["Content-Type"]), (200, b"%PDF-1.4 x", "application/pdf"))
+            self.assertEqual(r["X-Content-Type-Options"], "nosniff")
+            r = anon.get(files["hisob.xlsx"].replace("http://testserver", ""))
+            self.assertIn("attachment", r["Content-Disposition"])
+            r.close()
+            bare, query = link.split("?")
+            other = files["hisob.xlsx"].replace("http://testserver", "").split("?")[0]
+            for bad in (bare, link[:-1] + ("0" if link[-1] != "0" else "1"), f"{other}?{query}", f"{bare}?e=9999999999&s={query[-64:]}",
+                        f"{bare}?e=abc&s=x", "/media/../config/settings.py"):
+                self.assertIn(anon.get(bad).status_code, (403, 404), bad)
+            with mock.patch("apps.core.files.time.time", return_value=__import__("time").time() + 13 * 3600):
+                self.assertEqual(anon.get(link).status_code, 403)  # muddati o'tgan
+            ok = api.patch("/api/auth/me/", {"avatar": Up("a.svg", b"<svg/>", content_type="image/svg+xml")}, format="multipart")
+            self.assertEqual(ok.status_code, 400)
+
+
+class BackupTests(TestCase):
+    def test_retention_touches_only_own_files(self):
+        import tempfile
+        import zipfile
+        from pathlib import Path
+        from unittest import mock
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        def fake_dump(self, tmp):
+            (tmp / "baza.dump").write_bytes(b"baza")
+            return tmp / "baza.dump"
+
+        cmd = "apps.core.management.commands.backup.Command._dump"
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
+            d = Path(a)
+            (Path(media) / "orders").mkdir()
+            (Path(media) / "orders" / "x.pdf").write_bytes(b"x")
+            old = [f"akfa-2020-01-{i:02d}.zip" for i in range(1, 6)]
+            for n in [*old, "akfa-muhim.zip", "boshqa.zip"]:
+                (d / n).write_bytes(b"1")
+            with mock.patch(cmd, side_effect=CommandError("xato")), self.assertRaises(CommandError):
+                call_command("backup", dir=a, keep=3)
+            self.assertEqual(len(list(d.iterdir())), 7)  # nusxa olinmasa, eskilari o'chmaydi
+            with mock.patch(cmd, fake_dump):
+                call_command("backup", dir=a, keep=3, stdout=mock.Mock())
+                call_command("backup", dir=a, keep=3, stdout=mock.Mock())  # bir kunda ikki marta — bitta fayl
+            today = f"akfa-{timezone.localdate():%Y-%m-%d}.zip"
+            self.assertEqual({f.name for f in d.iterdir()}, {*old[-2:], today, "akfa-muhim.zip", "boshqa.zip"})
+            with zipfile.ZipFile(d / today) as z:
+                self.assertEqual(set(z.namelist()), {"baza.dump", "media/orders/x.pdf"})
+
+
+class NumberingRaceTests(TransactionTestCase):
+    """Bir vaqtda saqlangan hujjatlar raqami takrorlanmaydi (haqiqiy parallel so'rovlar — faqat PostgreSQL'da)."""
+
+    @skipUnless(connection.vendor == "postgresql", "parallel yozish PostgreSQL'da tekshiriladi")
+    def test_parallel_saves(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        company, _ = register_company(company_name="Poyga", full_name="A", phone="1", username="race", password="Parol12345!")
+        with tenant_context(company):
+            cp = Counterparty.objects.create(name="M")
+            acc = Account.objects.create(name="K", currency="UZS", opening_balance=0)
+        n, gate = 8, Barrier(8)
+
+        def work(i):
+            try:
+                with tenant_context(company):
+                    gate.wait()
+                    Order.objects.create(client=cp, currency="UZS", amount=1, plan_date=T, date=T)
+                    gate.wait()
+                    Transaction.objects.create(account=acc, kind="client_payment", direction="in", amount=1, currency="UZS", date=T, client=cp)
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(n) as ex:
+            list(ex.map(work, range(n)))
+        with tenant_context(company):
+            for qs in (Order.objects.all(), Transaction.objects.all()):
+                numbers = list(qs.values_list("number", flat=True))
+                self.assertEqual((len(numbers), len(set(numbers))), (n, n))

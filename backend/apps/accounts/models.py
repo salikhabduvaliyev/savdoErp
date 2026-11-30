@@ -8,6 +8,7 @@ from apps.core.tenancy import TenantModel
 MODULE_GROUPS = [
     ("Asosiy", [("dashboard", "Dashboard")]),
     ("Savdo", [("orders", "Buyurtmalar"), ("sales", "Sotuvlar"), ("sales_returns", "Mijoz qaytarishlari")]),
+    ("Foyda", [("profit", "Foyda va tannarx (buyurtma, savdo, Foyda va zarar)")]),
     ("Xaridlar", [("purchase_orders", "Yetkazuvchiga buyurtmalar"), ("supplies", "Qabul qilish"),
                   ("purchase_returns", "Yetkazuvchiga qaytarish")]),
     ("Ombor", [("stock_enter", "Kirimlar"), ("stock_loss", "Hisobdan chiqarish"), ("stock_move", "Ko'chirish"),
@@ -23,6 +24,8 @@ MODULE_GROUPS = [
 MODULES = [m for _, items in MODULE_GROUPS for m in items]
 MODULE_KEYS = [k for k, _ in MODULES]
 ACTIONS = ["view", "create", "edit", "delete", "post"]
+# faqat ko'riladigan modullar (yaratish, tahrirlash ... yo'q)
+VIEW_ONLY_MODULES = ["profit"]
 # "Ko'radi: o'zinikini" qo'llanadigan modullar (hujjatda mas'ul/yaratuvchi bor)
 SCOPED_MODULES = ["orders", "sales"]
 # "O'tkazish" (Проводить) amali bor hujjatlar
@@ -57,7 +60,7 @@ def _perms(**kw):
 
 # Yangi kompaniyaga yaratiladigan boshlang'ich rollar (keyin xohlagancha o'zgartiriladi).
 DEFAULT_ROLES = [
-    ("admin", "Administrator", "Hamma bo'limlarga to'liq kirish", _perms(**{m: FULL for m in MODULE_KEYS}), False),
+    ("admin", "Administrator", "Hamma bo'limlar, foydadan tashqari", _perms(**{m: FULL for m in MODULE_KEYS if m != "profit"}), False),
     ("director", "Direktor", "Hamma bo'limlar", _perms(**{m: FULL for m in MODULE_KEYS}), False),
     ("manager", "Menejer", "Savdo va buyurtmalar, boshqalarni ko'rish",
      _perms(dashboard=VIEW, orders=WORK, sales=WORK, counterparties=WORK, production=VIEW, warehouse=VIEW,
@@ -96,6 +99,8 @@ def normalize_permissions(value):
             v["post"] = bool(v.get("edit"))
         if not v["view"]:  # ko'rmasa, boshqa amal ham yo'q
             v.update(create=False, edit=False, delete=False, post=False)
+        if m in VIEW_ONLY_MODULES:
+            v.update(create=False, edit=False, delete=False, post=False, scope="all")
         if v.get("scope") not in ("all", "own"):
             v["scope"] = "all"
         out[m] = {k: (bool(v[k]) if k != "scope" else v[k]) for k in ACTIONS + ["scope"]}
@@ -198,3 +203,14 @@ class User(AbstractUser):
         """None — cheklovsiz (hamma filial)."""
         ids = list(self.branches.values_list("id", flat=True))
         return ids or None
+
+
+class LoginFailure(models.Model):
+    """Xato kirish urinishi (accounts/limits.py) — bir kundan keyin o'chiriladi."""
+
+    username = models.CharField(max_length=150)
+    ip = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["username", "created_at"]), models.Index(fields=["ip", "created_at"])]

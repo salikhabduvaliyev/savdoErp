@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
+import { can, useAuth } from '../../auth'
 import { CustomFieldFilter, formatExtra } from '../../components/CustomFields'
 import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
@@ -45,6 +46,7 @@ export const ORDER_COLUMNS = [
 export default function OrderList({ refs, stamp, view, fields = [], onChanged }) {
   const states = useOrderStates()
   const nav = useNavigate()
+  const { user } = useAuth()
   const users = refs.users
   const [f, setF] = useState({})
   const [xf, setXf] = useState({})
@@ -125,7 +127,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
           <div className="filter-actions">
             <button className={'chip' + (f.overdue ? ' on' : '')} onClick={() => toggle('overdue')}>{t('Kechikkan')}</button>
             <button className={'chip' + (f.has_debt ? ' on' : '')} onClick={() => toggle('has_debt')}>{t('Qarzi bor')}</button>
-            <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>
+            {can(user, 'profit') && <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>}
             <span className="grow" />
             {active && <button className="btn small" onClick={() => { setF({}); setXf({}) }}>{t('Tozalash')}</button>}
           </div>

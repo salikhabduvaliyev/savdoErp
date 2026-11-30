@@ -18,6 +18,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from apps.core.models import Currency, TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
 ZERO = Decimal("0")
@@ -192,6 +193,7 @@ class ProductionOrder(TenantModel, TimeStamped):
     def code(self):
         return f"T-{self.manual_number}" if self.manual_number else str(self.number)
 
+    @numbered("production_order")
     def save(self, *args, **kwargs):
         if not self.number:
             self.number = _next_number(ProductionOrder)
@@ -265,6 +267,7 @@ class ProductionJob(TenantModel, TimeStamped):
         ordering = ["-date", "-number"]
         constraints = [models.UniqueConstraint(fields=["company", "number"], name="uniq_job_number")]
 
+    @numbered("production_job")
     def save(self, *args, **kwargs):
         if not self.number:
             self.number = _next_number(ProductionJob)

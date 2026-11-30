@@ -5,6 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 from apps.core.models import TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 from apps.production.models import Unit
 
@@ -106,6 +107,7 @@ class Material(TenantModel, TimeStamped):
     def __str__(self):
         return self.name
 
+    @numbered("product_code", attr="code")
     def save(self, *args, **kwargs):
         if not self.code:
             self.code = next_product_code()
@@ -277,6 +279,7 @@ class StockDoc(TenantModel, TimeStamped):
     def __str__(self):
         return f"{self.get_type_display()} №{self.number}"
 
+    @numbered("stock_doc")
     def save(self, *args, **kwargs):
         if not self.number:
             last = StockDoc.objects.filter(type=self.type).aggregate(m=models.Max("number"))["m"] or 0

@@ -850,6 +850,9 @@ def save_manual_order(po, values, *, user=None, **attrs):
         if q > 0:
             rows.append((f, q))
     if po is None:
+        from apps.core.numbering import lock_numbers
+
+        lock_numbers("manual_task")
         po = ProductionOrder(created_by=user,
                              manual_number=(ProductionOrder.objects.aggregate(m=Max("manual_number"))["m"] or 0) + 1)
         kept = False

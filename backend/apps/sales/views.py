@@ -173,8 +173,10 @@ class SaleViewSet(viewsets.ModelViewSet):
 
         from django.utils import timezone
 
+        from apps.accounts.permissions import require_profit
         from apps.core.currency import company_base_currency
 
+        require_profit(request)
         p = request.query_params
         today = timezone.localdate()
         d1 = date_cls.fromisoformat(p["date_from"]) if p.get("date_from") else today.replace(day=1)

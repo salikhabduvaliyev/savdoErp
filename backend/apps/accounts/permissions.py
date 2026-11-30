@@ -36,8 +36,14 @@ def activate_tenant(request):
 
         set_user(None)
         return
-    if not user.company.is_accessible:
-        raise SubscriptionExpired()
+    company = user.company
+    if company.status == company.Status.BLOCKED:
+        raise SubscriptionExpired("Kompaniya bloklangan. Platforma administratori bilan bog'laning.")
+    if company.read_only and request.method not in SAFE_METHODS:
+        # muddat tugagan: ma'lumotlar ko'rinadi, lekin hech narsani o'zgartirib bo'lmaydi
+        what = "Sinov muddati" if company.status == company.Status.TRIAL else "Obuna muddati"
+        raise SubscriptionExpired(f"{what} tugagan. Ma'lumotlarni ko'rishingiz mumkin, amal bajarish uchun obunani "
+                                  "faollashtiring — platforma administratori bilan bog'laning.")
     branch_id = None
     raw = request.META.get(BRANCH_HEADER)
     if raw and raw.isdigit():
@@ -104,6 +110,32 @@ def module_perm(module, public_read=False, action=None):
 
     _Perm.__name__ = f"ModulePermission_{module}"
     return _Perm
+
+
+NO_PROFIT = "Foyda va tannarxni ko'rish huquqingiz yo'q"
+
+
+def can_see_profit(request):
+    return bool(request and request.user.can_view("profit"))
+
+
+def require_profit(request):
+    if not can_see_profit(request):
+        raise PermissionDenied(NO_PROFIT)
+
+
+def guard_profit_role(actor, role):
+    """Foydani ko'radigan rolni faqat foydani ko'ra oladigan odam (rahbar) bera oladi."""
+    from .models import normalize_permissions
+
+    if role is not None and normalize_permissions(role.permissions)["profit"]["view"] and not actor.can_view("profit"):
+        raise PermissionDenied("Foydani ko'radigan rolni faqat rahbar biriktira oladi")
+
+
+def guard_profit_account(actor, target):
+    """Foydani ko'ra oladigan hisobni (rahbar) huquqi yo'q xodim o'zgartira olmaydi: login, parol, rol, bloklash."""
+    if target is not None and target.pk and target.pk != actor.pk and target.can_view("profit") and not actor.can_view("profit"):
+        raise PermissionDenied("Rahbar hisobini faqat foydani ko'rish huquqi bor foydalanuvchi o'zgartira oladi")
 
 
 class IsPlatformAdmin(BasePermission):

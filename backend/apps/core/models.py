@@ -126,6 +126,11 @@ class Company(models.Model):
         return self.status != self.Status.BLOCKED and until is not None and until >= timezone.localdate()
 
     @property
+    def read_only(self):
+        """Muddati tugagan (lekin bloklanmagan): kirish va ko'rish mumkin, amal bajarib bo'lmaydi."""
+        return self.status != self.Status.BLOCKED and not self.is_accessible
+
+    @property
     def days_left(self):
         until = self.access_until
         return (until - timezone.localdate()).days if until else 0
@@ -296,6 +301,17 @@ __all__ = ["CustomField",
     "Currency", "money_field", "qty_field", "currency_field", "TimeStamped", "Company", "Branch",
     "ExchangeRate", "SystemSettings", "TenantModel", "TenantManager",
 ]
+
+
+class NumberLock(models.Model):
+    """Hujjat raqamini olishda navbat (core/numbering.py): kompaniya + hujjat turi."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=30)
+    used = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["company", "kind"], name="uniq_number_lock")]
 
 
 class AuditLog(TenantModel):

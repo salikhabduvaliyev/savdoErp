@@ -152,6 +152,7 @@ h3 { font-size: 14px; margin: 0; font-weight: 600; }
 .branch-select { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 9px; padding: 0 4px 0 10px; height: 36px; background: var(--surface); color: var(--text-2); }
 .branch-select select { border: 0; background: none; font: inherit; font-weight: 500; color: var(--text); padding: 6px 4px; cursor: pointer; outline: none; max-width: 200px; }
 .sub-badge { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.readonly-bar { padding: 10px 16px; background: var(--red-soft); color: var(--red); font-size: 13px; line-height: 1.4; }
 .sub-badge.trial { background: var(--amber-soft); color: var(--amber); }
 .sub-badge.warn { background: var(--red-soft); color: var(--red); }
 .user-menu { position: relative; }

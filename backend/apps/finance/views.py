@@ -298,6 +298,9 @@ def supplier_debts(request):
 @api_view(["GET"])
 @permission_classes([module_perm("finance")])
 def pnl(request):
+    from apps.accounts.permissions import require_profit
+
+    require_profit(request)
     df, dt = _period(request)
     cur = request.query_params.get("currency")
     if cur:  # MoySklad uslubi: bitta hisobot valyutasida, moddalar bo'yicha

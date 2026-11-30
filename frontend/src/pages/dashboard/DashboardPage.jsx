@@ -15,7 +15,7 @@ const PERIODS = {
   year: () => ({ date_from: `${new Date().getFullYear()}-01-01`, date_to: todayISO() }),
 }
 
-function Chart({ months, currency }) {
+function Chart({ months, currency, showProfit }) {
   const vals = months.flatMap((m) => [Number(m.revenue[currency]), Math.abs(Number(m.profit[currency]))])
   const max = Math.max(1, ...vals)
   const h = (v) => `${Math.max(1, (Math.abs(v) / max) * 100)}%`
@@ -25,9 +25,9 @@ function Chart({ months, currency }) {
         {months.map((m) => {
           const p = Number(m.profit[currency])
           return (
-            <div className="grp" key={m.month} title={`Tushum: ${money(m.revenue[currency], currency)}\nFoyda: ${money(p, currency)}`}>
+            <div className="grp" key={m.month} title={`${t('Tushum')}: ${money(m.revenue[currency], currency)}` + (showProfit ? `\n${t('Foyda')}: ${money(p, currency)}` : '')}>
               <div className="bar rev" style={{ height: h(m.revenue[currency]) }} />
-              <div className={'bar ' + (p < 0 ? 'neg' : 'pro')} style={{ height: h(p) }} />
+              {showProfit && <div className={'bar ' + (p < 0 ? 'neg' : 'pro')} style={{ height: h(p) }} />}
             </div>
           )
         })}
@@ -42,6 +42,7 @@ function Director() {
   const [cur, setCur] = useState(baseCurrency)
   const { data, error } = useFetch('/dashboard/director/', PERIODS[period]())
   if (!data) return <Loading error={error} />
+  const full = !data.restricted // foyda va tannarx faqat rahbarga (Rollar → Foyda)
   return (
     <>
       <div className="page-head">
@@ -55,10 +56,10 @@ function Director() {
       </div>
       <div className="stats">
         <Stat label={t("Tushum")} bag={data.revenue} />
-        <Stat label={t("Tannarx")} bag={data.cost}
+        {full && <><Stat label={t("Tannarx")} bag={data.cost}
           sub={Object.values(data.order_expenses).some((x) => Number(x)) ? <>{t('shundan buyurtma xarajatlari')}: <MoneyBag bag={data.order_expenses} inline /></> : null} />
         <Stat label={t("Foyda")} bag={data.profit} />
-        <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi sotuvlar · USD sotuvlar: {n}", { n: pct(data.margin_pct.USD) })} />
+        <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi sotuvlar · USD sotuvlar: {n}", { n: pct(data.margin_pct.USD) })} /></>}
       </div>
       <div className="stats dash-kpi">
         <Stat label={t("Kassa va bank qoldig'i")} bag={data.cash} />
@@ -70,8 +71,8 @@ function Director() {
         <div className="card dash-pending">
           <b>{t('Hali sotilmagan buyurtmalar: {n}', { n: data.pending.count })}</b>
           <span>{t('Summa')}: <MoneyBag bag={data.pending.amount} inline /></span>
-          <span>{t('Kutilayotgan foyda')}: <MoneyBag bag={data.pending.profit} inline /></span>
-          <span className="small muted">{t("sotilganda tushum va foydaga qo'shiladi")}</span>
+          {full && <span>{t('Kutilayotgan foyda')}: <MoneyBag bag={data.pending.profit} inline /></span>}
+          <span className="small muted">{full ? t("sotilganda tushum va foydaga qo'shiladi") : t("sotilganda tushumga qo'shiladi")}</span>
         </div>
       )}
       <div className="dash-3">
@@ -82,7 +83,7 @@ function Director() {
               {data.top_products.map((p, i) => (
                 <tr key={p.product}>
                   <td className="dash-rank">{i + 1}</td>
-                  <td>{p.name}<div className="small muted">{qty(p.qty)} {t(p.unit)} · {t('foyda')} <MoneyBag bag={p.profit} inline /></div></td>
+                  <td>{p.name}<div className="small muted">{qty(p.qty)} {t(p.unit)}{full && <> · {t('foyda')} <MoneyBag bag={p.profit} inline /></>}</div></td>
                   <td className="num bold"><MoneyBag bag={p.revenue} /></td>
                 </tr>
               ))}
@@ -126,17 +127,17 @@ function Director() {
       <div className="grid-2">
         <div className="card">
           <div className="card-head">
-            <h2 style={{ margin: 0 }}>{t('Oylik tushum va foyda')} ({curLabel(cur)})</h2>
+            <h2 style={{ margin: 0 }}>{full ? t('Oylik tushum va foyda') : t('Oylik tushum')} ({curLabel(cur)})</h2>
             <div className="segmented">
               <button className={cur === 'UZS' ? 'active' : ''} onClick={() => setCur('UZS')}>{t("so'm")}</button>
               <button className={cur === 'USD' ? 'active' : ''} onClick={() => setCur('USD')}>USD</button>
             </div>
           </div>
-          <Chart months={data.monthly} currency={cur} />
-          <div className="hint">{t("Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.")}</div>
+          <Chart months={data.monthly} currency={cur} showProfit={full} />
+          <div className="hint">{!full ? t("Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.") : t("Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda, har bir sotuv o'z valyutasida hisoblanadi.")}</div>
         </div>
         <div>
-          <div className="card">
+          {full && <><div className="card">
             <h2>{t("Eng ko'p foyda keltirgan 5 ta buyurtma")}</h2>
             <table className="t dash-t">
               <tbody>
@@ -159,7 +160,7 @@ function Director() {
               ))}
               {!data.worst_orders.length && <li className="muted">{t("Zararli buyurtma yo'q")}</li>}
             </ul>
-          </div>
+          </div></>}
           <div className="card">
             <h2>{t("Qarzlar")}</h2>
             <div className="small">{t("Mijozlar:")} <MoneyBag bag={data.debts.clients} inline /></div>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { can, useAuth } from '../../auth'
 import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
 import { date, money, monthLabel } from '../../format'
@@ -153,9 +154,10 @@ function CashFlow() {
 }
 
 export default function FinancePage() {
+  const { user } = useAuth()
   const [tab, setTab] = useState('tx')
   const [form, setForm] = useState(null)
-  const tabs = [['tx', tr("To'lovlar")], ['settle', tr("O'zaro hisob-kitoblar")], ['adj', tr('Korrektirovkalar')], ['pnl', tr("Foyda va zarar")], ['cf', tr("Pul oqimi")]]
+  const tabs = [['tx', tr("To'lovlar")], ['settle', tr("O'zaro hisob-kitoblar")], ['adj', tr('Korrektirovkalar')], ...(can(user, 'profit') ? [['pnl', tr("Foyda va zarar")]] : []), ['cf', tr("Pul oqimi")]]
   return (
     <>
       <div className="page-head">
@@ -167,7 +169,7 @@ export default function FinancePage() {
       {tab === 'tx' && <Payments />}
       {tab === 'settle' && <Settlements />}
       {tab === 'adj' && <Adjustments />}
-      {tab === 'pnl' && <Pnl />}
+      {tab === 'pnl' && can(user, 'profit') && <Pnl />}
       {tab === 'cf' && <CashFlow />}
       {form && <TransactionForm kind={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); toast('Saqlandi') }} />}
     </>

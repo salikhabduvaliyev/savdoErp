@@ -8,12 +8,13 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from apps.core.models import Branch
+from apps.finance.models import Account
 from apps.core.tenancy import set_context
 
 from .limits import clear_failures, locked_minutes
-from .models import (ACTIONS, MODULE_GROUPS, POSTABLE_MODULES, SCOPED_MODULES, VIEW_ONLY_MODULES, Role, User,
-                     normalize_permissions)
-from .permissions import SubscriptionExpired, TenantUser, activate_tenant, guard_profit_account, guard_profit_role
+from . import access
+from .models import Role, User
+from .permissions import CompanyAdmin, SubscriptionExpired, TenantUser, activate_tenant, guard_profit_account, guard_profit_role
 from .services import register_company
 
 
@@ -22,28 +23,36 @@ class RoleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Role
-        fields = ["id", "code", "name", "description", "permissions", "own_department_only", "is_system", "users_count"]
+        fields = ["id", "code", "name", "description", "permissions", "is_system", "users_count"]
         read_only_fields = ["is_system"]
+        extra_kwargs = {"code": {"required": False}}
 
     def validate_permissions(self, value):
-        new = normalize_permissions(value)
-        old = normalize_permissions(self.instance.permissions if self.instance else {})
-        request = self.context.get("request")
-        if new["profit"]["view"] != old["profit"]["view"] and not (request and request.user.can_view("profit")):
-            raise serializers.ValidationError("\"Foyda va tannarx\" huquqini faqat uni ko'ra oladigan rahbar berishi yoki olib qo'yishi mumkin")
+        new = access.normalize({k: v for k, v in value.items() if k in access.NODES} if isinstance(value, dict) else {})
+        old = access.normalize(self.instance.permissions if self.instance else {})
+        user = self.context["request"].user
+        for k in access.PROFIT_KEYS:
+            if new[k] != old[k] and not user.can_view(k):
+                raise serializers.ValidationError(f"\"{access.NODES[k].label}\" (foyda) huquqini faqat uni ko'ra oladigan rahbar "
+                                                  "berishi yoki olib qo'yishi mumkin")
         return new
+
+    def create(self, data):
+        if not data.get("code"):  # kod — ichki nom, o'zi beriladi
+            n = 1
+            while Role.objects.filter(code=f"role{n}").exists():
+                n += 1
+            data["code"] = f"role{n}"
+        return super().create(data)
+
+    def update(self, instance, data):
+        data.pop("code", None)
+        return super().update(instance, data)
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
-        data["permissions"] = normalize_permissions(obj.permissions)  # eski rollar: yangi hujjat turlari meros bilan
+        data["permissions"] = access.normalize(obj.permissions, obj.own_department_only)
         return data
-
-    def validate(self, attrs):
-        if self.instance and self.instance.is_system and self.instance.code in ("admin", "director"):
-            perms = attrs.get("permissions")
-            if perms and not (perms["settings"]["view"] and perms["settings"]["edit"]):
-                raise serializers.ValidationError("Administrator/Direktor rolidan sozlamalar huquqini olib bo'lmaydi")
-        return attrs
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -54,6 +63,10 @@ class UserSerializer(serializers.ModelSerializer):
     employee = serializers.SerializerMethodField()
     branches = serializers.PrimaryKeyRelatedField(many=True, queryset=Branch.objects, required=False)
     branch_names = serializers.SerializerMethodField()
+    extra_roles = serializers.PrimaryKeyRelatedField(many=True, queryset=Role.objects, required=False)
+    extra_role_names = serializers.SerializerMethodField()
+    accounts = serializers.PrimaryKeyRelatedField(many=True, queryset=Account.objects, required=False)
+    account_names = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -61,7 +74,7 @@ class UserSerializer(serializers.ModelSerializer):
         fields = [
             "id", "username", "first_name", "last_name", "full_name", "role", "role_name", "role_code",
             "department", "department_name", "phone", "email", "is_active", "is_owner", "last_login",
-            "employee", "branches", "branch_names", "avatar_url",
+            "employee", "branches", "branch_names", "extra_roles", "extra_role_names", "accounts", "account_names", "avatar_url",
         ]
         read_only_fields = ["is_owner", "last_login", "username"]
 
@@ -78,17 +91,27 @@ class UserSerializer(serializers.ModelSerializer):
     def get_branch_names(self, obj):
         return [b.name for b in obj.branches.all()]
 
+    def get_extra_role_names(self, obj):
+        return [r.name for r in obj.extra_roles.all()]
+
+    def get_account_names(self, obj):
+        return [a.name for a in obj.accounts.all()]
+
 
 class MeSerializer(UserSerializer):
     permissions = serializers.DictField(source="permissions_map", read_only=True)
-    own_department_only = serializers.BooleanField(read_only=True)
+    is_company_admin = serializers.BooleanField(read_only=True)
+    branch_limited = serializers.SerializerMethodField()
     is_platform_admin = serializers.BooleanField(read_only=True)
     company = serializers.SerializerMethodField()
     available_branches = serializers.SerializerMethodField()
 
     class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ["permissions", "own_department_only", "is_platform_admin", "company",
+        fields = UserSerializer.Meta.fields + ["permissions", "is_company_admin", "branch_limited", "is_platform_admin", "company",
                                                "available_branches", "preferences"]
+
+    def get_branch_limited(self, obj):
+        return bool(obj.company_id and obj.allowed_branch_ids())
 
     def get_company(self, obj):
         c = obj.company
@@ -159,14 +182,13 @@ def me(request):
 
 
 @api_view(["GET"])
-@permission_classes([TenantUser])
+@permission_classes([CompanyAdmin])
 def modules(request):
+    """Rol sozlash oynasi: huquqlar daraxti (menyu bo'yicha) va tayyor andozalar."""
     return Response({
-        "groups": [{"title": t, "modules": [{"key": k, "label": l} for k, l in items]} for t, items in MODULE_GROUPS],
-        "actions": ACTIONS,
-        "scoped": SCOPED_MODULES,
-        "postable": POSTABLE_MODULES,
-        "view_only": VIEW_ONLY_MODULES,
+        "menu": access.describe(),
+        "templates": [{"code": code, "name": name, "description": desc, "permissions": perms}
+                      for code, name, desc, perms in access.default_roles()],
     })
 
 
@@ -214,31 +236,46 @@ def register(request):
     return Response({"company": company.name, "username": owner.username, "trial_ends": company.trial_ends}, status=201)
 
 
+def check_role_change(actor, user, data):
+    """Rol berish qoidalari: ega roli o'zgarmaydi, hech kim o'z rolini o'zgartirmaydi, foydani faqat uni ko'radigan beradi."""
+    old = {r.pk for r in user.all_roles()}
+    new = {data["role"].pk} if data.get("role") else ({user.role_id} if "role" not in data and user.role_id else set())
+    new |= {r.pk for r in data["extra_roles"]} if "extra_roles" in data else ({r.pk for r in user.extra_roles.all()} if user.pk else set())
+    if old == new and ("role" not in data or data["role"] == user.role):
+        return
+    if user.is_owner:
+        raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
+    if user.pk and user.pk == actor.pk:
+        raise serializers.ValidationError("O'z rolingizni o'zgartira olmaysiz — buni kompaniya egasi yoki boshqa Administrator qiladi")
+    for role in Role.objects.filter(pk__in=new - old):
+        guard_profit_role(actor, role)
+
+
 class RoleViewSet(viewsets.ModelViewSet):
     serializer_class = RoleSerializer
-    module = "settings"
+    permission_classes = [CompanyAdmin]
 
     def get_queryset(self):
-        return Role.objects.annotate(users_count=Count("users"))
+        return Role.objects.annotate(users_count=Count("users", distinct=True) + Count("extra_users", distinct=True))
 
     def perform_destroy(self, instance):
         if instance.code == "admin":
             raise serializers.ValidationError("Administrator rolini o'chirib bo'lmaydi")
-        if instance.users.exists():
+        if instance.users.exists() or instance.extra_users.exists():
             raise serializers.ValidationError("Bu rolda foydalanuvchilar bor — avval ularni boshqa rolga o'tkazing")
         instance.delete()
 
 
 class UserViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
-    module = "settings"
+    permission_classes = [CompanyAdmin]
     filterset_fields = ["role", "department", "is_active"]
     search_fields = ["username", "first_name", "last_name", "employee__full_name"]
     http_method_names = ["get", "patch", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return (User.objects.filter(company_id=self.request.user.company_id)
-                .select_related("department", "role", "employee").prefetch_related("branches").order_by("username"))
+                .select_related("department", "role", "employee").prefetch_related("branches", "extra_roles", "accounts").order_by("username"))
 
     def create(self, request, *args, **kwargs):
         raise serializers.ValidationError("Foydalanuvchi xodim orqali yaratiladi (Kompaniya → Xodimlar yoki '+ Foydalanuvchi')")
@@ -247,11 +284,10 @@ class UserViewSet(viewsets.ModelViewSet):
         user = serializer.instance
         data = serializer.validated_data
         guard_profit_account(self.request.user, user)
-        if "role" in data and data["role"] != user.role:
-            guard_profit_role(self.request.user, data["role"])
+        check_role_change(self.request.user, user, data)
         if user == self.request.user and data.get("is_active") is False:
             raise serializers.ValidationError("O'zingizni bloklay olmaysiz")
-        if user.is_owner and ("role" in data or data.get("is_active") is False):
+        if user.is_owner and data.get("is_active") is False:
             raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
         serializer.save()
 

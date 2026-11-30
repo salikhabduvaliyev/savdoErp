@@ -1,6 +1,7 @@
 // Buyurtma hujjati — MoySklad "Заказ покупателя" uslubida
 import { useEffect, useState } from 'react'
 import api, { errorText } from '../../api'
+import { can, canEdit, rightsOf, useAuth } from '../../auth'
 import { CrewPay, CustomFieldInput, CustomFieldInputs, useCustomFields } from '../../components/CustomFields'
 import { useFieldConfig } from '../../components/FieldConfig'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, useLinesTotal } from '../../components/DocEditor'
@@ -25,13 +26,18 @@ const toLines = (items) => (items || []).map((i) => ({
 export default function OrderForm({ refs, order: initial, fields: fieldsProp, onClose, onSaved, onCreated }) {
   const loaded = useCustomFields(fieldsProp ? null : 'order')
   const fc = useFieldConfig('order')
-  const fields = fieldsProp || loaded
+  const { user } = useAuth()
+  const [order, setOrder] = useState(initial || null)
+  // rolda summa yopiq: yangi buyurtmada kiritiladi, mavjudida ko'rinmaydi va o'zgarmaydi (server ham shunday)
+  const seeMoney = can(user, 'orders.amount') || !order
+  const canItems = canEdit(user, 'orders.items') && seeMoney
+  const fileRights = rightsOf(user, 'orders.files')
+  const fields = (fieldsProp || loaded).filter((f) => seeMoney || !f.is_contract)
   // asosiy blok: oddiy qo'shimcha maydonlar (masalan, Шартнома суммаси) va ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...)
   const kvFields = fields.filter((f) => f.production)
   const mainFields = fields.filter((f) => f.main && !f.production)
   const otherFields = fields.filter((f) => !f.main && !f.production)
   const priceTypes = useFetch('/warehouse/price-types/')
-  const [order, setOrder] = useState(initial || null)
   const [v, setV] = useState(() => ({
     date: todayISO(), currency: baseCurrency(), amount: '', volume: '0', plan_date: '', production_date: '', client: '',
     manager: '', operator: '', note: '', extra: {}, ...(initial || {}),
@@ -133,9 +139,9 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         <button type="button" className="btn" onClick={close}>{t('Yopish')}</button>
         <span className="grow" />
         {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}
-        <label className="check posted-check" title={t("Belgilansa — pozitsiyalardagi tovarlar va smeta materiallari shu buyurtma uchun omborda band qilinadi")}>
+        {canEdit(user, 'orders.reserve') && <label className="check posted-check" title={t("Belgilansa — pozitsiyalardagi tovarlar va smeta materiallari shu buyurtma uchun omborda band qilinadi")}>
           <input type="checkbox" checked={!!v.reserve} onChange={(e) => { setV((s) => ({ ...s, reserve: e.target.checked })); setDirty(true) }} /> {t('Rezerv')}
-        </label>
+        </label>}
       </>}
     >
       <DocTitle label="Buyurtma" number={order?.number} date={v.date} time={v.time} onDate={(d, tm) => { setV((s) => ({ ...s, date: d, time: tm })); setDirty(true) }}>
@@ -189,11 +195,11 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           ))}
         </div>
         <div>
-          <DocField label="Valyuta" required>
+          {seeMoney && <DocField label="Valyuta" required>
             <select value={v.currency} onChange={(e) => { const to = e.target.value; setLines((ls) => ls.map((l) => ({ ...l, price: l.price === '' ? '' : String(convertPrice(l.price, v.currency, to)) }))); set('currency')(e) }} disabled={!!order}>
               <CurrencyOptions withName value={v.currency} />
             </select>
-          </DocField>
+          </DocField>}
           {!fc.hidden('price_type') && <DocField label={fc.label('price_type', 'Narx turi')}><input value={ptAny ? `${ptAny.name}${ptAny.currency !== v.currency ? ` (${ptAny.currency} → ${v.currency})` : ''}` : '—'} readOnly className="muted-input" title={t("Mijozning narx turi yoki standart narx turi")} /></DocField>}
         </div>
       {kvFields.length > 0 && (
@@ -221,9 +227,9 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         </div>
       )}
 
-      <div className="doc-tabs"><span className="active">{t('Fayllar')}</span></div>
+      {(order ? can(user, 'orders.files') : fileRights.create) && <><div className="doc-tabs"><span className="active">{t('Fayllar')}</span></div>
       <div style={{ marginBottom: 14 }}>
-        {order ? <OrderFiles orderId={order.id} editable /> : (
+        {order ? <OrderFiles orderId={order.id} rights={fileRights} /> : (
           <div className="card">
             <label className="btn small">
               <Icon name="plus" size={14} /> {t('Fayl biriktirish')}
@@ -236,15 +242,15 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
             <div className="hint" style={{ marginTop: 6 }}>{t('Fayllar buyurtma saqlanganda biriktiriladi (chizma, PDF, Word)')}</div>
           </div>
         )}
-      </div>
+      </div></>}
 
-      <div className="doc-tabs"><span className="active">{t('Pozitsiyalar')}</span></div>
-      <Positions readOnly={sold && !hasContract} lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }} />
+      {canItems && <><div className="doc-tabs"><span className="active">{t('Pozitsiyalar')}</span></div>
+      <Positions readOnly={sold && !hasContract} lines={lines} setLines={setL} currency={v.currency} priceOf={priceOf} searchParams={{ for_sale: 1 }} /></>}
 
       <DocFooter
         comment={v.note}
         onComment={(note) => { setV((s) => ({ ...s, note })); setDirty(true) }}
-        rows={hasContract ? [
+        rows={!seeMoney ? [] : hasContract ? [
           ['Jami (shartnoma summasi)', money(contract, v.currency), true],
           !contract && ['Diqqat', <span key="w" className="small amber">{t('Shartnoma summasi kiritilmagan — summa va qarz 0')}</span>],
         ].filter(Boolean) : lines.length ? [

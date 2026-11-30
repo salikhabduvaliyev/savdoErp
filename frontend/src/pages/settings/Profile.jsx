@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { useAuth } from '../../auth'
-import { Badge, Field, Modal, toast } from '../../components/ui'
+import { Badge, Field, Modal, toast, useFetch } from '../../components/ui'
 import { dateTime } from '../../format'
 import { t } from '../../i18n'
 
@@ -54,7 +54,7 @@ export function MyProfile() {
         <div className="card profile-card">
           <div className="profile-avatar"><Avatar user={user} size={112} /></div>
           <div className="bold" style={{ fontSize: 17 }}>{user.full_name}</div>
-          <div className="muted small">{user.username}{user.is_owner ? ` · ${t('Kompaniya egasi')}` : user.role_name ? ` · ${user.role_name}` : ''}</div>
+          <div className="muted small">{user.username}{user.is_owner ? ` · ${t('Kompaniya egasi')}` : user.role_name ? ` · ${[user.role_name, ...(user.extra_role_names || [])].join(' + ')}` : ''}</div>
           <div className="profile-actions">
             <button type="button" className="btn small" onClick={() => fileRef.current?.click()}>{user.avatar_url ? t("Rasmni almashtirish") : t('Rasm yuklash')}</button>
             {user.avatar_url && <button type="button" className="btn small danger-ghost" onClick={removeAvatar}>{t("O'chirish")}</button>}
@@ -88,24 +88,59 @@ export function MyProfile() {
   )
 }
 
+/** Bir nechta tanlash (chiplar): value — [id], items — [{id, name}] */
+function ChipSet({ label, hint, items, value, onChange }) {
+  if (!items.length) return null
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
+  return (
+    <div className="full" role="group" aria-label={label}>
+      <div className="small muted" style={{ marginBottom: 6 }}><b>{label}</b> — {hint}</div>
+      <div className="filters">
+        {items.map((b) => (
+          <button key={b.id} type="button" aria-pressed={value.includes(b.id)} className={'chip' + (value.includes(b.id) ? ' on' : '')} onClick={() => toggle(b.id)}>{b.name}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Qo'shimcha rollar, filiallar va kassalar: value — { role, extra_roles, branches, accounts } */
+export function AccessLimits({ value, onChange, roles, branches, noRoles }) {
+  const accounts = useFetch('/finance/accounts/')
+  const main = String(value.role || '')
+  return (
+    <>
+      {!noRoles && <ChipSet label={t("Qo'shimcha rollar")} hint={t("xodim bir nechta vazifani bajarsa — huquqlar qo'shiladi")}
+        items={roles.filter((r) => String(r.id) !== main)} value={(value.extra_roles || []).filter((id) => String(id) !== main)}
+        onChange={(extra_roles) => onChange({ extra_roles })} />}
+      {branches.length > 1 && <ChipSet label={t('Filiallar')} hint={t('hech biri belgilanmasa — barcha filiallar')}
+        items={branches} value={value.branches || []} onChange={(ids) => onChange({ branches: ids })} />}
+      <ChipSet label={t('Kassalar')} hint={t('hech biri belgilanmasa — hamma kassa va hisoblar')}
+        items={(accounts.data || []).filter((a) => a.is_active || (value.accounts || []).includes(a.id))} value={value.accounts || []}
+        onChange={(ids) => onChange({ accounts: ids })} />
+    </>
+  )
+}
+
 /* ------------------------------------------------------------ foydalanuvchini tahrirlash (admin) */
 export function UserModal({ user: u, roles, branches, onClose, onSaved }) {
   const { user: me } = useAuth()
   const [v, setV] = useState({
     full_name: u.employee?.full_name || u.full_name || '', phone: u.phone || '', email: u.email || '',
     role: u.role || '', branches: u.branches || [], is_active: u.is_active,
+    extra_roles: u.extra_roles || [], accounts: u.accounts || [],
   })
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const toggleBranch = (id) => setV((x) => ({ ...x, branches: x.branches.includes(id) ? x.branches.filter((b) => b !== id) : [...x.branches, id] }))
   const locked = u.is_owner
+  const ownRole = u.id === me.id   // o'z rolini hech kim o'zgartira olmaydi
   const save = async (e) => {
     e.preventDefault()
     setBusy(true)
     try {
       const [first, ...rest] = v.full_name.trim().split(' ')
-      const body = { first_name: first || '', last_name: rest.join(' '), phone: v.phone, email: v.email, branches: v.branches }
-      if (!locked) { body.role = v.role || null; if (u.id !== me.id) body.is_active = v.is_active }
+      const body = { first_name: first || '', last_name: rest.join(' '), phone: v.phone, email: v.email, branches: v.branches, accounts: locked ? [] : v.accounts }
+      if (!locked && !ownRole) Object.assign(body, { role: v.role || null, extra_roles: v.extra_roles.filter((id) => String(id) !== String(v.role)), is_active: v.is_active })
       await api.patch(`/auth/users/${u.id}/`, body)
       if (u.employee && v.full_name.trim() !== u.employee.full_name) await api.patch(`/hr/employees/${u.employee.id}/`, { full_name: v.full_name.trim() })
       if (password) await api.post(`/auth/users/${u.id}/set_password/`, { password })
@@ -127,7 +162,7 @@ export function UserModal({ user: u, roles, branches, onClose, onSaved }) {
         <Field label={t('Ism familiya')}><input value={v.full_name} onChange={(e) => setV({ ...v, full_name: e.target.value })} required /></Field>
         <Field label={t('Rol')}>
           {locked ? <input value={t('Barcha huquqlar (egasi)')} disabled /> : (
-            <select value={v.role || ''} onChange={(e) => setV({ ...v, role: e.target.value })}>
+            <select value={v.role || ''} disabled={ownRole} title={ownRole ? t("O'z rolingizni o'zgartira olmaysiz") : ''} onChange={(e) => setV({ ...v, role: e.target.value })}>
               <option value="">{t('— rolsiz —')}</option>
               {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
@@ -138,16 +173,7 @@ export function UserModal({ user: u, roles, branches, onClose, onSaved }) {
         <Field label={t("Yangi parol (o'zgartirmasangiz bo'sh qoldiring)")} full>
           <input type="password" value={password} minLength={8} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        {branches.length > 1 && (
-          <div className="full">
-            <div className="small muted" style={{ marginBottom: 6 }}>{t('Ruxsat etilgan filiallar (hech biri belgilanmasa — barcha filiallar)')}</div>
-            <div className="filters">
-              {branches.map((b) => (
-                <button key={b.id} type="button" className={'chip' + (v.branches.includes(b.id) ? ' on' : '')} onClick={() => toggleBranch(b.id)}>{b.name}</button>
-              ))}
-            </div>
-          </div>
-        )}
+        {!locked && <AccessLimits value={v} onChange={(patch) => setV((x) => ({ ...x, ...patch }))} roles={roles} branches={branches} noRoles={ownRole} />}
         {!locked && u.id !== me.id && (
           <div className="full">
             <label className="check"><input type="checkbox" checked={v.is_active} onChange={(e) => setV({ ...v, is_active: e.target.checked })} /> {t("Faol (o'chirilsa — tizimga kira olmaydi)")}</label>

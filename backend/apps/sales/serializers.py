@@ -75,7 +75,7 @@ class SaleSerializer(SaleListSerializer):
 
         data = super().to_representation(obj)
         request = self.context.get("request")
-        if request is not None and not can_see_profit(request):
+        if request is not None and not can_see_profit(request, "sales.profit"):
             for row in data["items"]:
                 row["cost_amount"] = None
         elif obj.status == Sale.Status.COMPLETED:

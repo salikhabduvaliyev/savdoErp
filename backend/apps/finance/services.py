@@ -26,9 +26,12 @@ def account_balance(account: Account, until=None) -> Decimal:
     return account.opening_balance + (agg["inc"] or ZERO) - (agg["out"] or ZERO) + corr
 
 
-def balances():
+def balances(account_ids=None):
+    """account_ids — foydalanuvchiga biriktirilgan kassalar (None — hammasi)."""
     rows, bag = [], MoneyBag()
     qs = Account.objects.filter(is_active=True)
+    if account_ids is not None:
+        qs = qs.filter(pk__in=account_ids)
     bid = current_branch_id()
     if bid:
         qs = qs.filter(Q(branch_id=bid) | Q(branch__isnull=True))
@@ -202,7 +205,7 @@ def profit_and_loss(date_from, date_to):
     }
 
 
-def cash_flow(date_from, date_to, group="day", account=None):
+def cash_flow(date_from, date_to, group="day", account=None, account_ids=None):
     """Pul oqimi (MoySklad "Движение денежных средств"): davr boshidagi qoldiq, kun (yoki oy) bo'yicha
     kirim / chiqim / sof oqim va har bir qatordan keyingi qoldiq — valyuta bo'yicha alohida."""
     accs = Account.objects.all()
@@ -211,6 +214,8 @@ def cash_flow(date_from, date_to, group="day", account=None):
         accs = accs.filter(Q(branch_id=bid) | Q(branch__isnull=True))
     if account:
         accs = accs.filter(pk=account)
+    if account_ids is not None:
+        accs = accs.filter(pk__in=account_ids)
     txs = Transaction.objects.filter(account__in=accs)
     opening = MoneyBag()
     for a in accs:

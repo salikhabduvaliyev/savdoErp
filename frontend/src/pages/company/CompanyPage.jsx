@@ -1,7 +1,7 @@
 import WorkSchedule from './WorkSchedule'
 import { useState } from 'react'
 import api, { errorText } from '../../api'
-import { can, canEdit, useAuth } from '../../auth'
+import { can, canEdit, rightsOf, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
 import { date, money, num, todayISO } from '../../format'
@@ -100,8 +100,8 @@ function CompanyInfo({ editable }) {
 const PAY_SYSTEMS = [['salary', t("Oklad")], ['piece', t("Ishbay")], ['salary_plan', t("Oklad+plan")]]
 
 function EmployeeForm({ item, departments, roles, branches, user, onClose, onSaved }) {
-  const hrEdit = canEdit(user, 'hr')
-  const settingsEdit = canEdit(user, 'settings')
+  const hrEdit = canEdit(user, 'company.salary')
+  const admin = user.is_company_admin   // login va rollar — faqat ega va Administrator
   const [v, setV] = useState(() => ({
     full_name: '', position: '', phone: '', hired_at: todayISO(), note: '',
     pay_system: 'salary', base_salary: '0', kpi_bonus_base: '0', is_active: true, ...(item || {}),
@@ -110,6 +110,7 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
   const [access, setAccess] = useState(() => ({
     enabled: !!item?.access, username: item?.access?.username || '', password: '',
     role: item?.access?.role || '', is_active: item?.access?.is_active ?? true, branches: item?.access?.branches || [],
+    extra_roles: item?.access?.extra_roles || [], accounts: item?.access?.accounts || [],
   }))
   const [error, setError] = useState(null)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
@@ -122,11 +123,12 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
     if (!hrEdit) { delete payload.base_salary; delete payload.kpi_bonus_base; delete payload.pay_system }
     try {
       const { data: emp } = item ? await api.patch(`/hr/employees/${item.id}/`, payload) : await api.post('/hr/employees/', payload)
-      if (settingsEdit && access.enabled) {
+      if (admin && access.enabled) {
         await api.post(`/hr/employees/${emp.id}/access/`, {
           username: access.username, password: access.password, role: access.role, is_active: access.is_active, branches: access.branches,
+          extra_roles: access.extra_roles, accounts: access.accounts,
         })
-      } else if (settingsEdit && !access.enabled && item?.access?.is_active) {
+      } else if (admin && !access.enabled && item?.access?.is_active) {
         await api.delete(`/hr/employees/${emp.id}/access/`)
       }
       onSaved()
@@ -157,7 +159,7 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
         <div><label className="check" style={{ marginTop: 22 }}><input type="checkbox" checked={v.is_active} onChange={set('is_active')} /> {t("Ishlayapti (faol)")}</label></div>
         <Field label={t("Izoh")} full><input value={v.note} onChange={set('note')} /></Field>
 
-        {can(user, 'hr') && (
+        {can(user, 'company.salary') && (
           <>
             <div className="full section-title">{t("Ish haqi (so'm)")}</div>
             <Field label={t("Hisoblash tizimi")}>
@@ -172,7 +174,7 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
           </>
         )}
 
-        {settingsEdit && (
+        {admin && (
           <>
             <div className="full section-title">{t("Tizimga kirish")}</div>
             <div className="full">
@@ -194,22 +196,23 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
   )
 }
 
-function Employees({ editable, user }) {
+function Employees({ rights, user }) {
+  const editable = rights.edit
   const [stamp, setStamp] = useState(0)
   const [f, setF] = useState({ search: '', department: '', is_active: 'true' })
   const [form, setForm] = useState(null)
   const params = Object.fromEntries(Object.entries({ ...f, stamp }).filter(([, x]) => x !== ''))
   const { data, error } = useFetch('/hr/employees/', params)
   const deps = useFetch('/production/departments/')
-  const roles = useFetch(can(user, 'settings') ? '/auth/roles/' : null)
+  const roles = useFetch(user.is_company_admin ? '/auth/roles/' : null)
   const branches = useFetch('/core/branches/')
-  const showSalary = can(user, 'hr')
+  const showSalary = can(user, 'company.salary')
 
   return (
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Xodim")}</button>}
+          {rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Xodim")}</button>}
           <input placeholder={t("Ism, telefon, lavozim…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })}>
             <option value="">{t("Bo'lim: hammasi")}</option>
@@ -242,7 +245,7 @@ function Employees({ editable, user }) {
                   {showSalary && <><td className="small">{t(e.pay_system_display)}</td><td className="num">{Number(e.base_salary) ? num(e.base_salary) : '—'}</td></>}
                   <td>
                     {e.access
-                      ? <><Badge kind={e.access.is_active ? 'confirmed' : 'neutral'}>{e.access.is_owner ? 'Egasi' : e.access.role_name || 'rolsiz'}</Badge> <span className="small muted">{e.access.username}</span></>
+                      ? <><Badge kind={e.access.is_active ? 'confirmed' : 'neutral'}>{e.access.is_owner ? 'Egasi' : [e.access.role_name || 'rolsiz', ...(e.access.extra_role_names || [])].join(' + ')}</Badge> <span className="small muted">{e.access.username}</span></>
                       : <span className="muted small">{t("yo'q")}</span>}
                   </td>
                   <td className="num">{editable && <span className="icon-act" title={t("Tahrirlash")}><Icon name="edit" size={16} /></span>}</td>
@@ -254,8 +257,8 @@ function Employees({ editable, user }) {
         )}
       </div>
       <div className="legend">
-        <span>{t("Login va rol berish — Sozlamalar huquqi bor foydalanuvchilarga.")}</span>
-        <span>{t("Ish haqi maydonlari — \"KPI va oylik\" huquqi borlarga ko'rinadi.")}</span>
+        <span>{t("Login va rolni faqat kompaniya egasi va Administrator beradi.")}</span>
+        <span>{t("Oklad — rolda \"Oklad va haq to'lash tizimi\" ochiq bo'lsa ko'rinadi.")}</span>
       </div>
       {form && (
         <EmployeeForm
@@ -273,7 +276,9 @@ function Employees({ editable, user }) {
 }
 
 /* ---------------- Bo'limlar ---------------- */
-function Departments({ editable }) {
+function Departments({ rights }) {
+  const { user } = useAuth()
+  const editable = rights.edit
   const [stamp, setStamp] = useState(0)
   const deps = useFetch('/production/departments/', { stamp })
   const emps = useFetch('/hr/employees/', { is_active: true, stamp })
@@ -291,7 +296,7 @@ function Departments({ editable }) {
 
   return (
     <>
-      {editable && (
+      {rights.create && (
         <div className="filters" style={{ marginBottom: 10 }}>
           <button className="btn primary small" onClick={() => setOpen({ item: null })}>{t("+ Bo'lim")}</button>
         </div>
@@ -305,7 +310,7 @@ function Departments({ editable }) {
                 <td className="num muted">{d.sequence}</td>
                 <td className="bold">{d.name}</td>
                 <td className="num">{count(d.id)}</td>
-                <td className="num" onClick={(e) => e.stopPropagation()}>{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(d)} />}</td>
+                <td className="num" onClick={(e) => e.stopPropagation()}>{rights.remove && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(d)} />}</td>
               </tr>
             ))}
             {!list.length && <tr><td colSpan={4} className="empty">{t("Bo'limlar yo'q")}</td></tr>}
@@ -314,7 +319,7 @@ function Departments({ editable }) {
       </div>
       <div className="legend"><span>{t("Bo'lim ustiga bosing — unga biriktirilgan xodimlar ko'rinadi, xodim qo'shish yoki chiqarish mumkin.")}</span></div>
       {open && (
-        <DepartmentModal item={open.item} employees={empList} editable={editable} nextSeq={(deps.data.length + 1) * 10}
+        <DepartmentModal item={open.item} employees={empList} editable={open.item ? editable : rights.create} removable={rights.remove} canStaff={canEdit(user, 'company.employees')} nextSeq={(deps.data.length + 1) * 10}
           onClose={() => setOpen(null)}
           onChanged={(d) => { reload(); if (d) setOpen({ item: d }) }}
           onDeleted={() => { setOpen(null); reload() }} />
@@ -323,7 +328,7 @@ function Departments({ editable }) {
   )
 }
 
-function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChanged, onDeleted }) {
+function DepartmentModal({ item, employees, editable, removable, canStaff, nextSeq, onClose, onChanged, onDeleted }) {
   const [v, setV] = useState({ name: item?.name || '', sequence: item?.sequence ?? nextSeq })
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
@@ -358,10 +363,10 @@ function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChange
         <Field label={t('Nomi')}><input value={v.name} disabled={!editable} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label={t("Tartib (10, 20, …)")}><NumInput value={v.sequence} disabled={!editable} onChange={(e) => setV({ ...v, sequence: e.target.value })} /></Field>
       </div>
-      {editable && (
+      {(editable || removable) && (
         <div className="filters" style={{ margin: '8px 0 14px' }}>
-          <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}>{t('Saqlash')}</button>
-          {item && <button className="btn small danger-ghost" onClick={del}><Icon name="delete" size={14} /> {t("Bo'limni o'chirish")}</button>}
+          {editable && <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}>{t('Saqlash')}</button>}
+          {item && removable && <button className="btn small danger-ghost" onClick={del}><Icon name="delete" size={14} /> {t("Bo'limni o'chirish")}</button>}
         </div>
       )}
       {item && (
@@ -376,14 +381,14 @@ function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChange
                     <td className="bold">{e.full_name}</td>
                     <td>{e.position || <span className="muted">—</span>}</td>
                     <td>{e.phone || <span className="muted">—</span>}</td>
-                    <td className="num">{editable && <IconBtn icon="close" danger title="Bo'limdan chiqarish" onClick={() => unassign(e)} />}</td>
+                    <td className="num">{canStaff && <IconBtn icon="close" danger title="Bo'limdan chiqarish" onClick={() => unassign(e)} />}</td>
                   </tr>
                 ))}
                 {!members.length && <tr><td colSpan={4} className="empty">{t("Bu bo'limga xodim biriktirilmagan")}</td></tr>}
               </tbody>
             </table>
           </div>
-          {editable && (
+          {canStaff && (
             <div className="filters" style={{ marginTop: 10 }}>
               <select value={pick} onChange={(e) => setPick(e.target.value)} style={{ minWidth: 260 }}>
                 <option value="">{t('— xodim tanlang —')}</option>
@@ -399,7 +404,7 @@ function DepartmentModal({ item, employees, editable, nextSeq, onClose, onChange
 }
 
 /* ---------------- Filiallar ---------------- */
-function Branches({ editable }) {
+function Branches({ rights }) {
   const { reloadMe } = useAuth()
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/core/branches/', { stamp })
@@ -408,7 +413,7 @@ function Branches({ editable }) {
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 900 }}>
-        <div className="table-toolbar">{editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Filial")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Filial")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Manzil")}</th><th>{t("Telefon")}</th><th>{t("Holat")}</th><th /></tr></thead>
           <tbody>
@@ -418,7 +423,7 @@ function Branches({ editable }) {
                 <td>{b.address || '—'}</td>
                 <td>{b.phone || '—'}</td>
                 <td><Badge kind={b.is_active ? 'ok' : 'neutral'}>{b.is_active ? 'Faol' : 'Yopilgan'}</Badge></td>
-                <td className="num">{editable && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: b })} />}</td>
+                <td className="num">{rights.edit && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: b })} />}</td>
               </tr>
             ))}
           </tbody>
@@ -426,7 +431,7 @@ function Branches({ editable }) {
       </div>
       <div className="legend"><span>{t("Buyurtma, sotuv, ombor, kassa va xodimlar filialga bog'lanadi.")}</span><span>{t("Yuqori paneldagi filial tanlovi orqali ma'lumotlar filial bo'yicha ko'rinadi.")}</span></div>
       {form && (
-        <EntityForm title={form.item ? form.item.name : 'Yangi filial'} url="/core/branches/" item={form.item}
+        <EntityForm deletable={rights.remove} title={form.item ? form.item.name : 'Yangi filial'} url="/core/branches/" item={form.item}
           fields={[
             { name: 'name', label: t("Nomi"), required: true },
             { name: 'phone', label: t("Telefon") },
@@ -443,7 +448,7 @@ function Branches({ editable }) {
 
 /* ---------------- Omborlar ---------------- */
 // eslint-disable-next-line react-refresh/only-export-components
-export function Warehouses({ editable }) {
+export function Warehouses({ rights }) {
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/warehouse/warehouses/', { stamp })
   const branches = useFetch('/core/branches/')
@@ -452,18 +457,18 @@ export function Warehouses({ editable }) {
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 600 }}>
-        <div className="table-toolbar">{editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Ombor")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Ombor")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Filial")}</th><th /></tr></thead>
           <tbody>
             {data.map((w) => (
-              <tr key={w.id}><td className="bold">{w.name}{!w.is_active && <span className="muted small"> {t("(nofaol)")}</span>}</td><td>{w.branch_name || '—'}</td><td className="num">{editable && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: w })} />}</td></tr>
+              <tr key={w.id}><td className="bold">{w.name}{!w.is_active && <span className="muted small"> {t("(nofaol)")}</span>}</td><td>{w.branch_name || '—'}</td><td className="num">{rights.edit && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: w })} />}</td></tr>
             ))}
           </tbody>
         </table>
       </div>
       {form && (
-        <EntityForm title={form.item ? form.item.name : 'Yangi ombor'} url="/warehouse/warehouses/" item={form.item}
+        <EntityForm deletable={rights.remove} title={form.item ? form.item.name : 'Yangi ombor'} url="/warehouse/warehouses/" item={form.item}
           fields={[{ name: 'name', label: t("Nomi"), required: true, full: true },
             { name: 'branch', label: t("Filial"), type: 'select', options: (branches.data || []).map((b) => [b.id, b.name]) },
             { name: 'is_active', label: t("Faol"), type: 'checkbox' }]}
@@ -475,18 +480,16 @@ export function Warehouses({ editable }) {
 }
 
 /* ---------------- Kassa va bank ---------------- */
-function Accounts({ user }) {
-  const editable = canEdit(user, 'finance')
+function Accounts({ rights }) {
   const [stamp, setStamp] = useState(0)
-  const { data, error } = useFetch(can(user, 'finance') ? '/finance/accounts/' : null, { stamp })
+  const { data, error } = useFetch('/finance/accounts/', { stamp })
   const branches = useFetch('/core/branches/')
   const [form, setForm] = useState(null)
-  if (!can(user, 'finance')) return <div className="card empty">{t("Kassa va bank hisoblarini ko'rish uchun \"Moliya\" huquqi kerak.")}</div>
   if (!data) return <Loading error={error} />
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 900 }}>
-        <div className="table-toolbar">{editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Hisob")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Hisob")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Filial")}</th><th>{t("Turi")}</th><th>{t("Valyuta")}</th><th className="num">{t("Boshlang'ich qoldiq")}</th><th className="num">{t("Joriy qoldiq")}</th><th>{t("Holat")}</th><th /></tr></thead>
           <tbody>
@@ -499,14 +502,14 @@ function Accounts({ user }) {
                 <td className="num">{money(a.opening_balance, a.currency)}</td>
                 <td className="num bold">{money(a.balance, a.currency)}</td>
                 <td><Badge kind={a.is_active ? 'ok' : 'neutral'}>{a.is_active ? 'Faol' : 'Yopilgan'}</Badge></td>
-                <td className="num">{editable && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: a })} />}</td>
+                <td className="num">{rights.edit && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: a })} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {form && (
-        <EntityForm title={form.item ? form.item.name : 'Yangi hisob'} url="/finance/accounts/" item={form.item}
+        <EntityForm deletable={rights.remove} title={form.item ? form.item.name : 'Yangi hisob'} url="/finance/accounts/" item={form.item}
           fields={[
             { name: 'name', label: t("Nomi"), required: true, full: true },
             { name: 'kind', label: t("Turi"), type: 'select', options: [['cash', t("Kassa")], ['bank', t("Bank")]], noEmpty: true },
@@ -524,22 +527,27 @@ function Accounts({ user }) {
 
 export default function CompanyPage() {
   const { user } = useAuth()
-  const editable = canEdit(user, 'company')
-  const [tab, setTab] = useState(() => sessionStorage.getItem('company.tab') || 'info')
+  const tabs = TABS.filter(([k]) => can(user, `company.${k}`))
+  const [tab, setTab] = useState(() => {
+    const v = sessionStorage.getItem('company.tab')
+    return tabs.some(([k]) => k === v) ? v : tabs[0]?.[0]
+  })
+  const rights = rightsOf(user, `company.${tab}`)
+  const editable = rights.edit
   const pick = (k) => { setTab(k); sessionStorage.setItem('company.tab', k) }
   return (
     <>
       <div className="page-head"><div><h1>{t("Kompaniya")}</h1><div className="page-sub">{t("Rekvizitlar, filiallar, xodimlar va tuzilma")}</div></div></div>
       <div className="tabs">
-        {TABS.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{l}</button>)}
       </div>
       {tab === 'info' && <CompanyInfo editable={editable} />}
-      {tab === 'branches' && <Branches editable={editable} />}
-      {tab === 'employees' && <Employees editable={editable || canEdit(user, 'hr')} user={user} />}
-      {tab === 'departments' && <Departments editable={editable} />}
+      {tab === 'branches' && <Branches rights={rights} />}
+      {tab === 'employees' && <Employees rights={rights} user={user} />}
+      {tab === 'departments' && <Departments rights={rights} />}
       {tab === 'schedule' && <WorkSchedule editable={editable} />}
-      {tab === 'warehouses' && <Warehouses editable={editable} />}
-      {tab === 'accounts' && <Accounts user={user} />}
+      {tab === 'warehouses' && <Warehouses rights={rights} />}
+      {tab === 'accounts' && <Accounts rights={rights} />}
       {tab === 'history' && <History />}
     </>
   )

@@ -85,7 +85,7 @@ export function TechCardsTab() {
   const rows = data || []
   const gList = groups.data?.results || groups.data || []
   const reload = () => { setStamp((s) => s + 1); setSel([]) }
-  const editable = canEdit(user, 'production')
+  const editable = canEdit(user, 'production.processes')
   const toggle = (id) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   const allOn = rows.length > 0 && rows.every((r) => sel.includes(r.id))
   const bulk = async (action, extra = {}) => {
@@ -106,8 +106,8 @@ export function TechCardsTab() {
   return (
     <>
       <div className="page-head">
-        {canCreate(user, 'production') && <button className="btn primary" onClick={() => setForm({ item: null })}><Icon name="plus" size={16} /> {t('Texkarta')}</button>}
-        {canCreate(user, 'production') && <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>}
+        {canCreate(user, 'production.processes') && <button className="btn primary" onClick={() => setForm({ item: null })}><Icon name="plus" size={16} /> {t('Texkarta')}</button>}
+        {canCreate(user, 'production.processes') && <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}>
           <Icon name="filter" size={15} /> {t('Filtr')}{active > 0 && <span className="filter-count">{active}</span>}
         </button>
@@ -120,7 +120,7 @@ export function TechCardsTab() {
             [t("Guruhga ko'chirish"), () => setMoving(true)],
             [t('Faol qilish'), () => bulk('activate')],
             [t('Nofaol qilish (arxiv)'), () => bulk('deactivate')],
-            canDelete(user, 'production') && [t("O'chirish"), () => bulk('delete')],
+            canDelete(user, 'production.processes') && [t("O'chirish"), () => bulk('delete')],
           ] : []} />
         )}
       </div>
@@ -265,15 +265,15 @@ export function ProcessesTab() {
   return (
     <>
       <div className="table-wrap">
-        <div className="table-toolbar">{canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Texjarayon")}</button>}</div>
+        <div className="table-toolbar">{canCreate(user, 'production.processes') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Texjarayon")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Bosqichlar")}</th><th /></tr></thead>
           <tbody>
             {data.map((p) => (
-              <tr key={p.id} className="clickable" onClick={() => canEdit(user, 'production') && setForm({ item: p })}>
+              <tr key={p.id} className="clickable" onClick={() => canEdit(user, 'production.processes') && setForm({ item: p })}>
                 <td className="bold">{p.name}{p.description && <div className="small muted">{p.description}</div>}</td>
                 <td>{p.stages.map((s, i) => <span key={s.id}>{i > 0 && <span className="muted"> → </span>}<Badge kind="draft">{s.operation_name}</Badge></span>)}</td>
-                <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'production') && <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(p)} />}</td>
+                <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'production.processes') && <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(p)} />}</td>
               </tr>
             ))}
             {!data.length && <tr><td colSpan={3} className="empty">{t("Texjarayonlar yo'q")}</td></tr>}
@@ -301,19 +301,19 @@ export function StagesTab() {
     <>
       <div className="table-wrap">
         <div className="table-toolbar">
-          {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Bosqich")}</button>}
+          {canCreate(user, 'production.stages') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Bosqich")}</button>}
         </div>
         <table className="t">
           <thead><tr><th>{t("Bosqich")}</th><th>{t("Bajaruvchi xodimlar")}</th><th>{t("Birlik")}</th><th className="num">{t("Ishbay stavka")}</th><th className="num">{t("Xizmat narxi (smeta)")}</th><th /></tr></thead>
           <tbody>
             {data.map((o) => (
-              <tr key={o.id} className="clickable" onClick={() => canEdit(user, 'production') && setForm({ item: o })}>
+              <tr key={o.id} className="clickable" onClick={() => canEdit(user, 'production.stages') && setForm({ item: o })}>
                 <td className="bold">{o.name}{o.description && <div className="small muted">{o.description}</div>}</td>
                 <td>{(o.employees_names || []).length ? o.employees_names.join(', ') : <span className="red small">{t('biriktirilmagan')}</span>}</td>
                 <td>{t(o.unit_display)}</td>
                 <td className="num">{money(o.piece_rate, 'UZS')}</td>
                 <td className="num">{money(o.default_rate, o.rate_currency)}</td>
-                <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'production') && <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(o)} />}</td>
+                <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'production.stages') && <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(o)} />}</td>
               </tr>
             ))}
           </tbody>
@@ -321,7 +321,7 @@ export function StagesTab() {
       </div>
       <div className="legend"><span>{t("Bosqich yaratilsa, \"Bo'lim ekrani\"da o'zi paydo bo'ladi va biriktirilgan xodimlar o'z ishini shu yerda ko'radi. Ishbay stavka × bajarilgan miqdor ishni bajargan xodimning oyligiga yoziladi.")}</span></div>
       {form && (
-        <EntityForm title={form.item ? form.item.name : 'Yangi bosqich'} url="/production/operations/" item={form.item ? { ...form.item, employees: form.item.employees?.length ? form.item.employees : (form.item.employee ? [form.item.employee] : []) } : null}
+        <EntityForm deletable={canDelete(user, 'production.stages')} title={form.item ? form.item.name : 'Yangi bosqich'} url="/production/operations/" item={form.item ? { ...form.item, employees: form.item.employees?.length ? form.item.employees : (form.item.employee ? [form.item.employee] : []) } : null}
           fields={[
             { name: 'name', label: t("Nomi"), required: true },
             { name: 'unit', label: t("O'lchov birligi"), type: 'select', options: UNITS, noEmpty: true },

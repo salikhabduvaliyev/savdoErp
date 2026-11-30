@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
+import { can, canEdit, useAuth } from '../../auth'
 import { Loading, toast, useFetch } from '../../components/ui'
 import { money, pct, shortDate, todayISO, WEEKDAYS, isoDate } from '../../format'
 import { t } from '../../i18n'
@@ -18,6 +19,8 @@ function mondayOf(iso) {
 }
 
 export default function OrderCalendar({ stamp }) {
+  const { user } = useAuth()
+  const seeMoney = can(user, 'orders.amount')
   const nav = useNavigate()
   const [start, setStart] = useState(() => mondayOf(todayISO()))
   const [over, setOver] = useState(null)
@@ -43,13 +46,13 @@ export default function OrderCalendar({ stamp }) {
     <div
       key={o.id}
       className={`ccard s-${o.status}` + (o.is_overdue ? ' late' : '')}
-      draggable
+      draggable={canEdit(user, 'orders')}
       onDragStart={(e) => e.dataTransfer.setData('text/plain', String(o.id))}
       onClick={() => nav(`/orders/${o.id}`)}
       title={by === 'plan' ? `${t('Ishlab chiqarish kuni')}: ${o.production_date ? shortDate(o.production_date) : '—'}` : `${t('Mijozga topshirish')}: ${shortDate(o.plan_date)}`}
     >
       <b>{o.number}</b> {o.client_name}
-      <div>{money(o.amount, o.currency)}{o.progress > 0 && ` · ${Math.round(o.progress * 100)}%`}</div>
+      <div>{[seeMoney && money(o.amount, o.currency), o.progress > 0 && `${Math.round(o.progress * 100)}%`].filter(Boolean).join(' · ')}</div>
       <div>{o.is_overdue ? <span className="red">{t('Kechikkan {n} kun', { n: o.overdue_days })}</span> : o.stage || t(o.status_display)}</div>
     </div>
   )

@@ -13,7 +13,8 @@ from rest_framework.filters import SearchFilter
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from apps.accounts.permissions import module_perm
+from apps.accounts.permissions import allowed, module_perm, need
+from apps.accounts.scope import visible_orders
 from apps.core.models import parse_time
 from apps.core.money import q2
 from apps.core.tenancy import current_branch_id
@@ -103,7 +104,7 @@ class OperationSerializer(serializers.ModelSerializer):
 
 class DepartmentViewSet(viewsets.ModelViewSet):
     serializer_class = DepartmentSerializer
-    module = ("company", "production")
+    module = "company.departments"
     public_read = True
 
     def get_queryset(self):
@@ -125,7 +126,7 @@ class OperationViewSet(viewsets.ModelViewSet):
     serializer_class = OperationSerializer
     filterset_fields = ["department"]
     search_fields = ["name"]
-    module = ("company", "production")
+    module = "production.stages"
     public_read = True
 
     def get_queryset(self):
@@ -203,7 +204,8 @@ class TechProcessSerializer(serializers.ModelSerializer):
 
 class TechProcessViewSet(viewsets.ModelViewSet):
     serializer_class = TechProcessSerializer
-    module = "production"
+    module = "production.processes"
+    read_also = ("production.orders", "production.jobs", "orders.tasks", "settings.fields")
     search_fields = ["name"]
 
     def get_queryset(self):
@@ -300,7 +302,7 @@ class TechCardGroupViewSet(viewsets.ModelViewSet):
     """Texkarta guruhlari (MoySklad: chapdagi guruhlar daraxti)."""
 
     serializer_class = TechCardGroupSerializer
-    module = "production"
+    module = "production.processes"
     pagination_class = None
 
     def get_queryset(self):
@@ -314,7 +316,7 @@ class TechCardGroupViewSet(viewsets.ModelViewSet):
 
 class TechCardViewSet(viewsets.ModelViewSet):
     serializer_class = TechCardSerializer
-    module = "production"
+    module = "production.processes"
     search_fields = ["name", "product__name", "note"]
     action_perms = {"import_materials": "view", "bulk": "edit"}
     filterset_fields = ["product", "process", "is_active"]
@@ -344,7 +346,7 @@ class TechCardViewSet(viewsets.ModelViewSet):
         elif act in ("activate", "deactivate"):
             n = qs.update(is_active=act == "activate")
         elif act == "delete":
-            if not request.user.can("production", "delete"):
+            if not request.user.can("production.processes", "delete"):
                 raise serializers.ValidationError({"detail": "O'chirish huquqi yo'q"})
             n, errors = 0, []
             for tc in qs:
@@ -528,12 +530,13 @@ class ProductionOrderSerializer(serializers.ModelSerializer):
 
 class ProductionOrderViewSet(viewsets.ModelViewSet):
     serializer_class = ProductionOrderSerializer
-    module = "production"
+    module = "production.orders"
     filterset_fields = ["status", "client_order"]
     search_fields = ["=number", "note"]
-    action_perms = {"create_jobs": "create", "start": "create", "cancel": "edit", "requirements": "view",
-                    "create_manual": "create", "update_manual": "edit", "files": "edit", "delete_file": "edit",
-                    "cost": "view", "linkable": "edit", "link": "edit"}
+    action_perms = {"create_jobs": "production.start:edit", "start": "production.start:edit", "cancel": "edit", "requirements": "view",
+                    "create_manual": "create", "update_manual": "edit", "cost": "production.cost:view",
+                    "files": {"GET": "production.files:view", "POST": "production.files:create"}, "delete_file": "production.files:delete",
+                    "linkable": "production.link:edit", "link": "production.link:edit"}
 
     def _manual(self):
         po = self.get_object()
@@ -567,16 +570,12 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"])
     def cost(self, request, pk=None):
-        """T-… topshiriq xarajati: material + ish haqi. Faqat o'z ishini ko'radigan ishchiga ko'rsatilmaydi."""
-        if request.user.own_department_only:
-            raise PermissionDenied()
+        """T-… topshiriq xarajati: material + ish haqi."""
         return Response(services.production_order_cost(self._manual()))
 
     def _orders(self):
         from apps.orders.services import orders_for_user
 
-        if not self.request.user.can_edit("orders"):
-            raise PermissionDenied("Buyurtmani tahrirlash huquqi kerak")
         return orders_for_user(self.request.user)
 
     @action(detail=True, methods=["get"])
@@ -958,7 +957,7 @@ class JobViewSet(viewsets.ModelViewSet):
     """Ishlab chiqarish topshiriqlari. Yaratish: {techcard, qty, materials_warehouse, products_warehouse, plan_start, plan_end}"""
 
     serializer_class = JobSerializer
-    module = "production"
+    module = "production.jobs"
     filterset_class = JobFilter
     search_fields = ["=number", "=order__number", "techcard__product__name", "order__client__name", "production_order__client__name", "note"]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
@@ -973,7 +972,8 @@ class JobViewSet(viewsets.ModelViewSet):
             if not issubclass(backend, SearchFilter):
                 qs = backend().filter_queryset(self.request, qs, self)
         return qs
-    action_perms = {"cancel": "edit", "materials": "view", "edit": "edit"}
+    action_perms = {"list": ("production.jobs:view", "production.orders:view", "orders.tasks:view"), "create": "production.start:edit",
+                    "cancel": "edit", "materials": "view", "edit": "edit"}
 
     def perform_destroy(self, job):
         """Faqat hali bajarilgan ishi yo'q topshiriq o'chiriladi (ishbay haq, material chiqimi buzilmasin)."""
@@ -1038,6 +1038,10 @@ class JobViewSet(viewsets.ModelViewSet):
         if self.action == "list":
             qs = qs.select_related("process", "po_item__order_item", "po_item__product", "po_item__techcard__product") \
                 .prefetch_related("order__files", "production_order__files")
+        user = self.request.user
+        if not allowed(user, ("production.jobs", "production.orders"), "view"):  # faqat buyurtma ichidagi "Ishlab chiqarish"
+            mine = visible_orders(user).values("pk")
+            qs = qs.filter(Q(order__in=mine) | Q(production_order__client_order__in=mine))
         bid = current_branch_id()
         return qs.filter(branch_id=bid) if bid else qs
 
@@ -1074,7 +1078,10 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     serializer_class = TaskSerializer
     filterset_fields = ["department", "status", "order", "job", "operation"]
-    module = "production"
+    module = "production.board"
+    action_perms = {**{k: ("production.board:view", "production.jobs:view", "orders.tasks:view") for k in ("list", "retrieve")},
+                    **{k: "production.board:edit" for k in ("start", "pause", "report", "complete", "finish")},
+                    "create": "production.start:edit", "update": "production.jobs:edit", "partial_update": "production.jobs:edit"}
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
@@ -1086,14 +1093,31 @@ class TaskViewSet(viewsets.ModelViewSet):
             qs = qs.select_related("operation__employee", "job__po_item__order_item") \
                 .prefetch_related("employees", "operation__employees", "order__files", "job__production_order__files")
         user = self.request.user
-        if user.own_department_only:
-            qs = qs.filter(self._own_tasks(user))
+        qs = qs.filter(self._visible(user))
         if self.request.query_params.get("active") in ("1", "true"):
             qs = qs.exclude(status=ProductionTask.Status.DONE).exclude(job__status=ProductionJob.Status.CANCELLED)
         bid = current_branch_id()
         if bid:
             qs = qs.filter(Q(job__branch_id=bid) | Q(job__branch__isnull=True))
         return qs
+
+    def _visible(self, user):
+        """Bo'lim ekrani — rolning ko'rish doirasida; topshiriqlar sahifasi ochiq bo'lsa — hammasi (bajarish baribir doirada);
+        buyurtma ichidagi "Ishlab chiqarish" — ko'rinadigan buyurtmalarniki."""
+        doing = self.action in ("start", "pause", "report", "complete", "finish")
+        if not doing and user.can_view("production.jobs"):
+            return Q()
+        q = Q(pk__in=[])
+        if user.can_view("production.board"):
+            scope = user.scope("production.board")
+            if scope == "all":
+                return Q()
+            q = self._own_tasks(user)
+            if scope == "department" and user.department_id:
+                q = q | Q(department_id=user.department_id)
+        if not doing and user.can_view("orders.tasks"):
+            q = q | Q(order__in=visible_orders(user).values("pk"))
+        return q
 
     @staticmethod
     def _own_tasks(user):
@@ -1114,9 +1138,12 @@ class TaskViewSet(viewsets.ModelViewSet):
         """Ijrochi: so'rovda ko'rsatilgan → yagona biriktirilgan → bo'lim ekranida o'zi (biriktirilganlar ichida bo'lsa)."""
         emp_id = self.request.data.get("employee")
         user = self.request.user
+        own_only = user.scope("production.board") == "own"
+        if own_only and getattr(user, "employee", None) is not None:
+            emp_id = None  # ishchi boshqa xodim nomidan yoza olmaydi
         if task is not None and task.executor_id and not emp_id:
             return task.executor  # ish boshlanganda tanlangan — avtomatik
-        if task is not None and not task.executor_id and user.own_department_only:
+        if task is not None and not task.executor_id and own_only:
             me = getattr(user, "employee", None)  # ishchi o'zi bosadi — haq faqat o'ziga yoziladi
             if me is not None and (task.employees.filter(pk=me.pk).exists() or task.operation.employees.filter(pk=me.pk).exists()):
                 return me
@@ -1137,6 +1164,8 @@ class TaskViewSet(viewsets.ModelViewSet):
         from apps.warehouse.models import Material
 
         out = []
+        if self.request.data.get("extra_materials"):
+            need(self.request, "production.extra:edit", "Qo'shimcha material berish huquqingiz yo'q")
         for r in self.request.data.get("extra_materials") or []:
             m = Material.objects.filter(pk=r.get("material")).first()
             q = Decimal(str(r.get("qty") or 0))
@@ -1188,6 +1217,16 @@ class TaskViewSet(viewsets.ModelViewSet):
         return self._done(task)
 
 
+def _team(user, key):
+    """Bajarilgan ishlar: hammasi / o'z bo'limi / faqat o'ziniki."""
+    scope = user.scope(key)
+    if scope == "all":
+        return Q()
+    me = getattr(user, "employee", None)
+    q = Q(employee=me) if me is not None else Q(pk__in=[])
+    return q | Q(task__department_id=user.department_id) if scope == "department" and user.department_id else q
+
+
 class CompletionSerializer(serializers.ModelSerializer):
     job_number = serializers.IntegerField(source="task.job.number", read_only=True, default=None)
     job_title = serializers.SerializerMethodField()
@@ -1218,19 +1257,21 @@ class CompletionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Bosqichlarni bajarish jurnali (Выполнение этапов)."""
 
     serializer_class = CompletionSerializer
-    module = "production"
+    module = "production.completions"
     filterset_class = CompletionFilter
 
     def get_queryset(self):
-        return StageCompletion.objects.select_related("task__job__techcard__product", "task__job__order__client",
+        return StageCompletion.objects.filter(_team(self.request.user, "production.completions")).select_related("task__job__techcard__product", "task__job__order__client",
                                                       "task__operation", "task__department", "employee")
 
 
 @api_view(["GET"])
-@permission_classes([module_perm(("production", "hr"))])
+@permission_classes([module_perm(("production.labor", "hr.payroll"))])
 def labor(request):
     """Mehnatga haq (Оплата труда): xodim × bosqich bo'yicha davr uchun."""
     qs = StageCompletion.objects.select_related("employee", "task__operation").filter(employee__isnull=False)
+    if not request.user.can_view("hr.payroll"):
+        qs = qs.filter(_team(request.user, "production.labor"))
     df, dt = request.query_params.get("date_from"), request.query_params.get("date_to")
     if df:
         qs = qs.filter(date__gte=df)
@@ -1253,7 +1294,7 @@ def labor(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("production")])
+@permission_classes([module_perm("production.status")])
 def status_board(request):
     """Ishlab chiqarish holati: faol topshiriqlar × bosqichlar."""
     qs = ProductionJob.objects.exclude(status__in=[ProductionJob.Status.CANCELLED]).select_related(
@@ -1300,7 +1341,7 @@ class PurchaseRequestSerializer(serializers.ModelSerializer):
 class PurchaseRequestViewSet(viewsets.ModelViewSet):
     serializer_class = PurchaseRequestSerializer
     filterset_fields = ["status", "order"]
-    module = ("production", "warehouse")
+    module = "production.requests"
 
     def get_queryset(self):
         return PurchaseRequest.objects.select_related("material", "order")

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth, can } from '../../auth'
 import { CustomFieldInputs, useCustomFields } from '../../components/CustomFields'
 import { Badge, Loading, Stat, toast, useFetch } from '../../components/ui'
 import { money, qty, dateTime } from '../../format'
@@ -87,16 +87,16 @@ function Notes({ cpId, notes, onAdded, user }) {
   }
   return (
     <>
-      <div className="field">
+      {canCreate(user, 'counterparties.events') && <><div className="field">
         <label>{t('Izoh yozish')}</label>
         <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Nima bo\'ldi? Qo\'ng\'iroq, uchrashuv, kelishuv…')} />
       </div>
-      <div className="form-actions" style={{ marginTop: 8 }}><button className="btn primary small" disabled={!text.trim()} onClick={add}>{t('Qo\'shish')}</button></div>
+      <div className="form-actions" style={{ marginTop: 8 }}><button className="btn primary small" disabled={!text.trim()} onClick={add}>{t('Qo\'shish')}</button></div></>}
       <div style={{ marginTop: 8 }}>
         {notes.map((n) => (
           <div key={n.id} className="note">
             <div className="meta">{n.author || '—'} · {dateTime(n.created_at)}
-              {(n.author === user.full_name || canDelete(user, 'counterparties')) && <> · <button className="link-btn small red" onClick={() => remove(n)}>{t("o'chirish")}</button></>}
+              {((n.author === user.full_name && canCreate(user, 'counterparties.events')) || canDelete(user, 'counterparties.events')) && <> · <button className="link-btn small red" onClick={() => remove(n)}>{t("o'chirish")}</button></>}
             </div>
             <div style={{ whiteSpace: 'pre-wrap' }}>{n.text}</div>
           </div>
@@ -117,8 +117,8 @@ function Documents({ card }) {
           <tbody>
             {card.orders.map((o) => (
               <tr key={o.id}><td><Link to={`/orders/${o.id}`}>{o.number}</Link></td><td className="dt-cell">{dateTime(o.date, o.time)}</td>
-                <td className="num">{money(o.amount, o.currency)}</td>
-                <td className="num bold">{Number(o.debt) ? money(o.debt, o.currency) : (o.is_sold ? <span className="small muted">{t('sotuvda')}</span> : '—')}</td>
+                <td className="num">{o.amount === null ? '—' : money(o.amount, o.currency)}</td>
+                <td className="num bold">{o.debt === null ? '—' : Number(o.debt) ? money(o.debt, o.currency) : (o.is_sold ? <span className="small muted">{t('sotuvda')}</span> : '—')}</td>
                 <td><Badge kind={o.status}>{t(o.status_display)}</Badge></td></tr>
             ))}
             {!card.orders.length && <tr><td colSpan={5} className="empty">{t("Buyurtmalar yo'q")}</td></tr>}
@@ -181,10 +181,11 @@ export default function CounterpartyPage() {
   const statuses = useFetch('/crm/statuses/')
   const pts = useFetch('/warehouse/price-types/')
   const users = useFetch('/auth/users-lookup/')
-  const debts = useFetch(isNew ? null : '/crm/counterparties/', { with_debt: 1, search: '' })
+  const debts = useFetch(isNew || !can(user, 'counterparties.balance') ? null : '/crm/counterparties/', { with_debt: 1, search: '' })
   const fields = useCustomFields('counterparty')
   const [v, setV] = useState(isNew ? { ...EMPTY } : null)
-  const [tab, setTab] = useState('events')
+  const tabs = [['events', t("Hodisalar")], ['docs', t("Hujjatlar")], ['stats', t("Ko'rsatkichlar")]].filter(([k]) => can(user, `counterparties.${k}`))
+  const [tab, setTab] = useState(tabs[0]?.[0])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -295,7 +296,7 @@ export default function CounterpartyPage() {
           ) : !card.data ? <Loading /> : (
             <>
               <div className="segmented" style={{ marginBottom: 14 }}>
-                {[['events', t("Hodisalar")], ['docs', t("Hujjatlar")], ['stats', t("Ko'rsatkichlar")]].map(([k, l]) => (
+                {tabs.map(([k, l]) => (
                   <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{t(l)}</button>
                 ))}
               </div>
@@ -303,10 +304,10 @@ export default function CounterpartyPage() {
               {tab === 'docs' && <Documents card={card.data} />}
               {tab === 'stats' && (
                 <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-                  <Stat label={t('Bizga qarzi (debitor)')} bag={myDebt?.receivable} />
-                  <Stat label={t('Bizning qarzimiz (kreditor)')} bag={myDebt?.payable} />
-                  <Stat label={t('Buyurtmalar summasi')} bag={card.data.order_totals.amount} />
-                  <Stat label={t('Buyurtmalar soni')} value={card.data.orders.length} sub={`${t('Sotuvlar')}: ${card.data.sales.length}`} />
+                  {can(user, 'counterparties.balance') && <Stat label={t('Bizga qarzi (debitor)')} bag={myDebt?.receivable} />}
+                  {can(user, 'counterparties.balance') && <Stat label={t('Bizning qarzimiz (kreditor)')} bag={myDebt?.payable} />}
+                  {card.data.order_totals && <Stat label={t('Buyurtmalar summasi')} bag={card.data.order_totals.amount} />}
+                  <Stat label={t('Buyurtmalar soni')} value={card.data.orders_count} sub={`${t('Sotuvlar')}: ${card.data.sales_count}`} />
                 </div>
               )}
             </>

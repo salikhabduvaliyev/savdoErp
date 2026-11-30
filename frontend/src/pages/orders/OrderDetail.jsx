@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth, can, rightsOf } from '../../auth'
 import { confirmDialog } from '../../components/Confirm'
 import { Badge, Loading, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, money, qty } from '../../format'
@@ -18,23 +18,28 @@ import PartyBalance from '../../components/PartyBalance'
 import { CrewPay, employeeIds, EmployeeNames, useCustomFields } from '../../components/CustomFields'
 import { SearchSelect } from '../../components/Controls'
 
+const TAB_KEYS = ['items', 'estimate', 'tasks', 'payments', 'materials', 'files']
+
 export default function OrderDetail() {
   const { id } = useParams()
   const nav = useNavigate()
   const { user } = useAuth()
   const { data: o, error, reload } = useFetch(`/orders/${id}/`)
   const [sp] = useSearchParams()
-  const [tab, setTab] = useState(() => (sp.get('tab') === 'estimate' ? 'estimate' : 'items'))   // /orders/5?tab=estimate
+  // ichki bo'limlar — rolga qarab (Rollar → Buyurtmalar → Sahifa ichida)
+  const open = TAB_KEYS.filter((k) => can(user, `orders.${k}`))
+  const [tab, setTab] = useState(() => (open.includes(sp.get('tab')) ? sp.get('tab') : open[0]))   // /orders/5?tab=estimate
+  const seeMoney = can(user, 'orders.amount')
   const [stamp, setStamp] = useState(0)
   const [edit, setEdit] = useState(false)
   const [pay, setPay] = useState(null)
   const refs = useRefs()
   const cfields = useCustomFields('order')
   const states = useOrderStates()
-  const tasks = useFetch('/production/tasks/', { order: id, stamp })
-  const txs = useFetch('/finance/transactions/', { order: id, stamp })
-  const jobs = useFetch('/production/jobs/', { order: id, stamp })
-  const files = useFetch(`/orders/${id}/files/`, { stamp })
+  const tasks = useFetch(open.includes('tasks') ? '/production/tasks/' : null, { order: id, stamp })
+  const txs = useFetch(open.includes('payments') ? '/finance/transactions/' : null, { order: id, stamp })
+  const jobs = useFetch(open.includes('tasks') ? '/production/jobs/' : null, { order: id, stamp })
+  const files = useFetch(open.includes('files') ? `/orders/${id}/files/` : null, { stamp })
 
   if (!o) return <Loading error={error} />
   const refresh = () => { reload(); setStamp((s) => s + 1) }
@@ -45,7 +50,7 @@ export default function OrderDetail() {
   }
   const toggleReserve = async (on) => {
     try {
-      await api.patch(`/orders/${id}/`, { reserve: on })
+      await api.post(`/orders/${id}/reserve/`, { reserve: on })
       toast(on ? tr('Rezerv qo\'yildi — tovarlar shu buyurtma uchun band') : tr('Rezerv olib tashlandi'))
       refresh()
     } catch (e) { toast(errorText(e), true) }
@@ -90,27 +95,27 @@ export default function OrderDetail() {
         <span className="grow" />
         {!['delivered', 'cancelled'].includes(o.status) && (
           <label className="check posted-check" title={tr("Belgilansa — pozitsiyalardagi tovarlar va smeta materiallari shu buyurtma uchun omborda band qilinadi")}>
-            <input type="checkbox" checked={!!o.reserve} disabled={!canEdit(user, 'orders')} onChange={(e) => toggleReserve(e.target.checked)} /> {tr('Rezerv')}
+            <input type="checkbox" checked={!!o.reserve} disabled={!canEdit(user, 'orders.reserve')} onChange={(e) => toggleReserve(e.target.checked)} /> {tr('Rezerv')}
           </label>
         )}
-        <select className="chip" value={o.state || ''} onChange={(e) => setStatus(e.target.value)}>
+        {canEdit(user, 'orders.status') && <select className="chip" value={o.state || ''} onChange={(e) => setStatus(e.target.value)}>
           {states.map((s) => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}
-        </select>
-        <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>
+        </select>}
+        {canEdit(user, 'orders') && <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>}
         {canDelete(user, 'orders') && <button className="icon-act danger" title={tr("Buyurtmani o'chirish")} onClick={removeOrder}><Icon name="delete" size={18} /></button>}
         {(() => {
           // faqat ishlab chiqarish maydonlari zayavka bo'ladi; texjarayon — ish boshlanganda
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
           return <>
-            {active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
-            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders') && o.can_produce && (
+            {can(user, 'production.jobs') && active.filter((j) => !j.production_order).map((j) => <Link key={'j' + j.id} className="btn" to={`/production?tab=jobs&job=${j.id}`}><Icon name="production" size={16} /> {tr('Topshiriq')} №{j.number}</Link>)}
+            {!['delivered', 'cancelled'].includes(o.status) && !o.production_orders?.length && !active.length && canEdit(user, 'orders.tasks') && o.can_produce && (
               <button className="btn primary" onClick={sendToProduction} title={tr("Ishlab chiqarish maydonlari (ПВХ, ТЕРМО …) zayavka bo'lib tushadi; tovar pozitsiyalari ombordan sotiladi")}>
                 <Icon name="production" size={16} /> {tr('Ishlab chiqarishga yuborish')}
               </button>
             )}
           </>
         })()}
-        {o.production_orders?.map((po) => <Link key={po.id} className="btn" to={`/production?tab=orders&po=${po.id}`}><Icon name="production" size={16} /> {tr('Ishlab chiqarish')} №{po.number}</Link>)}
+        {can(user, 'production.orders') && o.production_orders?.map((po) => <Link key={po.id} className="btn" to={`/production?tab=orders&po=${po.id}`}><Icon name="production" size={16} /> {tr('Ishlab chiqarish')} №{po.number}</Link>)}
         {o.status !== 'cancelled' && canCreate(user, 'sales') && (
           o.production_pending?.length
             ? <span className="badge b-in_production" title={o.production_pending.join(', ')}>{tr('Ishlab chiqarishda — tugagach sotiladi')}</span>
@@ -120,9 +125,9 @@ export default function OrderDetail() {
 
       <div className="stats">
         <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.time || o.created_at)} · Sotuvchi: ${o.manager_name || '—'}`} />
-        <Stat label={cfields.some((f) => f.is_contract) ? tr('Shartnoma summasi') : tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />
-        <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.sale_debt ?? o.debt, o.currency)} valueClass={Number(o.sale_debt ?? o.debt) > 0 ? 'red' : 'green'}
-          sub={<><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></>} />
+        {seeMoney && <Stat label={cfields.some((f) => f.is_contract) ? tr('Shartnoma summasi') : tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />}
+        {seeMoney && <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.sale_debt ?? o.debt, o.currency)} valueClass={Number(o.sale_debt ?? o.debt) > 0 ? 'red' : 'green'}
+          sub={can(user, 'counterparties.balance') ? <><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></> : null} />}
         <Stat
           label={tr("Muddatlar")}
           value={date(o.plan_date)}
@@ -131,8 +136,9 @@ export default function OrderDetail() {
         />
       </div>
 
+      {!open.length && <div className="card empty">{tr("Buyurtma ichidagi bo'limlar rolingizda yopiq")}</div>}
       <div className="tabs">
-        {[['items', tr("Pozitsiyalar") + (o.items?.length ? ` (${o.items.length})` : '')], ['estimate', tr("Smeta (tannarx)")], ['tasks', tr("Ishlab chiqarish")], ['payments', tr("To'lovlar va xarajatlar")], ['materials', tr("Material")], ['files', tr("Fayllar") + (files.data?.length ? ` (${files.data.length})` : '')]].map(([k, l]) => (
+        {[['items', tr("Pozitsiyalar") + (o.items?.length ? ` (${o.items.length})` : '')], ['estimate', tr("Smeta (tannarx)")], ['tasks', tr("Ishlab chiqarish")], ['payments', tr("To'lovlar va xarajatlar")], ['materials', tr("Material")], ['files', tr("Fayllar") + (files.data?.length ? ` (${files.data.length})` : '')]].filter(([k]) => open.includes(k)).map(([k, l]) => (
           <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -140,7 +146,7 @@ export default function OrderDetail() {
       {tab === 'items' && (() => {
         // ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО, Чемпион, АЛДОХ) va boshqa asosiy maydonlar
         const kv = cfields.filter((f) => f.production).map((f) => [f, Number(String(o.extra?.[f.key] ?? '').replace(/\s/g, '') || 0)])
-        const other = cfields.filter((f) => f.main && !f.production && o.extra?.[f.key] !== undefined && o.extra?.[f.key] !== '')
+        const other = cfields.filter((f) => f.main && !f.production && (seeMoney || !f.is_contract) && o.extra?.[f.key] !== undefined && o.extra?.[f.key] !== '')
         if (!kv.length && !other.length) return null
         return (
           <div className="card" style={{ marginBottom: 12 }}>
@@ -160,7 +166,7 @@ export default function OrderDetail() {
       {tab === 'items' && (o.items?.length ? (
         <Positions readOnly showStock={false} currency={o.currency} setLines={() => {}}
           lines={o.items.map((i) => ({ key: i.id, product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: i.qty, price: i.price, discount_pct: i.discount_pct }))} />
-      ) : <div className="card empty">{tr("Pozitsiyalar yo'q — buyurtma umumiy summa bilan kiritilgan.")} <button className="link-btn" onClick={() => setEdit(true)}>{tr("Pozitsiya qo'shish")}</button></div>)}
+      ) : <div className="card empty">{tr("Pozitsiyalar yo'q — buyurtma umumiy summa bilan kiritilgan.")} {canEdit(user, 'orders') && canEdit(user, 'orders.items') && <button className="link-btn" onClick={() => setEdit(true)}>{tr("Pozitsiya qo'shish")}</button>}</div>)}
       {tab === 'items' && o.reserve && (
         <div className="card" style={{ marginTop: 12 }}>
           <h3 style={{ marginBottom: 8 }}>{tr('Rezerv — shu buyurtma uchun band')}</h3>
@@ -170,7 +176,7 @@ export default function OrderDetail() {
         </div>
       )}
       {tab === 'estimate' && <Estimate key={stamp} order={o} onChanged={refresh} />}
-      {tab === 'files' && <OrderFiles orderId={o.id} editable={canEdit(user, 'orders')} onChanged={() => setStamp((s) => s + 1)} />}
+      {tab === 'files' && <OrderFiles orderId={o.id} rights={rightsOf(user, 'orders.files')} onChanged={() => setStamp((s) => s + 1)} />}
 
       {tab === 'tasks' && (tasks.data || []).length > 0 && (() => {
         // har bir ish (ПВХ, ТЕРМО, Чемпион, АЛДОХ ...) alohida: qaysi bosqichda ketyapti
@@ -226,10 +232,10 @@ export default function OrderDetail() {
 
       {tab === 'payments' && (
         <>
-          <div className="filters" style={{ marginBottom: 10 }}>
+          {canCreate(user, 'orders.payments') && <div className="filters" style={{ marginBottom: 10 }}>
             <button className="btn primary" onClick={() => setPay('client_payment')}>{tr("+ Mijoz to'lovi")}</button>
             <button className="btn" onClick={() => setPay('expense')}>{tr("+ Buyurtma xarajati")}</button>
-          </div>
+          </div>}
           <div className="table-wrap">
             <table className="t">
               <thead><tr><th>{tr("Sana")}</th><th>{tr("Turi")}</th><th>{tr("Izoh")}</th><th>{tr("Hisob")}</th><th className="num">{tr("Summa")}</th><th className="num">{tr("Buyurtma valyutasida")}</th></tr></thead>
@@ -306,7 +312,7 @@ function OrderMaterials({ order }) {
   const { data, error } = useFetch(`/orders/${order.id}/material_plan/`, { stamp })
   if (!data) return <Loading error={error} />
   const minus = data.rows.filter((r) => Number(r.available) < 0).length
-  const canAdj = canEdit(user, 'orders') && !['cancelled'].includes(order.status)
+  const canAdj = canEdit(user, 'orders.materials') && !['cancelled'].includes(order.status)
   const sync = async () => {
     setSyncing(true)
     try { await api.post(`/orders/${order.id}/sync_materials/`); toast(tr("Materiallar smetaga tenglandi")); setStamp((x) => x + 1) } catch (e) { toast(errorText(e), true) } finally { setSyncing(false) }

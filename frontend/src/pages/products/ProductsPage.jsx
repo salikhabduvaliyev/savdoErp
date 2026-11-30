@@ -2,7 +2,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { can, canCreate, canDelete, canEdit, useAuth, canDo } from '../../auth'
 import { cleanNum, DocPage } from '../../components/DocEditor'
 import { usePager } from '../../components/Controls'
 import { ExportMenu, ImportMenu } from '../../components/Export'
@@ -165,7 +165,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
 
         <div>
           <div className="seg-tabs">
-            {[['prices', t('Narxlar')], ...(isService ? [] : [['stock', t('Qoldiqlar')], ['history', t('Tarix')]])].map(([k, l]) => (
+            {[['prices', t('Narxlar')], ...(isService ? [] : [['stock', t('Qoldiqlar')], ['history', t('Tarix')]].filter(([k]) => can(user, `products.${k}`)))].map(([k, l]) => (
               <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)} disabled={k !== 'prices' && !id} title={k !== 'prices' && !id ? t('Avval saqlang') : undefined}>{l}</button>
             ))}
           </div>
@@ -265,12 +265,12 @@ function Products({ user }) {
         {canCreate(user, 'products') && <>
           <button className="btn primary" onClick={() => setOpen('new:goods')}><Icon name="plus" size={16} /> {t('Tovar')}</button>
           <button className="btn" onClick={() => setOpen('new:service')}><Icon name="plus" size={16} /> {t('Xizmat')}</button>
-          <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>
         </>}
+        {canEdit(user, 'products.groups') && <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((s) => !s)}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <span className="grow" />
-        {canCreate(user, 'products') && <ImportMenu url="/warehouse/products/" name="tovarlar" canUpdate={canEdit(user, 'products')} onDone={reload} />}
-        {can(user, 'products') && <ExportMenu url="/warehouse/products/" name="tovarlar" params={q} />}
+        {canDo(user, 'products', 'import') && <ImportMenu url="/warehouse/products/" name="tovarlar" canUpdate={canEdit(user, 'products')} onDone={reload} />}
+        {canDo(user, 'products', 'export') && <ExportMenu url="/warehouse/products/" name="tovarlar" params={q} />}
         <div className="psearch" style={{ maxWidth: 340, minWidth: 220 }}>
           <Icon name="search" size={16} className="psearch-ic" />
           <input placeholder={t('Nomi, kod yoki artikul')} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
@@ -303,7 +303,7 @@ function Products({ user }) {
 
       <div className="catalog">
         <GroupTree groups={groups.data || []} value={f.group} onPick={(g) => setF({ ...f, group: g })}
-          editable={canEdit(user, 'products')} onEdit={(g) => setGroupForm({ item: g })} onDelete={removeGroup} />
+          editable={canEdit(user, 'products.groups')} onEdit={(g) => setGroupForm({ item: g })} onDelete={removeGroup} />
         <div className="table-wrap">
           {!data ? <Loading error={error} /> : (
             <>
@@ -373,7 +373,7 @@ function PriceTypes({ user }) {
     <>
       <div className="page-head">
         <h1>{t('Narx turlari')}</h1>
-        {canCreate(user, 'products') && <button className="btn primary" onClick={() => setForm({ item: null })}><Icon name="plus" size={16} /> {t('Narx turi')}</button>}
+        {canCreate(user, 'products.prices') && <button className="btn primary" onClick={() => setForm({ item: null })}><Icon name="plus" size={16} /> {t('Narx turi')}</button>}
       </div>
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap" style={{ maxWidth: 760 }}>
@@ -385,8 +385,8 @@ function PriceTypes({ user }) {
                   <td className="bold">{r.name}</td><td>{curLabel(r.currency)}</td>
                   <td>{r.is_default && <Badge kind="ok">{t('asosiy')}</Badge>}</td>
                   <td className="num">
-                    {canEdit(user, 'products') && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: r })} />}
-                    {canDelete(user, 'products') && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(r)} />}
+                    {canEdit(user, 'products.prices') && <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: r })} />}
+                    {canDelete(user, 'products.prices') && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(r)} />}
                   </td>
                 </tr>
               ))}
@@ -395,7 +395,7 @@ function PriceTypes({ user }) {
         </div>
       )}
       <p className="hint">{t("Narx turi — Chakana, Ulgurji, Diler… Mijozga narx turi biriktirilsa, sotuvda shu narx qo'yiladi.")}</p>
-      {form && <EntityForm dialog title={form.item ? form.item.name : t('Yangi narx turi')} url="/warehouse/price-types/" item={form.item}
+      {form && <EntityForm dialog deletable={canDelete(user, 'products.prices')} title={form.item ? form.item.name : t('Yangi narx turi')} url="/warehouse/price-types/" item={form.item}
         fields={[
           { name: 'name', label: t("Nomi (Chakana, Ulgurji, Diler…)"), required: true, full: true },
           { name: 'currency', label: t('Valyuta'), type: 'select', options: currencyOptions(), noEmpty: true },
@@ -409,11 +409,12 @@ function PriceTypes({ user }) {
 
 export default function ProductsPage() {
   const { user } = useAuth()
-  const [tab, setTab] = useState('products')
+  const tabs = [['products', t('Tovarlar va xizmatlar'), 'products'], ['prices', t('Narx turlari'), 'products.prices']].filter(([, , key]) => can(user, key))
+  const [tab, setTab] = useState(tabs[0]?.[0])
   return (
     <>
       <div className="tabs section-tabs">
-        {[['products', t('Tovarlar va xizmatlar')], ['prices', t('Narx turlari')]].map(([k, l]) => (
+        {tabs.map(([k, l]) => (
           <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>

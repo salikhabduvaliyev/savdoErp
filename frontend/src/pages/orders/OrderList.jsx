@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { can, useAuth } from '../../auth'
+import { can, useAuth, canCreate, canDelete, canEdit } from '../../auth'
 import { CustomFieldFilter, formatExtra } from '../../components/CustomFields'
 import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
@@ -43,6 +43,10 @@ export const ORDER_COLUMNS = [
   { key: 'note', label: t("Izoh"), hidden: true },
 ]
 
+/** Rolda "Summa, to'langan va qarz" yopiq bo'lsa bu ustunlar bo'lmaydi (serverdan ham kelmaydi) */
+// eslint-disable-next-line react-refresh/only-export-components
+export const MONEY_COLUMNS = ['amount', 'currency', 'paid', 'debt_uzs', 'debt_usd']
+
 export default function OrderList({ refs, stamp, view, fields = [], onChanged }) {
   const states = useOrderStates()
   const nav = useNavigate()
@@ -60,7 +64,8 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
   }, [f, search, xf])
   const pg = useServerPager(JSON.stringify(params))
   const { data, error, loading, reload } = useFetch('/orders/', { ...params, stamp, ...pg.params })
-  const show = view.show
+  const seeMoney = can(user, 'orders.amount')
+  const show = (k) => (seeMoney || !MONEY_COLUMNS.includes(k)) && view.show(k)
   const listFields = fields.filter((x) => x.show_in_list && show(`x_${x.key}`))
 
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }))
@@ -127,8 +132,8 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
           </div>
           <div className="filter-actions">
             <button className={'chip' + (f.overdue ? ' on' : '')} onClick={() => toggle('overdue')}>{t('Kechikkan')}</button>
-            <button className={'chip' + (f.has_debt ? ' on' : '')} onClick={() => toggle('has_debt')}>{t('Qarzi bor')}</button>
-            {can(user, 'profit') && <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>}
+            {seeMoney && <button className={'chip' + (f.has_debt ? ' on' : '')} onClick={() => toggle('has_debt')}>{t('Qarzi bor')}</button>}
+            {can(user, 'orders.profit') && <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>}
             <span className="grow" />
             {active && <button className="btn small" onClick={() => { setF({}); setXf({}) }}>{t('Tozalash')}</button>}
           </div>
@@ -140,11 +145,11 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
           <div className="table-toolbar">
             <b>{t('Hammasi')} {data.count}</b>
             <BulkMenu count={selected.length} items={[
-              { label: t('Status'), sub: states.map((s0) => ({ label: t(s0.name), onClick: () => bulk('status', { state: s0.id }) })) },
-              { label: t('Nusxa olish'), onClick: () => bulk('copy') },
-              { divider: true },
-              { label: t("O'chirish"), danger: true, onClick: () => bulk('delete', {}, t("Tanlangan buyurtmalar o'chirilsinmi? To'lov yoki sotuvi borlari o'chirilmaydi.")) },
-            ]} />
+              canEdit(user, 'orders.status') && { label: t('Status'), sub: states.map((s0) => ({ label: t(s0.name), onClick: () => bulk('status', { state: s0.id }) })) },
+              canCreate(user, 'orders') && { label: t('Nusxa olish'), onClick: () => bulk('copy') },
+              canDelete(user, 'orders') && { divider: true },
+              canDelete(user, 'orders') && { label: t("O'chirish"), danger: true, onClick: () => bulk('delete', {}, t("Tanlangan buyurtmalar o'chirilsinmi? To'lov yoki sotuvi borlari o'chirilmaydi.")) },
+            ].filter(Boolean)} />
           </div>
           <table className={view.tableClass}>
             <thead>
@@ -205,7 +210,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
               })}
               {!data.results.length && <tr><td colSpan={30} className="empty">{t('Buyurtma topilmadi')}</td></tr>}
             </tbody>
-            <tfoot>
+            {seeMoney && data.totals && <tfoot>
               <tr>
                 <td colSpan={lead}>{t("Jami (valyuta bo'yicha alohida)")}</td>
                 {show('amount') && <td className="num"><MoneyBag bag={data.totals.amount} /></td>}
@@ -215,7 +220,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                 {show('debt_usd') && <td className="num">{money(data.totals.debt.USD, 'USD')}</td>}
                 <td colSpan={20} />
               </tr>
-            </tfoot>
+            </tfoot>}
           </table>
           {pg.bar(data.count)}
         </div>

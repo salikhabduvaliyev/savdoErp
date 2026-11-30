@@ -1,5 +1,6 @@
 // MoySklad "Прибыльность": davr bo'yicha tovar / mijoz / sotuvchi kesimida sotuv, qaytarish, tannarx, foyda va rentabellik
 import { useMemo, useState } from 'react'
+import { canDo, useAuth } from '../../auth'
 import { Loading, Stat, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
@@ -13,6 +14,7 @@ const BY = [['product', tr('Tovarlar')], ['client', tr('Mijozlar')], ['seller', 
 const monthStart = () => todayISO().slice(0, 8) + '01'
 
 export default function Profitability() {
+  const { user } = useAuth()
   const [f, setF] = useState({ date_from: monthStart(), date_to: todayISO(), by: 'product', currency: baseCurrency() })
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState(['profit', -1])
@@ -54,7 +56,7 @@ export default function Profitability() {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>{tr('Foydalilik')}</h1><span className="grow" /><ExportButton build={report} disabled={!data} /></div>
+      <div className="page-head"><h1>{tr('Foydalilik')}</h1><span className="grow" />{canDo(user, 'sales.profit', 'export') && <ExportButton build={report} disabled={!data} />}</div>
       <div className="prof-bar">
         <div className="tabs">
           {BY.map(([k, l]) => <button key={k} className={'btn' + (f.by === k ? ' active' : '')} onClick={() => setF({ ...f, by: k })}>{l}</button>)}

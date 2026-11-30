@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { useAuth } from '../../auth'
+import { can, canEdit, scopeOf, useAuth } from '../../auth'
 import { Badge, Loading, Modal, MoneyBag, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, money, pct, qty, shortDate, todayISO, dateTime } from '../../format'
 import { DateInput } from '../../components/Inputs'
@@ -12,7 +12,7 @@ import WageHint from './WageHint'
 import ExtraMaterials, { extraPayload } from './ExtraMaterials'
 
 /* Bo'lim ekrani (ishni boshlash): katta tugmalar, ketma-ket bosqichlar, ijrochi — kirgan xodim */
-function TaskCard({ t, onDone, employees, me, worker }) {
+function TaskCard({ t, onDone, employees, me, worker, canWork, canExtra, canOrder }) {
   const ready = Number(t.flow?.ready ?? t.remaining)
   const [done, setDone] = useState('')
   const assigned = (t.assigned || []).map((x) => ({ id: x.id, full_name: x.name }))
@@ -46,7 +46,7 @@ function TaskCard({ t, onDone, employees, me, worker }) {
           <div className="tcard-sub">
             {t.job_number && <>№{t.job_number}</>}
             {!t.order && t.client_name && <> · {t.client_name}</>}
-            {t.order && <> · <Link to={`/orders/${t.order}`}>{tr('Buyurtma')} №{t.order_number}</Link> · {t.client_name}</>}
+            {t.order && <> · {canOrder ? <Link to={`/orders/${t.order}`}>{tr('Buyurtma')} №{t.order_number}</Link> : <>{tr('Buyurtma')} №{t.order_number}</>} · {t.client_name}</>}
           </div>
         </div>
         <Badge kind={t.status}>{tr(t.status_display)}</Badge>
@@ -76,7 +76,7 @@ function TaskCard({ t, onDone, employees, me, worker }) {
       {t.status === 'blocked' && <div className="warn-box">{t.blocked_reason}</div>}
       {waitingPrev && <div className="hint">{tr('Oldingi bosqich ({d}) tugatishini kuting', { d: t.flow.prev })}</div>}
 
-      <div className="tcard-actions">
+      {canWork && <div className="tcard-actions">
         {['waiting', 'paused', 'blocked'].includes(t.status) && (
           <button className="btn primary huge" disabled={busy || waitingPrev} onClick={() => call('start')}>
             ▶ {t.status === 'blocked' ? tr('Qayta tekshirish') : t.status === 'paused' ? tr('Davom ettirish') : tr('Boshlash')}
@@ -103,10 +103,10 @@ function TaskCard({ t, onDone, employees, me, worker }) {
             )}
           </>
         )}
-      </div>
-      {running && <WageHint rate={t.piece_rate} amount={Math.min(amount, ready)} unit={unit}
+      </div>}
+      {canWork && running && <WageHint rate={t.piece_rate} amount={Math.min(amount, ready)} unit={unit}
         name={pool.find((x) => String(x.id) === String(emp))?.full_name || (!assigned.length && me?.full_name)} />}
-      {running && <ExtraMaterials compact value={extra} onChange={setExtra} />}
+      {canWork && canExtra && running && <ExtraMaterials compact value={extra} onChange={setExtra} />}
       {running && amount > ready && <div className="red small">{tr('Oldingi bosqichdan faqat {n} keldi', { n: qty(ready) })}</div>}
     </div>
   )
@@ -116,7 +116,9 @@ function TaskCard({ t, onDone, employees, me, worker }) {
 export function DeptBoard() {
   const { user } = useAuth()
   const me = user.employee
-  const worker = user.own_department_only
+  const worker = scopeOf(user, 'production.board') === 'own'
+  const canWork = canEdit(user, 'production.board')
+  const canExtra = canEdit(user, 'production.extra')
   const [op, setOp] = useState('')
   const [stamp, setStamp] = useState(0)
   const ops = useFetch('/production/operations/')
@@ -151,7 +153,7 @@ export function DeptBoard() {
       {worker && !me && <div className="warn-box" style={{ marginBottom: 12 }}>{tr("Login xodimga bog'lanmagan — ishlar ko'rinishi uchun Kompaniya → Xodimlar'da xodimga shu loginni bering")}</div>}
       {!tasks.data ? <Loading error={tasks.error} /> : list.length ? (
         <div className="tcards">
-          {list.map((t) => <TaskCard key={t.id + ':' + stamp} t={t} me={me} worker={worker} employees={employees.data?.results || employees.data || []} onDone={() => setStamp((s) => s + 1)} />)}
+          {list.map((t) => <TaskCard key={t.id + ':' + stamp} t={t} me={me} worker={worker} canWork={canWork} canExtra={canExtra} canOrder={can(user, 'orders')} employees={employees.data?.results || employees.data || []} onDone={() => setStamp((s) => s + 1)} />)}
         </div>
       ) : (
         <div className="card empty">{worker ? tr("Sizga biriktirilgan faol ish yo'q") : tr("Faol topshiriqlar yo'q")}</div>
@@ -163,7 +165,7 @@ export function DeptBoard() {
 function StatusOrders({ st, onClose }) {
   return (
     <Modal title={`${tr(st.label)} — ${st.count} ${tr('ta buyurtma')}`} onClose={onClose} dialog wide>
-      <div className="small muted" style={{ marginBottom: 8 }}>{tr('Summa')}: <MoneyBag bag={st.amount} inline /> · {tr('Qarz')}: <MoneyBag bag={st.debt} inline /></div>
+      <div className="small muted" hidden={!st.amount} style={{ marginBottom: 8 }}>{tr('Summa')}: <MoneyBag bag={st.amount} inline /> · {tr('Qarz')}: <MoneyBag bag={st.debt} inline /></div>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th>№</th><th>{tr('Mijoz')}</th><th>{tr('Sana')}</th><th>{tr('Muddat')}</th><th>{tr('Menejer')}</th><th className="num">{tr('Summa')}</th><th className="num">{tr('Qarz')}</th></tr></thead>
@@ -175,8 +177,8 @@ function StatusOrders({ st, onClose }) {
                 <td className="small dt-cell">{dateTime(o.date, o.time)}</td>
                 <td className={'small' + (o.overdue_days ? ' red' : '')}>{date(o.plan_date)}{o.overdue_days ? ` · ${o.overdue_days} ${tr('kun kechikkan')}` : ''}</td>
                 <td className="small">{o.manager || '—'}</td>
-                <td className="num bold">{money(o.amount, o.currency)}</td>
-                <td className={'num' + (Number(o.debt) > 0 ? ' red' : '')}>{money(o.debt, o.currency)}</td>
+                <td className="num bold">{o.amount === null ? '—' : money(o.amount, o.currency)}</td>
+                <td className={'num' + (Number(o.debt) > 0 ? ' red' : '')}>{o.debt === null ? '—' : money(o.debt, o.currency)}</td>
               </tr>
             ))}
           </tbody>
@@ -217,7 +219,7 @@ export function ProductionDashboard({ title = true, boss = false }) {
           <button key={s.id} type="button" className="card status-tile" onClick={() => setOpen(s)} title={tr("Ko'rish")}>
             <div className="status-tile-head"><span className="grp-dot" style={{ background: s.color }} /> {tr(s.label)}</div>
             <div className="status-tile-count">{s.count} <span className="small muted">{tr('ta')}</span></div>
-            <div className="small"><MoneyBag bag={s.amount} inline /></div>
+            {s.amount && <div className="small"><MoneyBag bag={s.amount} inline /></div>}
             {Object.values(s.debt || {}).some((x) => Number(x) > 0) && <div className="small red">{tr('qarz')}: <MoneyBag bag={s.debt} inline /></div>}
           </button>
         ))}

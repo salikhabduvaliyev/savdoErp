@@ -56,7 +56,8 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
   const title = DOC[docKey]?.title || "To'lov"
   const linked = v.order ? { type: 'order', id: v.order } : v.sale ? { type: 'sale', id: v.sale } : v.stock_doc ? { type: 'supply', id: v.stock_doc } : null
   const linkedDoc = (docs.data || []).find((d) => linked && d.type === linked.type && String(d.id) === String(linked.id))
-  const editable = item ? canEdit(user, 'finance') : canCreate(user, 'finance')
+  const editable = item ? canEdit(user, 'finance.payments')
+    : canCreate(user, dir === 'in' ? ['finance.income', ...(presetSale ? ['sales.payments'] : [])] : 'finance.expense')
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }))
 
   const kind = dir === 'in'
@@ -143,7 +144,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
       <button className="btn" disabled={!ok} onClick={() => save(true)}>{t('Saqlash va yopish')}</button>
       <button className="btn" onClick={onClose}>{t('Yopish')}</button>
       <span className="grow" />
-      {item && canDelete(user, 'finance') && <button className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
+      {item && canDelete(user, 'finance.payments') && <button className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
       <DocTitle label={title} number={item?.number} date={v.date} time={v.time} onDate={editable ? (d, tm) => { set('date', d); set('time', tm) } : null}>
         <Badge kind={dir === 'in' ? 'ok' : 'cancelled'}>{dir === 'in' ? t('Kirim') : t('Chiqim')}</Badge>
@@ -263,7 +264,7 @@ function TransferForm({ onClose, onSaved }) {
   const accs = (accounts.data || []).filter((a) => a.is_active)
   const src = accs.find((a) => String(a.id) === String(v.from_account))
   const dst = accs.find((a) => String(a.id) === String(v.to_account))
-  const opts = accs.map((a) => ({ value: a.id, label: a.name, sub: money(a.balance, a.currency) }))
+  const opts = accs.map((a) => ({ value: a.id, label: a.name, sub: a.balance === null ? '' : money(a.balance, a.currency) }))
   const submit = async () => {
     try { await api.post('/finance/transactions/transfer/', { ...v, to_amount: v.to_amount || undefined }); toast(t("Ko'chirildi")); onSaved() } catch (e) { setError(errorText(e)) }
   }
@@ -324,14 +325,13 @@ export default function Payments({ onChanged }) {
     setSelected([])
     reload()
   }
-  const can = canCreate(user, 'finance')
 
   return (
     <>
       <div className="page-head">
-        {can && <DropBtn primary label={t('Kirim')} items={[[t('Kirim orderi (kassa)'), () => setDoc({ direction: 'in', kind: 'cash' })], [t("Kiruvchi to'lov (bank)"), () => setDoc({ direction: 'in', kind: 'bank' })]]} />}
-        {can && <DropBtn label={t('Chiqim')} items={[[t('Chiqim orderi (kassa)'), () => setDoc({ direction: 'out', kind: 'cash' })], [t("Chiquvchi to'lov (bank)"), () => setDoc({ direction: 'out', kind: 'bank' })]]} />}
-        {can && <button className="btn" onClick={() => setTransfer(true)}><Icon name="refresh" size={16} /> {t("Ko'chirish")}</button>}
+        {canCreate(user, 'finance.income') && <DropBtn primary label={t('Kirim')} items={[[t('Kirim orderi (kassa)'), () => setDoc({ direction: 'in', kind: 'cash' })], [t("Kiruvchi to'lov (bank)"), () => setDoc({ direction: 'in', kind: 'bank' })]]} />}
+        {canCreate(user, 'finance.expense') && <DropBtn label={t('Chiqim')} items={[[t('Chiqim orderi (kassa)'), () => setDoc({ direction: 'out', kind: 'cash' })], [t("Chiquvchi to'lov (bank)"), () => setDoc({ direction: 'out', kind: 'bank' })]]} />}
+        {canCreate(user, 'finance.transfer') && <button className="btn" onClick={() => setTransfer(true)}><Icon name="refresh" size={16} /> {t("Ko'chirish")}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <span className="grow" />
         <div className="psearch" style={{ maxWidth: 320, minWidth: 220 }}>
@@ -364,7 +364,7 @@ export default function Payments({ onChanged }) {
         <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
           <div className="table-toolbar">
             <b>{t('Hammasi')} {data.count}</b>
-            {canDelete(user, 'finance') && <BulkMenu count={selected.length} items={[{ label: t("O'chirish"), danger: true, onClick: removeSel }]} />}
+            {canDelete(user, 'finance.payments') && <BulkMenu count={selected.length} items={[{ label: t("O'chirish"), danger: true, onClick: removeSel }]} />}
           </div>
           <table className="t">
             <thead>

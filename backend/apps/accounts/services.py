@@ -5,15 +5,15 @@ from django.utils import timezone
 from apps.core.models import Branch, Company, ExchangeRate, SystemSettings
 from apps.core.tenancy import tenant_context
 
-from .models import DEFAULT_ROLES, Role, User
+from .access import default_roles
+from .models import Role, User
 
 
 def ensure_default_roles(company):
     with tenant_context(company):
-        for code, name, desc, perms, own in DEFAULT_ROLES:
+        for code, name, desc, perms in default_roles():
             if not Role.objects.filter(code=code).exists():
-                Role.objects.create(code=code, name=name, description=desc, permissions=perms,
-                                    own_department_only=own, is_system=True)
+                Role.objects.create(code=code, name=name, description=desc, permissions=perms, is_system=True)
 
 
 def bootstrap_company(company):

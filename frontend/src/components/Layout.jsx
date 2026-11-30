@@ -11,12 +11,12 @@ import { Field, Modal, toast } from './ui'
 // Bitta navigatsiya hamma sahifada; ko'rinishi rol huquqlariga bog'liq.
 // eslint-disable-next-line react-refresh/only-export-components
 export const NAV = [
-  { group: t("Asosiy"), items: [{ to: '/dashboard', label: t("Dashboard"), module: 'dashboard' }] },
+  { group: t("Asosiy"), items: [{ to: '/dashboard', label: t("Dashboard"), icon: 'dashboard', module: ['dashboard', 'dashboard.production'] }] },
   {
     group: t("Savdo"),
     items: [
-      { to: '/orders', label: t("Buyurtmalar"), module: 'orders' },
-      { to: '/sales', label: t("Sotuvlar"), module: 'sales' },
+      { to: '/orders', label: t("Buyurtmalar"), icon: 'orders', module: ['orders', 'orders.profit'] },
+      { to: '/sales', label: t("Sotuvlar"), icon: 'sales', module: ['sales', 'sales_returns', 'sales.profit'] },
       { to: '/counterparties', label: t("Kontragentlar"), module: 'counterparties' },
     ],
   },
@@ -24,32 +24,38 @@ export const NAV = [
     group: t("Xaridlar va ombor"),
     items: [
       { to: '/purchases', label: t("Xaridlar"), module: ['purchase_orders', 'supplies', 'purchase_returns'], icon: 'purchases' },
-      { to: '/warehouse', label: t("Ombor"), module: ['warehouse', 'stock_enter', 'stock_loss', 'stock_move', 'stock_inventory'], icon: 'warehouse' },
-      { to: '/products', label: t("Tovarlar"), module: 'products' },
+      { to: '/warehouse', label: t("Ombor"), module: ['stock_enter', 'stock_loss', 'stock_move', 'stock_inventory', 'warehouse.stock', 'warehouse.turnover', 'warehouse.moves', 'warehouse.places'], icon: 'warehouse' },
+      { to: '/products', label: t("Tovarlar"), icon: 'products', module: ['products', 'products.prices'] },
     ],
   },
   {
     group: t("Ishlab chiqarish"),
     items: [
-      { to: '/production-dashboard', label: t("Ishlab chiqarish dashboard"), module: 'production', icon: 'production-dashboard' },
-      { to: '/production', label: t("Ishlab chiqarish"), module: 'production' },
+      { to: '/production-dashboard', label: t("Ishlab chiqarish dashboard"), module: ['production.dash', 'production.requests'], icon: 'production-dashboard' },
+      { to: '/production', label: t("Ishlab chiqarish"), icon: 'production', module: ['production.jobs', 'production.orders', 'production.completions', 'production.labor',
+        'production.processes', 'production.stages', 'production.status', 'production.board'] },
     ],
   },
   {
     group: t("Moliya va xodimlar"),
     items: [
-      { to: '/finance', label: t("Moliya"), module: 'finance' },
-      { to: '/hr', label: t("KPI va oylik"), module: 'hr' },
+      { to: '/finance', label: t("Moliya"), icon: 'finance', module: ['finance.payments', 'finance.settlements', 'finance.adjustments', 'finance.pnl', 'finance.cashflow'] },
+      { to: '/hr', label: t("KPI va oylik"), icon: 'hr', module: ['hr.kpi', 'hr.give', 'hr.payroll', 'hr.timesheet'] },
     ],
   },
   {
     group: t("Tizim"),
     items: [
-      { to: '/company', label: t("Kompaniya"), module: 'company' },
-      { to: '/settings', label: t("Sozlamalar"), module: 'settings' },
+      { to: '/company', label: t("Kompaniya"), icon: 'company', module: ['company.info', 'company.branches', 'company.employees', 'company.departments', 'company.schedule',
+        'company.warehouses', 'company.accounts', 'company.history'] },
+      { to: '/settings', label: t("Sozlamalar"), icon: 'settings', admin: true, module: ['settings.general', 'settings.fields', 'settings.tariffs', 'settings.rates', 'settings.refs'] },
     ],
   },
 ]
+
+/** Menyu bo'limi ko'rinadimi: ichidagi istalgan sahifasi ochiq bo'lsa (Sozlamalar — Administratorga ham) */
+// eslint-disable-next-line react-refresh/only-export-components
+export const seesItem = (user, i) => can(user, i.module) || (!!i.admin && !!user.is_company_admin)
 
 const COLLAPSE_KEY = 'erp.sidebar.collapsed'
 
@@ -108,7 +114,7 @@ function UserMenu() {
         {user.avatar_url ? <img className="avatar avatar-img" src={user.avatar_url} alt="" /> : <span className="avatar">{(user.full_name || '?')[0].toUpperCase()}</span>}
         <span className="meta">
           <b>{user.full_name}</b>
-          <small>{t(user.is_platform_admin ? 'Platforma admini' : user.is_owner ? 'Kompaniya egasi' : user.role_name || '—')}</small>
+          <small>{t(user.is_platform_admin ? 'Platforma admini' : user.is_owner ? 'Kompaniya egasi' : [user.role_name, ...(user.extra_role_names || [])].filter(Boolean).join(' + ') || '—')}</small>
         </span>
       </button>
       {open && (
@@ -218,7 +224,7 @@ export default function Layout({ platform = false }) {
         </div>
         <nav className="sb-nav">
           {nav.map((g) => {
-            const items = g.items.filter((i) => platform || can(user, i.module))
+            const items = g.items.filter((i) => platform || seesItem(user, i))
             if (!items.length) return null
             return (
               <div key={g.group} className="sb-group">
@@ -248,7 +254,7 @@ export default function Layout({ platform = false }) {
             <label className="branch-select" title={t("Filial")}>
               <Icon name="branch" size={16} />
               <select value={branch} onChange={(e) => setBranch(e.target.value)}>
-                {(user.branches || []).length === 0 && <option value="">{t('Barcha filiallar')}</option>}
+                {!user.branch_limited && <option value="">{t('Barcha filiallar')}</option>}
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </label>

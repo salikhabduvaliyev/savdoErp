@@ -11,7 +11,8 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.accounts.permissions import can_see_profit, require_profit
+from apps.accounts.permissions import can_see_profit, need, require_profit, sees
+from apps.accounts.scope import visible_orders
 from apps.core.models import SystemSettings
 from apps.core.paging import page_slice
 from apps.core.tenancy import current_branch_id
@@ -112,8 +113,14 @@ class OrderViewSet(viewsets.ModelViewSet):
     search_fields = ["=number", "client__name", "note"]
     ordering_fields = ["number", "date", "plan_date", "amount"]
     module = "orders"
-    action_perms = {"bulk": "view", "files": "edit", "delete_file": "edit", "to_job": "edit", "material_adjust": "edit", "sync_materials": "edit",
-                    "refresh_prices": "edit"}
+    action_perms = {
+        "bulk": "view", "set_status": "orders.status:edit", "bulk_status": "orders.status:edit", "reserve": "orders.reserve:edit",
+        "profit": "orders.profit:view", "costing": "orders.estimate:view", "new_estimate": "orders.estimate:edit",
+        "refresh_prices": "orders.estimate:edit", "send_to_production": "orders.tasks:edit", "to_job": "orders.tasks:edit",
+        "files": {"GET": "orders.files:view", "POST": "orders.files:create"}, "delete_file": "orders.files:delete",
+        "sale_preset": "sales:create", "material_plan": "orders.materials:view", "shortages": "orders.materials:view",
+        "material_adjust": "orders.materials:edit", "sync_materials": "orders.materials:edit",
+    }
 
     def perform_destroy(self, instance):
         from django.core.exceptions import ValidationError as DjValidationError
@@ -126,12 +133,11 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product", "production_orders", "volumes__process")
-        bid = current_branch_id()
-        if bid:
-            qs = qs.filter(branch_id=bid)
-        user = self.request.user
-        if user.scope("orders") == "own":
-            qs = qs.filter(Q(manager=user) | Q(operator=user) | Q(created_by=user))
+        # "profit" — alohida sahifa, buyurtmalar ro'yxati yopiq bo'lsa ham ochilishi mumkin
+        if self.action != "profit" or self.request.user.can_view("orders"):
+            qs = visible_orders(self.request.user, qs)
+        elif current_branch_id():
+            qs = qs.filter(branch_id=current_branch_id())
         from apps.core.custom_fields import filter_by_extra
 
         # GROUP BY so'rovlarida Meta.ordering qo'llanmaydi — tartib aniq beriladi (eng yangisi tepada)
@@ -140,6 +146,8 @@ class OrderViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         if request.query_params.get("negative_profit") in ("1", "true"):
             require_profit(request)
+        if not sees(request, "orders.amount") and {"has_debt", "ordering"} & set(request.query_params):
+            need(request, "orders.amount", "Buyurtma summasi va qarzini ko'rish huquqingiz yo'q")
         qs = self.filter_queryset(self.get_queryset())
         if request.query_params.get("negative_profit") in ("1", "true"):
             from .services import iter_costings
@@ -149,7 +157,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             rows, orders = money_rows(qs), qs
         # jami — filtrga tushgan hamma buyurtmadan, ro'yxat — so'ralgan sahifa
         data = self.get_serializer(orders[page_slice(request, len(rows))], many=True).data
-        return Response({"count": len(rows), "results": data, "totals": totals(rows)})
+        return Response({"count": len(rows), "results": data, "totals": totals(rows) if sees(request, "orders.amount") else None})
 
     def perform_create(self, serializer):
         from apps.core.models import Branch
@@ -171,15 +179,28 @@ class OrderViewSet(viewsets.ModelViewSet):
         _apply_status(order, *target)
         return Response(self.get_serializer(with_paid(Order.objects.filter(pk=order.pk)).first()).data)
 
+    @action(detail=True, methods=["post"])
+    def reserve(self, request, pk=None):
+        """Rezervni qo'yish yoki olish: {reserve: true|false}"""
+        from apps.warehouse.services import sync_order_reservation
+
+        order = self.get_object()
+        order.reserve = str(request.data.get("reserve")).lower() in ("1", "true")
+        with transaction.atomic():
+            order.save(update_fields=["reserve", "updated_at"])
+            sync_order_reservation(order)
+        return Response(self.get_serializer(self.get_queryset().get(pk=order.pk)).data)
+
     @action(detail=False, methods=["post"])
     def bulk_status(self, request):
         ids, target = request.data.get("ids", []), _target(request.data)
         if target is None:
             return Response({"detail": "Noto'g'ri status"}, status=400)
         with transaction.atomic():
-            for order in Order.objects.filter(id__in=ids):
+            orders = list(self.get_queryset().filter(id__in=ids))
+            for order in orders:
                 _apply_status(order, *target)
-        return Response({"updated": len(ids)})
+        return Response({"updated": len(orders)})
 
     @action(detail=False, methods=["post"])
     def bulk(self, request):
@@ -189,11 +210,10 @@ class OrderViewSet(viewsets.ModelViewSet):
 
         ids, act = request.data.get("ids", []), request.data.get("action")
         user = request.user
-        need = {"delete": "delete", "copy": "create", "status": "edit"}.get(act)
-        if not need:
+        perm = {"delete": "orders:delete", "copy": "orders:create", "status": "orders.status:edit"}.get(act)
+        if not perm:
             return Response({"detail": "Noma'lum amal"}, status=400)
-        if not user.can("orders", need):
-            return Response({"detail": "Bu amal uchun huquqingiz yo'q"}, status=403)
+        need(request, perm)
         done, errors, created = 0, [], []
         for order in self.get_queryset().filter(id__in=ids):
             try:
@@ -529,10 +549,10 @@ class OrderViewSet(viewsets.ModelViewSet):
             cards = [d for d in data if d["state"] == st.id]
             bag = MoneyBag()
             for c in cards:
-                bag.add(c["amount"], c["currency"])
+                bag.add(c["amount"] or 0, c["currency"])
             # Ustun jami valyuta bo'yicha alohida
             columns.append({"status": st.kind, "state": st.id, "label": st.name, "color": st.color, "count": len(cards),
-                            "total": bag.as_dict(), "cards": cards})
+                            "total": bag.as_dict() if sees(request, "orders.amount") else None, "cards": cards})
         return Response(columns)
 
     @action(detail=False, methods=["get"])
@@ -620,11 +640,22 @@ def _apply_status(order, new, state=None):
 
 
 class EstimateRowMixin:
-    module = "orders"
+    """Smeta qatorlari — faqat foydalanuvchi ko'ra oladigan buyurtmalarniki."""
+
+    module = "orders.estimate"
+    action_perms = {"create": "edit", "destroy": "edit"}
     filterset_fields = ["estimate"]
+
+    def visible(self, qs):
+        return qs.filter(estimate__order__in=visible_orders(self.request.user).values("pk"))
+
+    def check_estimate(self, est):
+        if est is not None and not visible_orders(self.request.user).filter(pk=est.order_id).exists():
+            raise serializers.ValidationError({"estimate": "Smeta topilmadi"})
 
     def perform_create(self, serializer):
         est = serializer.validated_data["estimate"]
+        self.check_estimate(est)
         if not est.is_active:
             raise serializers.ValidationError("Faqat faol smeta versiyasini o'zgartirish mumkin")
         serializer.save()
@@ -632,7 +663,7 @@ class EstimateRowMixin:
 
 class EstimateMaterialViewSet(EstimateRowMixin, viewsets.ModelViewSet):
     def get_queryset(self):
-        return EstimateMaterial.objects.select_related("material")
+        return self.visible(EstimateMaterial.objects.select_related("material"))
 
     serializer_class = EstimateMaterialSerializer
 
@@ -648,6 +679,7 @@ class EstimateMaterialViewSet(EstimateRowMixin, viewsets.ModelViewSet):
         self._resync(serializer.instance.estimate.order)
 
     def perform_update(self, serializer):
+        self.check_estimate(serializer.validated_data.get("estimate"))
         serializer.save()
         self._resync(serializer.instance.estimate.order)
 
@@ -659,18 +691,22 @@ class EstimateMaterialViewSet(EstimateRowMixin, viewsets.ModelViewSet):
 
 class EstimateServiceViewSet(EstimateRowMixin, viewsets.ModelViewSet):
     def get_queryset(self):
-        return EstimateService.objects.select_related("operation", "employee")
+        return self.visible(EstimateService.objects.select_related("operation", "employee"))
 
     serializer_class = EstimateServiceSerializer
+
+    def perform_update(self, serializer):
+        self.check_estimate(serializer.validated_data.get("estimate"))
+        serializer.save()
 
 
 class EstimateViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
-        return Estimate.objects.all()
+        return Estimate.objects.filter(order__in=visible_orders(self.request.user).values("pk"))
 
     serializer_class = EstimateSerializer
     filterset_fields = ["order", "is_active"]
-    module = "orders"
+    module = "orders.estimate"
 
     @action(detail=True, methods=["post"])
     def activate(self, request, pk=None):
@@ -718,9 +754,10 @@ class OrderStateViewSet(viewsets.ModelViewSet):
     """Buyurtma statuslari (MoySklad: Статусы)."""
 
     serializer_class = OrderStateSerializer
-    module = "orders"
+    module = "orders.states"
     pagination_class = None
     action_perms = {"reorder": "edit"}
+    read_also = ("orders", "dashboard.production")
 
     def get_queryset(self):
         ensure_order_states()

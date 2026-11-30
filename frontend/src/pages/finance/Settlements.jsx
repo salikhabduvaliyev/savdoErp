@@ -224,7 +224,7 @@ export function Adjustments() {
   return (
     <>
       <div className="list-toolbar" style={{ marginBottom: 12 }}>
-        {canCreate(user, 'finance') && (
+        {canCreate(user, 'finance.adjustments') && (
           <DropMenu label={t('Korrektirovka')} icon="plus" items={[
             [t("Hisob (kassa/bank) qoldig'i"), () => setForm({ kind: 'account' })],
             [t("O'zaro hisob-kitob (kontragent)"), () => setForm({ kind: 'counterparty' })],
@@ -242,14 +242,14 @@ export function Adjustments() {
             <thead><tr><th>№</th><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Hisob / kontragent')}</th><th className="num">{t('Summa')}</th><th>{t('Izoh')}</th><th /></tr></thead>
             <tbody>
               {rows.map((a) => (
-                <tr key={a.id} className={canEdit(user, 'finance') ? 'clickable' : ''} onClick={() => canEdit(user, 'finance') && setForm({ item: a })}>
+                <tr key={a.id} className={canEdit(user, 'finance.adjustments') ? 'clickable' : ''} onClick={() => canEdit(user, 'finance.adjustments') && setForm({ item: a })}>
                   <td>{String(a.number).padStart(5, '0')}</td>
                   <td className="dt-cell">{dateTime(a.date, a.time)}</td>
                   <td className="small">{t(a.kind_display)}</td>
                   <td>{a.account_name || a.counterparty_name}</td>
                   <td className={'num bold ' + (Number(a.amount) < 0 ? 'red' : 'green')}>{Number(a.amount) > 0 ? '+' : ''}{money(a.amount, a.currency)}</td>
                   <td className="small muted">{a.note}</td>
-                  <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'finance') && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(a)} />}</td>
+                  <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, 'finance.adjustments') && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(a)} />}</td>
                 </tr>
               ))}
               {!list.length && <tr><td colSpan={7} className="empty">{t("Korrektirovkalar yo'q")}</td></tr>}

@@ -5,15 +5,28 @@ from django.utils import timezone
 from django_filters import rest_framework as filters
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from apps.accounts.permissions import module_perm
+from apps.accounts.permissions import allowed, module_perm, need, user_of
+from apps.accounts.scope import visible_orders, visible_sales, visible_transactions
 from apps.core.money import sum_by_currency
 from apps.core.paging import page_slice
 from apps.core.tenancy import current_branch_id
 
 from . import services
 from .models import Account, Adjustment, ExpenseCategory, Transaction
+
+
+PAY = ("finance.income:create", "finance.expense:create", "orders.payments:create", "sales.payments:create")
+BALANCE_READ = ("finance.payments", "finance.adjustments", "finance.cashflow", "company.accounts")
+
+
+def check_account(user, account):
+    """Foydalanuvchiga biriktirilgan kassalardan boshqasiga yozib bo'lmaydi."""
+    ids = user.account_ids()
+    if account is not None and ids is not None and account.pk not in ids:
+        raise serializers.ValidationError({"account": "Bu kassa/hisobni ishlatish huquqingiz yo'q"})
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -25,6 +38,10 @@ class AccountSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "kind", "currency", "branch", "branch_name", "opening_balance", "is_active", "balance"]
 
     def get_balance(self, obj):
+        """Qoldiq — kassani ko'ra oladiganlarga; to'lov qabul qiluvchiga faqat kassa nomi."""
+        user = user_of(self.context.get("request"))
+        if user is not None and not allowed(user, BALANCE_READ, "view"):
+            return None
         return str(services.account_balance(obj))
 
 
@@ -106,11 +123,15 @@ class TransactionFilter(filters.FilterSet):
 class AccountViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Account.objects.select_related("branch")
+        ids = self.request.user.account_ids()
+        if ids is not None:
+            qs = qs.filter(pk__in=ids)
         bid = current_branch_id()
         return qs.filter(Q(branch_id=bid) | Q(branch__isnull=True)) if bid else qs
 
     serializer_class = AccountSerializer
-    module = "finance"
+    module = "company.accounts"
+    action_perms = {"list": (*(f"{k}:view" for k in BALANCE_READ), "finance.transfer:create", *PAY)}  # to'lovda kassa tanlash uchun ham
 
 
 class ExpenseCategoryViewSet(viewsets.ModelViewSet):
@@ -118,7 +139,7 @@ class ExpenseCategoryViewSet(viewsets.ModelViewSet):
         return ExpenseCategory.objects.all()
 
     serializer_class = ExpenseCategorySerializer
-    module = ("finance", "settings")
+    module = "settings.refs"
     public_read = True
 
 
@@ -126,13 +147,43 @@ class TransactionViewSet(viewsets.ModelViewSet):
     serializer_class = TransactionSerializer
     filterset_class = TransactionFilter
     search_fields = ["description", "client__name", "supplier__name"]
-    module = "finance"
-    action_perms = {"transfer": "create", "allocate": "create", "open_documents": "view"}
+    module = "finance.payments"
+    action_perms = {"list": ("finance.payments:view", "orders.payments:view", "sales.payments:view"), "create": PAY,
+                    "transfer": "finance.transfer:create", "allocate": ("finance.income:create", "finance.expense:create"),
+                    "open_documents": PAY}
 
     def get_queryset(self):
+        user = self.request.user
         qs = Transaction.objects.select_related("account", "order", "sale", "client", "supplier", "employee", "category", "stock_doc", "pair__account")
-        bid = current_branch_id()
-        return qs.filter(Q(account__branch_id=bid) | Q(account__branch__isnull=True)) if bid else qs
+        if self.action == "list":
+            # buyurtma va sotuv ichidagi to'lovlar — o'sha hujjatni ko'ra oladigan xodimga, Moliya yopiq bo'lsa ham
+            for param, visible in (("order", visible_orders), ("sale", visible_sales)):
+                pk = str(self.request.query_params.get(param) or "")
+                if pk.isdecimal() and len(pk) < 12 and user.can_view(f"{param}s.payments") and visible(user).filter(pk=pk).exists():
+                    return qs.filter(**{f"{param}_id": pk})
+            need(self.request, "finance.payments")
+        return visible_transactions(user, qs)
+
+    def _check(self, data, instance=None):
+        """Kirim/chiqim huquqi; buyurtma yoki sotuv ichidan — o'sha hujjatning "To'lovlar" huquqi bilan. Kassa — biriktirilgani."""
+        user = self.request.user
+        check_account(user, data.get("account"))
+        if instance is not None:
+            return
+        kind, order, sale = data.get("kind"), data.get("order"), data.get("sale")
+        key = "finance.income" if Transaction.KIND_DIRECTION.get(kind) == Transaction.Direction.IN else "finance.expense"
+        K = Transaction.Kind
+        if (user.can(key, "create")
+                or (order and kind in (K.CLIENT_PAYMENT, K.EXPENSE) and user.can("orders.payments", "create")
+                    and visible_orders(user).filter(pk=order.pk).exists())
+                or (sale and kind == K.CLIENT_PAYMENT and user.can("sales.payments", "create")
+                    and visible_sales(user).filter(pk=sale.pk).exists())):
+            return
+        raise PermissionDenied("Bu turdagi to'lovni kiritish huquqingiz yo'q")
+
+    def perform_update(self, serializer):
+        self._check(serializer.validated_data, serializer.instance)
+        serializer.save()
 
     def list(self, request, *args, **kwargs):
         qs = self.filter_queryset(self.get_queryset())
@@ -146,6 +197,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
         })
 
     def perform_create(self, serializer):
+        self._check(serializer.validated_data)
         serializer.save(created_by=self.request.user)
 
     def perform_destroy(self, instance):
@@ -153,6 +205,8 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
         with db_tx.atomic():
             pair = instance.pair or Transaction.objects.filter(pair=instance).first()
+            if pair:
+                check_account(self.request.user, pair.account)
             if pair:
                 Transaction.objects.filter(pk__in=[instance.pk, pair.pk]).update(pair=None)
                 pair.delete()
@@ -211,6 +265,8 @@ class TransactionViewSet(viewsets.ModelViewSet):
         dst = Account.objects.filter(pk=d.get("to_account")).first()
         if not src or not dst or src.pk == dst.pk:
             raise serializers.ValidationError({"detail": "Ikki xil hisobni tanlang"})
+        check_account(request.user, src)
+        check_account(request.user, dst)
         try:
             amount = Decimal(str(d.get("amount")))
         except (InvalidOperation, TypeError):
@@ -278,34 +334,31 @@ def _period(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm("finance.summary")])
 def summary(request):
     """Moliya bosh sahifasi + buyurtmalar ro'yxati tepasidagi 3 kartochka."""
     return Response({
-        "balances": services.balances(),
+        "balances": services.balances(request.user.account_ids()),
         "client_debts": services.client_debts()["total"],
         "supplier_debts": services.supplier_debts()["total"],
     })
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm(("finance.settlements", "finance.summary"))])
 def client_debts(request):
     return Response(services.client_debts())
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm(("finance.settlements", "finance.summary"))])
 def supplier_debts(request):
     return Response(services.supplier_debts())
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm("finance.pnl")])
 def pnl(request):
-    from apps.accounts.permissions import require_profit
-
-    require_profit(request)
     df, dt = _period(request)
     cur = request.query_params.get("currency")
     if cur:  # MoySklad uslubi: bitta hisobot valyutasida, moddalar bo'yicha
@@ -314,17 +367,16 @@ def pnl(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm("finance.cashflow")])
 def cash_flow(request):
     df, dt = _period(request)
     p = request.query_params
-    return Response(services.cash_flow(df, dt, group=p.get("group") or "day", account=p.get("account") or None))
-
+    return Response(services.cash_flow(df, dt, group=p.get("group") or "day", account=p.get("account") or None, account_ids=request.user.account_ids()))
 
 
 # ------------------------------------------------------------------ o'zaro hisob-kitoblar va korrektirovkalar
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm("finance.settlements")])
 def settlements_view(request):
     """Vzaimoraschyotlar: ?date_from&date_to&counterparty&group&currency&show_zero=1&search"""
     from .settlements import settlements
@@ -337,7 +389,7 @@ def settlements_view(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm(("finance", "sales", "orders", "supplies", "purchase_orders", "warehouse"))])
+@permission_classes([module_perm(("counterparties.balance", "finance.settlements", "finance.adjustments"))])
 def settlement_balance(request):
     """Kontragent balansi (to'lov oynasi uchun): ?counterparty=ID"""
     from .settlements import balance
@@ -365,7 +417,7 @@ def settlement_balance(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance")])
+@permission_classes([module_perm("finance.settlements")])
 def settlement_statement(request):
     """Akt-sverka: kontragent bo'yicha davrdagi hujjatlar va qoldiq."""
     from .settlements import statement
@@ -401,12 +453,19 @@ class AdjustmentViewSet(viewsets.ModelViewSet):
     """Korrektirovkalar (MoySklad "Корректировки"): hisob qoldig'i va kontragent balansi."""
 
     serializer_class = AdjustmentSerializer
-    module = "finance"
+    module = "finance.adjustments"
     filterset_fields = ["kind", "account", "counterparty"]
     search_fields = ["note", "counterparty__name", "account__name"]
 
     def get_queryset(self):
-        return Adjustment.objects.select_related("account", "counterparty")
+        qs = Adjustment.objects.select_related("account", "counterparty")
+        ids = self.request.user.account_ids()
+        return qs if ids is None else qs.filter(Q(account__isnull=True) | Q(account_id__in=ids))
 
     def perform_create(self, serializer):
+        check_account(self.request.user, serializer.validated_data.get("account"))
         serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        check_account(self.request.user, serializer.validated_data.get("account"))
+        serializer.save()

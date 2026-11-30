@@ -2,6 +2,7 @@
 //  * Har bir valyutadagi qoldiq alohida (qarz qaysi valyutada bo'lsa).
 //  * Jami — bugungi kurs bo'yicha asosiy valyutada; hujjat/kassa valyutasi boshqa bo'lsa, o'sha valyutaga ham o'girib ("≈ $ 831,13").
 //  Rang: kontragent bizga qarzdor — qizil, biz qarzdormiz — yashil.
+import { can, useAuth } from '../auth'
 import { baseCurrency } from '../currency'
 import { money } from '../format'
 import { t } from '../i18n'
@@ -11,9 +12,11 @@ const tone = (n) => (n < 0 ? 'red' : n > 0 ? 'green' : 'muted')
 const note = (n) => (n < 0 ? ` (${t('qarzi')})` : n > 0 ? ` (${t('bizning qarz')})` : '')
 
 export default function PartyBalance({ counterparty, currency, stamp }) {
+  const { user } = useAuth()
+  const open = can(user, ['counterparties.balance', 'finance.settlements', 'finance.adjustments'])
   const want = currency || baseCurrency()
-  const { data, error } = useFetch(counterparty ? '/finance/settlements/balance/' : null, { counterparty, currency: want, _: stamp || 0 })
-  if (!counterparty || error) return null
+  const { data, error } = useFetch(counterparty && open ? '/finance/settlements/balance/' : null, { counterparty, currency: want, _: stamp || 0 })
+  if (!counterparty || !open || error) return null
   if (!data) return <div className="party-bal muted small">{t('Balans')}: …</div>
   const bal = data.balance || {}
   const base = data.base || baseCurrency()

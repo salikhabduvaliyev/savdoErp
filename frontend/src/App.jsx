@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { can, useAuth } from './auth'
-import Layout, { NAV } from './components/Layout'
+import Layout, { NAV, seesItem } from './components/Layout'
 import { Loading } from './components/ui'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -30,8 +30,8 @@ const PlatformPage = lazy(() => import('./pages/platform/PlatformPage'))
 function home(user) {
   const preferred = ['/orders', '/sales', '/purchases', '/production', '/warehouse', '/finance']
   const all = NAV.flatMap((g) => g.items)
-  const first = preferred.map((p) => all.find((i) => i.to === p)).find((i) => i && can(user, i.module))
-    || all.find((i) => can(user, i.module))
+  const first = preferred.map((p) => all.find((i) => i.to === p)).find((i) => i && seesItem(user, i))
+    || all.find((i) => seesItem(user, i))
   return first ? first.to : '/no-access'
 }
 
@@ -82,26 +82,28 @@ export default function App() {
   // muddati tugagan kompaniya kiradi va ko'radi (Layout'da ogohlantirish), bloklangani — yo'q
   if (!user.company.is_accessible && !user.company.read_only) return <Expired />
 
-  const guard = (module, el) => (can(user, module) ? el : <Navigate to={home(user)} replace />)
+  // bo'lim — menyudagi qoidaning o'zi bilan; ichidagi tablarni sahifaning o'zi huquqqa qarab ko'rsatadi
+  const open = (to) => seesItem(user, NAV.flatMap((g) => g.items).find((x) => x.to === to))
+  const guard = (to, el) => (open(to) ? el : <Navigate to={home(user)} replace />)
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/dashboard" element={guard('dashboard', <DashboardPage />)} />
-        <Route path="/orders" element={guard('orders', <OrdersPage />)} />
-        <Route path="/orders/profit" element={can(user, 'profit') ? guard('orders', <OrdersPage tab="profit" />) : <Navigate to="/orders" replace />} />
-        <Route path="/orders/:id" element={guard('orders', <OrderDetail />)} />
-        <Route path="/sales/:tab?" element={guard('sales', <SalesPage />)} />
-        <Route path="/purchases/:tab?" element={guard(['purchase_orders', 'supplies', 'purchase_returns'], <PurchasesPage />)} />
-        <Route path="/products" element={guard('products', <ProductsPage />)} />
-        <Route path="/production-dashboard" element={guard('production', <ProductionDashboardPage />)} />
-        <Route path="/production" element={guard('production', <ProductionPage />)} />
-        <Route path="/warehouse/:tab?" element={guard(['warehouse', 'stock_enter', 'stock_loss', 'stock_move', 'stock_inventory'], <WarehousePage />)} />
-        <Route path="/finance" element={guard('finance', <FinancePage />)} />
-        <Route path="/hr" element={guard('hr', <HrPage />)} />
-        <Route path="/counterparties" element={guard('counterparties', <CounterpartiesPage />)} />
-        <Route path="/counterparties/:id" element={guard('counterparties', <CounterpartyPage />)} />
-        <Route path="/company" element={guard('company', <CompanyPage />)} />
-        <Route path="/settings" element={guard('settings', <SettingsPage />)} />
+        <Route path="/dashboard" element={guard('/dashboard', <DashboardPage />)} />
+        <Route path="/orders" element={guard('/orders', can(user, 'orders') ? <OrdersPage /> : <Navigate to="/orders/profit" replace />)} />
+        <Route path="/orders/profit" element={can(user, 'orders.profit') ? <OrdersPage tab="profit" /> : <Navigate to={open('/orders') ? '/orders' : home(user)} replace />} />
+        <Route path="/orders/:id" element={can(user, 'orders') ? <OrderDetail /> : <Navigate to={home(user)} replace />} />
+        <Route path="/sales/:tab?" element={guard('/sales', <SalesPage />)} />
+        <Route path="/purchases/:tab?" element={guard('/purchases', <PurchasesPage />)} />
+        <Route path="/products" element={guard('/products', <ProductsPage />)} />
+        <Route path="/production-dashboard" element={guard('/production-dashboard', <ProductionDashboardPage />)} />
+        <Route path="/production" element={guard('/production', <ProductionPage />)} />
+        <Route path="/warehouse/:tab?" element={guard('/warehouse', <WarehousePage />)} />
+        <Route path="/finance" element={guard('/finance', <FinancePage />)} />
+        <Route path="/hr" element={guard('/hr', <HrPage />)} />
+        <Route path="/counterparties" element={guard('/counterparties', <CounterpartiesPage />)} />
+        <Route path="/counterparties/:id" element={guard('/counterparties', <CounterpartyPage />)} />
+        <Route path="/company" element={guard('/company', <CompanyPage />)} />
+        <Route path="/settings" element={guard('/settings', <SettingsPage />)} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/no-access" element={<NoAccess />} />
         <Route path="*" element={<Navigate to={home(user)} replace />} />

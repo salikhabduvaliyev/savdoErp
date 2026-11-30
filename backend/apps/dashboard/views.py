@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.accounts.permissions import can_see_profit, module_perm
+from apps.accounts.permissions import can_see_profit, module_perm, sees
 from apps.core.models import SystemSettings
 from apps.core.money import MoneyBag, convert, q2
 from apps.finance import services as fin
@@ -48,7 +48,7 @@ def _base_sum(bag, base):
     return total
 
 
-def _boss_extras(date_from, date_to, facts):
+def _boss_extras(date_from, date_to, account_ids, facts):
     """Rahbar uchun: eng ko'p sotilgan 5 tovar, eng katta 5 qarzdor, bizning 5 kreditor, kassa, sotuvlar soni."""
     from apps.core.currency import company_base_currency
     from apps.crm.models import Counterparty
@@ -103,7 +103,7 @@ def _boss_extras(date_from, date_to, facts):
         "top_products": top_products,
         "top_debtors": top(cd["rows"], "client"),
         "top_creditors": top(sd["rows"], "supplier"),
-        "cash": fin.balances()["total"],
+        "cash": fin.balances(account_ids)["total"],
         "kpi": {
             "orders": Order.objects.filter(date__range=(date_from, date_to)).exclude(status=Order.Status.CANCELLED).count(),
             "sales": sales_count,
@@ -177,7 +177,7 @@ def director(request):
 
     ensure_order_states()
     st_counts = {row["state"]: row["n"] for row in Order.objects.values("state").annotate(n=Count("id"))}
-    extra = _boss_extras(date_from, date_to, [f for f in facts if date_from <= f[0].date <= date_to])
+    extra = _boss_extras(date_from, date_to, request.user.account_ids(), [f for f in facts if date_from <= f[0].date <= date_to])
     data = {
         **extra,
         "period": {"from": date_from, "to": date_to},
@@ -193,7 +193,10 @@ def director(request):
         "overdue_orders": Order.objects.filter(plan_date__lt=today).exclude(status__in=Order.CLOSED_STATUSES).count(),
         "restricted": False,
     }
-    if not can_see_profit(request):  # foyda va tannarx faqat rahbarga (Rollar → Foyda)
+    if not sees(request, "dashboard.money"):  # Rollar → Dashboard → Kassa qoldig'i va qarzlar
+        data.update(cash=None, top_debtors=[], top_creditors=[], debts=None)
+    data["money_hidden"] = not sees(request, "dashboard.money")
+    if not can_see_profit(request, "dashboard.profit"):  # Rollar → Dashboard → Foyda va tannarx
         data.update(restricted=True, cost=None, profit=None, margin_pct=None, order_expenses=None, worst_orders=[], best_orders=[],
                     monthly=[{**m, "profit": MoneyBag().as_dict()} for m in months],
                     top_products=[{k: v for k, v in p.items() if k != "profit"} for p in extra["top_products"]])
@@ -202,7 +205,7 @@ def director(request):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm(("dashboard", "production"))])
+@permission_classes([module_perm(("dashboard.production", "production.dash"))])
 def production(request):
     today = timezone.localdate()
     since = today - timedelta(days=30)
@@ -276,7 +279,8 @@ def production(request):
     from apps.core.currency import company_base_currency
     from apps.orders.models import OrderState, ensure_order_states
 
-    boss = request.query_params.get("boss") in ("1", "true") and request.user.can_view("dashboard")
+    boss = request.query_params.get("boss") in ("1", "true") and request.user.can_view("dashboard.production")
+    show_money = sees(request, "dashboard.amounts")
     ensure_order_states()
     base = company_base_currency()
     qp = request.query_params
@@ -299,7 +303,7 @@ def production(request):
         debt = o.open_debt
         g["debt"].add(debt, o.currency)
         g["orders"].append({"id": o.id, "number": o.number, "client": o.client.name, "date": o.date, "time": o.time, "plan_date": o.plan_date,
-                            "amount": str(q2(o.amount)), "debt": str(q2(debt)), "currency": o.currency,
+                            "amount": str(q2(o.amount)) if show_money else None, "debt": str(q2(debt)) if show_money else None, "currency": o.currency,
                             "manager": o.manager.full_name if o.manager_id else None, "overdue_days": o.overdue_days})
     statuses = []
     for st in OrderState.objects.all():
@@ -307,8 +311,8 @@ def production(request):
         if not g:
             continue
         statuses.append({"id": st.id, "label": st.name, "color": st.color, "kind": st.kind, "count": g["count"],
-                         "amount": g["amount"].as_dict(), "debt": g["debt"].as_dict(),
-                         "amount_base": str(q2(_base_sum(g["amount"].as_dict(), base))), "orders": g["orders"]})
+                         "amount": g["amount"].as_dict() if show_money else None, "debt": g["debt"].as_dict() if show_money else None,
+                         "amount_base": str(q2(_base_sum(g["amount"].as_dict(), base))) if show_money else None, "orders": g["orders"]})
 
     return Response({
         "base_currency": base,

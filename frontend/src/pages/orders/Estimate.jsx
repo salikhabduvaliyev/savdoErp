@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import api, { errorText } from '../../api'
+import { canEdit, useAuth } from '../../auth'
 import { Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
@@ -83,7 +84,8 @@ export default function Estimate({ order }) {
   const empList = employees.data?.results || employees.data || []
   const [draft, setDraft] = useState({})   // { "materials:5": { qty: "2" } }
   const [saving, setSaving] = useState(false)
-  const editing = true
+  const { user } = useAuth()
+  const editing = canEdit(user, 'orders.estimate')
 
   if (!data) return <Loading error={error} />
   const est = data.estimate
@@ -137,9 +139,9 @@ export default function Estimate({ order }) {
   return (
     <>
       <div className="est-head">
-        <button className="btn primary" disabled={!dirty || saving} onClick={saveAll} title={dirty ? '' : t("O'zgarish yo'q")}>
+        {editing && <button className="btn primary" disabled={!dirty || saving} onClick={saveAll} title={dirty ? '' : t("O'zgarish yo'q")}>
           <Icon name="save" size={15} /> {t('Saqlash')}
-        </button>
+        </button>}
         {dirty && <button className="btn" disabled={saving} onClick={() => setDraft({})}>{t('Bekor')}</button>}
         <div>
           <h2 style={{ display: 'inline', marginRight: 8 }}>{t('Smeta')}</h2>
@@ -152,7 +154,7 @@ export default function Estimate({ order }) {
       <div className="card">
         <div className="card-head"><h3>{t("A. Materiallar (ombordan)")} <span className="muted small">{saleMode ? t('sotuv narxida') : t('tannarxda')}</span></h3>
           <span className="grow" />
-          {data.sold_total === null && A.rows.length > 0 && (
+          {editing && data.sold_total === null && A.rows.length > 0 && (
             <button type="button" className="btn small" disabled={saving || dirty} onClick={refreshPrices}
               title={dirty ? t("Avval o'zgarishlarni saqlang") : t("Narxlar sozlama va joriy narxlar bo'yicha yangilanadi")}>{t('Narxlarni yangilash')}</button>
           )}

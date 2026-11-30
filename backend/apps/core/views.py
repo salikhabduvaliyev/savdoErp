@@ -42,7 +42,7 @@ class ExchangeRateViewSet(viewsets.ModelViewSet):
     """Kurslar tarixi. ?currency=USD"""
 
     serializer_class = ExchangeRateSerializer
-    module = ("settings", "finance")
+    module = "settings.rates"
     public_read = True
     filterset_fields = ["currency"]
 
@@ -117,7 +117,7 @@ class CurrencyDefViewSet(viewsets.ModelViewSet):
     """Valyutalar ma'lumotnomasi. Ro'yxat ochilganda CBU kurslari kuniga bir marta yangilanadi."""
 
     serializer_class = CurrencyDefSerializer
-    module = ("settings", "finance")
+    module = "settings.rates"
     public_read = True
 
     def get_queryset(self):
@@ -214,7 +214,7 @@ class CustomFieldSerializer(serializers.ModelSerializer):
 
 class CustomFieldViewSet(viewsets.ModelViewSet):
     serializer_class = CustomFieldSerializer
-    module = "settings"
+    module = "settings.fields"
     public_read = True
     filterset_fields = ["entity"]
 
@@ -230,7 +230,7 @@ class BranchSerializer(serializers.ModelSerializer):
 
 class BranchViewSet(viewsets.ModelViewSet):
     serializer_class = BranchSerializer
-    module = "company"
+    module = "company.branches"
     public_read = True
 
     def get_queryset(self):
@@ -278,7 +278,7 @@ class SystemSettingsSerializer(serializers.ModelSerializer):
 
 
 @api_view(["GET", "PATCH"])
-@permission_classes([module_perm("company", public_read=True)])
+@permission_classes([module_perm("company.info", public_read=True)])
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def company(request):
     obj = request.user.company
@@ -291,12 +291,15 @@ def company(request):
 
 
 @api_view(["GET", "PATCH"])
-@permission_classes([module_perm("settings", public_read=True)])
+@permission_classes([module_perm(("settings.general", "settings.fields"), public_read=True)])
 def system_settings(request):
     obj = SystemSettings.load()
     owner = {"can_set_price_source": request.user.is_owner}
     if request.method == "PATCH":
-        s = SystemSettingsSerializer(obj, data=request.data, partial=True)
+        # bitta manzil — ikki sahifa: "Maydonlar" faqat field_config, "Umumiy sozlamalar" — qolgani
+        part = {k: v for k, v in request.data.items()
+                if request.user.can_edit("settings.fields" if k == "field_config" else "settings.general")}
+        s = SystemSettingsSerializer(obj, data=part, partial=True)
         s.is_valid(raise_exception=True)
         if s.validated_data.get("production_price_source", obj.production_price_source) != obj.production_price_source \
                 and not request.user.is_owner:
@@ -313,7 +316,7 @@ def system_settings(request):
 
 
 @api_view(["GET", "PATCH"])
-@permission_classes([module_perm("company", public_read=True)])
+@permission_classes([module_perm("company.schedule", public_read=True)])
 def work_schedule(request):
     """Kompaniya → Ish kunlari: {week_days: [1..7], holidays: [{date, name, yearly}]}. Saqlanganda joriy va keyingi
     oylar tabellari normasi yangilanadi, o'tgan oylar (hisoblangan oyliklar) o'zgarmaydi."""
@@ -410,13 +413,15 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     """Kompaniya tarixi. ?entity=production_order&entity_id=1&user=&action=&date_from=&date_to=&search="""
 
     serializer_class = AuditLogSerializer
-    module = ("company", "settings", "production")
+    module = ("company.history", "production.history")
 
     def get_queryset(self):
         from .models import AuditLog
 
         qs = AuditLog.objects.select_related("user__employee")
         p = self.request.query_params
+        if not self.request.user.can_view("company.history"):  # faqat bitta ishlab chiqarish buyurtmasi tarixi
+            qs = qs.filter(entity="production_order") if p.get("entity") == "production_order" and p.get("entity_id") else qs.none()
         for f in ("entity", "entity_id", "user", "action"):
             if p.get(f):
                 qs = qs.filter(**{f: p[f]})
@@ -446,7 +451,7 @@ class FieldTariffViewSet(viewsets.ModelViewSet):
     """Sozlamalar → Tariflar: buyurtma "Xodimlar" maydonlari (Montaj komandasi ...) uchun so'm / m²."""
 
     serializer_class = FieldTariffSerializer
-    module = "settings"
+    module = "settings.tariffs"
     public_read = True
 
     def perform_create(self, serializer):

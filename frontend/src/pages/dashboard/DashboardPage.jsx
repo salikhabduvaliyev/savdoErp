@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, Stat, useFetch } from '../../components/ui'
 import { MONTHS, money, monthStartISO, pct, qty, todayISO } from '../../format'
 import { ProductionDashboard } from '../production/Board'
+import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
 import { curLabel, baseCurrency } from '../../currency'
 
@@ -42,6 +43,7 @@ function Director() {
   const [cur, setCur] = useState(baseCurrency)
   const { data, error } = useFetch('/dashboard/director/', PERIODS[period]())
   if (!data) return <Loading error={error} />
+  const money_ = !data.money_hidden // Rollar → Dashboard → Kassa qoldig'i va qarzlar
   const full = !data.restricted // foyda va tannarx faqat rahbarga (Rollar → Foyda)
   return (
     <>
@@ -62,7 +64,7 @@ function Director() {
         <Stat label={t("Rentabellik (foyda / tushum)")} value={pct(data.margin_pct.UZS)} sub={t("so'mdagi sotuvlar · USD sotuvlar: {n}", { n: pct(data.margin_pct.USD) })} /></>}
       </div>
       <div className="stats dash-kpi">
-        <Stat label={t("Kassa va bank qoldig'i")} bag={data.cash} />
+        {money_ && <Stat label={t("Kassa va bank qoldig'i")} bag={data.cash} />}
         <Stat label={t('Buyurtmalar (davrda)')} value={data.kpi.orders} sub={t('Sotuvlar: {n}', { n: data.kpi.sales })} />
         <Stat label={t('Yangi kontragentlar')} value={data.kpi.new_clients} sub={t('davr ichida')} />
         <Stat label={t('Kam qolgan tovarlar')} value={data.kpi.low_stock} valueClass={data.kpi.low_stock ? 'red' : 'green'} sub={<Link to="/warehouse/stock">{t("minimal qoldiqdan kam — ko'rish")}</Link>} />
@@ -91,7 +93,7 @@ function Director() {
             </tbody>
           </table>
         </div>
-        <div className="card">
+        {money_ && <><div className="card">
           <h2>{t('Eng katta qarzdorlar (bizga)')}</h2>
           <table className="t dash-t">
             <tbody>
@@ -122,7 +124,7 @@ function Director() {
             </tbody>
           </table>
           <div className="small muted dash-foot">{t('Jami')}: <MoneyBag bag={data.debts.suppliers} inline /></div>
-        </div>
+        </div></>}
       </div>
       <div className="grid-2">
         <div className="card">
@@ -161,11 +163,11 @@ function Director() {
               {!data.worst_orders.length && <li className="muted">{t("Zararli buyurtma yo'q")}</li>}
             </ul>
           </div></>}
-          <div className="card">
+          {money_ && <div className="card">
             <h2>{t("Qarzlar")}</h2>
             <div className="small">{t("Mijozlar:")} <MoneyBag bag={data.debts.clients} inline /></div>
             <div className="small" style={{ marginTop: 4 }}>{t("Yetkazuvchilarga:")} <MoneyBag bag={data.debts.suppliers} inline /></div>
-          </div>
+          </div>}
           <div className="card">
             <h2>{t("Statuslar")}</h2>
             <ul className="list-plain">
@@ -180,12 +182,13 @@ function Director() {
 }
 
 export default function DashboardPage() {
-  const [tab, setTab] = useState('director')
+  const { user } = useAuth()
+  const tabs = [['director', t('Direktor'), 'dashboard'], ['production', t('Ishlab chiqarish'), 'dashboard.production']].filter(([, , key]) => can(user, key))
+  const [tab, setTab] = useState(() => tabs[0]?.[0])
   return (
     <>
       <div className="tabs">
-        <button className={'btn' + (tab === 'director' ? ' active' : '')} onClick={() => setTab('director')}>{t("Direktor")}</button>
-        <button className={'btn' + (tab === 'production' ? ' active' : '')} onClick={() => setTab('production')}>{t("Ishlab chiqarish")}</button>
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'director' ? <Director /> : <ProductionDashboard boss />}
     </>

@@ -97,9 +97,50 @@ class OrderSerializer(serializers.ModelSerializer):
         return [{"id": p.id, "number": p.code, "status": p.status} for p in obj.production_orders.all()
                 if p.status != "cancelled"]
 
+    def _hidden(self, key, act="view"):
+        from apps.accounts.permissions import sees
+
+        return not sees(self.context.get("request"), key, act)
+
+    def to_representation(self, obj):
+        """Rolda yopiq qismlar javobda umuman bo'lmaydi (faqat ekranda yashirilmaydi)."""
+        data = super().to_representation(obj)
+        if not hasattr(self, "_closed"):  # ro'yxatdagi hamma buyurtma uchun bir marta
+            from .services import contract_keys
+
+            amount = self._hidden("orders.amount")
+            self._closed = amount, self._hidden("orders.items"), contract_keys() if amount else []
+        no_amount, no_items, contract = self._closed
+        if no_items:
+            data["items"] = []
+        if no_amount:
+            data.update(amount=None, paid=None, debt=None, sale_debt=None,
+                        extra={k: v for k, v in (data["extra"] or {}).items() if k not in contract},
+                        items=[{**i, "price": None, "discount_pct": None, "amount": None} for i in data["items"]])
+        return data
+
+    def _drop_closed(self, attrs):
+        """Rolda yopiq qismlar saqlashda ham e'tiborga olinmaydi — mavjud qiymat joyida qoladi."""
+        if self._hidden("orders.items", "edit") or (self.instance and self._hidden("orders.amount")):
+            attrs.pop("items", None)  # narxi ko'rinmagan pozitsiyalar qayta yozilmaydi
+        if self._hidden("orders.status", "edit"):
+            attrs.pop("status", None)
+        if self._hidden("orders.reserve", "edit"):
+            attrs.pop("reserve", None)
+        if self._hidden("orders.amount") and self.instance:
+            from .services import contract_keys
+
+            for k in ("amount", "currency"):
+                attrs.pop(k, None)
+            if "extra" in attrs:
+                old = self.instance.extra or {}
+                attrs["extra"] = {**{k: v for k, v in attrs["extra"].items() if k not in contract_keys()},
+                                  **{k: old[k] for k in contract_keys() if k in old}}
+
     def validate(self, attrs):
         from .services import contract_amount
 
+        self._drop_closed(attrs)
         contract = contract_amount(attrs.get("extra"))
         if contract is not None and not 0 < contract < Decimal("1e12"):
             raise serializers.ValidationError({"extra": "Shartnoma summasi noto'g'ri"})

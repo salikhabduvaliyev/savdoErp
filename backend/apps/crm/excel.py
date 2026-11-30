@@ -1,6 +1,7 @@
 """Kontragentlar: Excel/CSV eksport va import."""
 import re
 
+from apps.accounts.permissions import sees
 from apps.core.custom_fields import CustomField
 from apps.core.importer import Col, Table, cell_text, norm
 
@@ -53,8 +54,10 @@ class CounterpartyTable(Table):
             options = [(str(o), str(o)) for o in f.options or []]
             kind = kinds.get(f.type, "text")
             cols.append(Col(f"x_{f.key}", header, "text" if kind == "choice" and not options else kind, choices=options, required=f.required))
-        return cols + [Col("owner", "Mas'ul xodim", info=True), Col("receivable", "Bizga qarzi", info=True),
-                       Col("payable", "Bizning qarzimiz", info=True)]
+        cols.append(Col("owner", "Mas'ul xodim", info=True))
+        if sees(self.request, "counterparties.balance"):
+            cols += [Col("receivable", "Bizga qarzi", info=True), Col("payable", "Bizning qarzimiz", info=True)]
+        return cols
 
     def values(self, o):
         v = {k: getattr(o, k) for k in ("name", "code", "kind", "phone", "phone2", "email", "address", "contact_person", "inn", "bank_name",

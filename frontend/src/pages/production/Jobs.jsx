@@ -63,7 +63,7 @@ export function CompleteStageModal({ task, onClose, onSaved }) {
         <Field label={tr("Izoh")} full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
         {task.piece_rate !== undefined && <div className="full"><WageHint rate={task.piece_rate} amount={v.qty} unit={task.unit}
           name={pool.find((x) => String(x.id) === String(v.employee))?.full_name || (!assigned.length && user.employee?.full_name)} /></div>}
-        <div className="full"><ExtraMaterials value={extra} onChange={setExtra} /></div>
+        {canEdit(user, 'production.extra') && <div className="full"><ExtraMaterials value={extra} onChange={setExtra} /></div>}
         <p className="hint full" style={{ margin: 0 }}>{tr("Bajarilganda: shu bosqich materiallari ombordan chiqim qilinadi; oxirgi bosqichda tayyor mahsulot omborga kirim qilinadi.")}</p>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{tr("Bekor")}</button>
@@ -167,8 +167,9 @@ export function JobCard({ id, onClose, onChanged }) {
     if (!await confirmDialog('Topshiriq bekor qilinsinmi?')) return
     try { await api.post(`/production/jobs/${id}/cancel/`); toast('Bekor qilindi'); refresh() } catch (e) { toast(errorText(e), true) }
   }
-  const editable = canEdit(user, 'production')
-  const removable = canDelete(user, 'production')
+  const editable = canEdit(user, 'production.jobs')
+  const canWork = canEdit(user, 'production.board')
+  const removable = canDelete(user, 'production.jobs')
   const remove = async () => {
     if (!await confirmDialog(tr("Topshiriq №{n} o'chirilsinmi? Zayavkadan berilgan bo'lsa, miqdori zayavkada yana «qolgan»ga qaytadi.", { n: j.number }))) return
     try { await api.delete(`/production/jobs/${id}/`); toast(tr("O'chirildi")); onChanged?.(); onClose() } catch (e) { toast(errorText(e), true) }
@@ -216,7 +217,7 @@ export function JobCard({ id, onClose, onChanged }) {
                 <td className="num">{qty(t.done_qty)}</td>
                 <td className="num">{Number(t.defect_qty) ? qty(t.defect_qty) : '—'}</td>
                 <td><Badge kind={t.status}>{t.status_display}</Badge><Progress value={t.progress} /></td>
-                <td className="num">{editable && t.status !== 'done' && j.status !== 'cancelled' && <button className="btn small primary" onClick={() => setComplete(t)}>{tr("Bajarish")}</button>}</td>
+                <td className="num">{canWork && t.status !== 'done' && j.status !== 'cancelled' && <button className="btn small primary" onClick={() => setComplete(t)}>{tr("Bajarish")}</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -286,7 +287,7 @@ export function JobsTab({ onManual }) {
       </div>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {canCreate(user, 'production') && <button className="btn primary small" onClick={() => setManual(true)}>{tr('+ Topshiriq')}</button>}
+          {canCreate(user, 'production.orders') && <button className="btn primary small" onClick={() => setManual(true)}>{tr('+ Topshiriq')}</button>}
           <input placeholder={tr("Raqam (3215, T-1) yoki mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
             <option value="">{tr("Holat: hammasi")}</option>

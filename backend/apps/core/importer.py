@@ -316,7 +316,7 @@ class Table:
 
 class ImportExportMixin:
     """ViewSet uchun: export_file/, import_template/, import_file/. Voris `table_class` va `module` beradi;
-    action_perms ichida "import_file": "create" bo'lsin."""
+    action_perms ichida "import_file": "import", "import_template": "import", "export_file": "export" bo'lsin."""
 
     table_class = None
 
@@ -330,18 +330,18 @@ class ImportExportMixin:
     @action(detail=False, methods=["get"])
     def export_file(self, request):
         """?fmt=xlsx|csv (+ ro'yxat filtrlari)"""
-        self._need("view")
+        self._need("export")
         return self.table_class(request).export(self.export_rows(), request.query_params.get("fmt"))
 
     @action(detail=False, methods=["get"])
     def import_template(self, request):
-        self._need("create")
+        self._need("import")
         return self.table_class(request).template()
 
     @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser])
     def import_file(self, request):
         """Fayl (file), commit=1 — saqlash (aks holda faqat tekshirish), update=0 — mavjudlariga tegmaslik."""
-        self._need("create")
+        self._need("import")
         f = request.FILES.get("file")
         if not f:
             raise serializers.ValidationError({"detail": "Fayl tanlanmagan"})

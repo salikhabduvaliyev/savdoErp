@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useAuth } from '../../auth'
+import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
 import { DeptBoard } from './Board'
 import { CompletionsTab, JobsTab, LaborTab, StatusTab } from './Jobs'
@@ -22,14 +22,15 @@ const TABS = [
 export default function ProductionPage() {
   const { user } = useAuth()
   const [sp, setSp] = useSearchParams()
+  const tabs = TABS.filter(([k]) => can(user, `production.${k}`))
   const [tab, setTab] = useState(() => {
     const v = sp.get('tab') || sessionStorage.getItem('production.tab')
-    return TABS.some(([k]) => k === v) ? v : 'jobs'
+    return tabs.some(([k]) => k === v) ? v : tabs[0]?.[0]
   })
   const pick = (k) => { setTab(k); sessionStorage.setItem('production.tab', k) }
 
-  // ishchi — faqat o'ziga biriktirilgan ishlar ekrani
-  if (user.own_department_only) return <DeptBoard />
+  // faqat Bo'lim ekrani ochiq (ishchi) — tablarsiz, to'g'ridan-to'g'ri o'sha ekran
+  if (tabs.length === 1 && tab === 'board') return <DeptBoard />
 
   return (
     <>
@@ -40,7 +41,7 @@ export default function ProductionPage() {
         </div>
       </div>
       <div className="tabs">
-        {TABS.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{t(l)}</button>)}
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{t(l)}</button>)}
       </div>
       {tab === 'jobs' && <JobsTab onManual={(po) => { pick('orders'); setSp({ po: String(po.id), start: '1' }) }} />}
       {tab === 'orders' && <ProdOrdersTab />}

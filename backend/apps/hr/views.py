@@ -12,7 +12,9 @@ from rest_framework.response import Response
 from apps.accounts.models import Role, User
 from apps.core.models import Branch
 from apps.core.tenancy import current_branch_id
-from apps.accounts.permissions import TenantUser, guard_profit_account, guard_profit_role, module_perm
+from apps.accounts.views import check_role_change
+from apps.accounts.permissions import CompanyAdmin, TenantUser, allowed, guard_profit_account, module_perm, sees, user_of
+from apps.finance.models import Account
 
 from .models import (
     Employee,
@@ -37,6 +39,12 @@ def employee_lookup(request):
                      for e in Employee.objects.order_by("full_name")])
 
 
+EMPLOYEE_FULL = ("company.employees", "hr.kpi", "hr.give", "hr.payroll", "hr.timesheet")
+# ijrochi / xodim tanlanadigan sahifalar
+EMPLOYEE_PICK = ("company.departments", "orders.estimate", "production.board", "production.jobs", "production.orders", "production.stages",
+                 "production.completions", "production.labor", "finance.payments", "finance.expense")
+
+
 class EmployeeSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True, default=None)
     branch_name = serializers.CharField(source="branch.name", read_only=True, default=None)
@@ -55,15 +63,25 @@ class EmployeeSerializer(serializers.ModelSerializer):
             return None
         return {"username": u.username, "role": u.role_id, "role_name": u.role.name if u.role_id else None,
                 "is_active": u.is_active, "last_login": u.last_login, "is_owner": u.is_owner,
-                "branches": [b.id for b in u.branches.all()]}
+                "extra_roles": [r.id for r in u.extra_roles.all()], "extra_role_names": [r.name for r in u.extra_roles.all()],
+                "branches": [b.id for b in u.branches.all()], "accounts": [a.id for a in u.accounts.all()]}
+
+    # xodimlar ro'yxati yopiq, lekin ijrochi yoki xodim tanlash kerak bo'lgan foydalanuvchiga
+    BRIEF = ("id", "full_name", "department", "department_name", "branch", "branch_name", "position", "is_active")
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
-        req = self.context.get("request")
-        # Maosh ma'lumotlari faqat "KPI va oylik" huquqi borlarga ko'rinadi
-        if req and not req.user.can_view("hr"):
-            for k in ("base_salary", "kpi_bonus_base"):
-                data[k] = None
+        if not hasattr(self, "_closed"):
+            user = user_of(self.context.get("request"))
+            self._closed = (user is not None and not allowed(user, EMPLOYEE_FULL, "view"), not sees(self.context.get("request"), "company.salary"),
+                            user is not None and not user.is_company_admin)
+        brief, no_salary, no_access = self._closed
+        if brief:
+            return {k: data[k] for k in self.BRIEF}
+        if no_salary:  # Rollar → Kompaniya → Oklad va haq to'lash tizimi
+            data.update(base_salary=None, kpi_bonus_base=None, pay_system=None, pay_system_display=None)
+        if no_access and data["access"]:
+            data["access"] = {k: data["access"][k] for k in ("username", "role_name", "extra_role_names", "is_active", "is_owner")}
         return data
 
 
@@ -71,6 +89,8 @@ class AccessSerializer(serializers.Serializer):
     username = serializers.RegexField(r"^[\w.@+-]+$", max_length=150)
     password = serializers.CharField(required=False, allow_blank=True)
     role = serializers.PrimaryKeyRelatedField(queryset=Role.objects)
+    extra_roles = serializers.PrimaryKeyRelatedField(many=True, queryset=Role.objects, required=False)
+    accounts = serializers.PrimaryKeyRelatedField(many=True, queryset=Account.objects, required=False)
     is_active = serializers.BooleanField(default=True)
     branches = serializers.PrimaryKeyRelatedField(many=True, queryset=Branch.objects, required=False)
 
@@ -183,9 +203,10 @@ class KpiResultSerializer(serializers.ModelSerializer):
 
 
 class EmployeeViewSet(viewsets.ModelViewSet):
-    module = ("company", "hr")
+    module = "company.employees"
+    read_also = (*EMPLOYEE_FULL, *EMPLOYEE_PICK)
     def get_queryset(self):
-        qs = Employee.objects.select_related("department", "branch", "user__role").prefetch_related("user__branches")
+        qs = Employee.objects.select_related("department", "branch", "user__role").prefetch_related("user__branches", "user__extra_roles", "user__accounts")
         bid = current_branch_id()
         return qs.filter(Q(branch_id=bid) | Q(branch__isnull=True)) if bid else qs
 
@@ -194,7 +215,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     search_fields = ["full_name", "phone", "position"]
 
     def _check_salary_edit(self, serializer):
-        if not self.request.user.can_edit("hr"):
+        if not self.request.user.can_edit("company.salary"):
             for k in ("base_salary", "kpi_bonus_base", "pay_system"):
                 serializer.validated_data.pop(k, None)
 
@@ -217,9 +238,9 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         except ProtectedError:
             raise serializers.ValidationError("Xodimda ishbay yozuvlari bor — o'chirib bo'lmaydi, nofaol qiling")
 
-    @action(detail=True, methods=["post", "delete"], permission_classes=[module_perm("settings")])
+    @action(detail=True, methods=["post", "delete"], permission_classes=[CompanyAdmin])
     def access(self, request, pk=None):
-        """Tizimga kirish: login, parol, rol berish (Sozlamalar huquqi kerak). DELETE — bloklash."""
+        """Tizimga kirish: login, parol, rollar, kassalar (faqat kompaniya egasi va Administrator). DELETE — bloklash."""
         emp = self.get_object()
         guard_profit_account(request.user, emp.user)
         if request.method == "DELETE":
@@ -243,12 +264,11 @@ class EmployeeViewSet(viewsets.ModelViewSet):
                 if company.max_users and company.users.filter(is_active=True).count() >= company.max_users:
                     raise serializers.ValidationError(f"Tarif bo'yicha foydalanuvchilar soni chegarasi: {company.max_users}")
                 user = User(username=d["username"], company=company)
-            if user.is_owner and (d["role"] != user.role or not d["is_active"]):
+            if user.is_owner and not d["is_active"]:
                 raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
+            check_role_change(request.user, user, d)
             if user == request.user and not d["is_active"]:
                 raise serializers.ValidationError("O'zingizni bloklay olmaysiz")
-            if d["role"] != user.role:
-                guard_profit_role(request.user, d["role"])
             user.username = d["username"]
             user.role = d["role"]
             user.is_active = d["is_active"]
@@ -260,8 +280,9 @@ class EmployeeViewSet(viewsets.ModelViewSet):
                 validate_password(d["password"], user)
                 user.set_password(d["password"])
             user.save()
-            if "branches" in d:
-                user.branches.set(d["branches"])
+            for k in ("branches", "extra_roles", "accounts"):
+                if k in d:
+                    getattr(user, k).set(d[k])
             if emp.user_id != user.id:
                 emp.user = user
                 emp.save(update_fields=["user"])
@@ -269,7 +290,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
 
 
 class TimesheetViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = "hr.timesheet"
+    read_also = ("hr.payroll",)
     action_perms = {"destroy": "edit"}  # qo'lda kiritilgan kunni bekor qilish — yana avtomatik hisoblanadi
     def get_queryset(self):
         return Timesheet.objects.select_related("employee")
@@ -279,7 +301,8 @@ class TimesheetViewSet(viewsets.ModelViewSet):
 
 
 class PieceworkViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = "hr.payroll"
+    action_perms = {k: "hr.timesheet:edit" for k in ("create", "update", "partial_update", "destroy")}
     def get_queryset(self):
         return PieceworkEntry.objects.select_related("employee", "task__order", "task__operation",
                                                      "estimate_service__operation", "estimate_service__estimate__order")
@@ -289,7 +312,8 @@ class PieceworkViewSet(viewsets.ModelViewSet):
 
 
 class AdjustmentViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = "hr.payroll"
+    action_perms = {k: "hr.timesheet:edit" for k in ("create", "update", "partial_update", "destroy")}
     def get_queryset(self):
         return PayrollAdjustment.objects.select_related("employee")
 
@@ -311,7 +335,8 @@ def ensure_kpi_defaults():
 
 
 class KpiTemplateViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = "hr.give"
+    read_also = ("hr.kpi",)
 
     def get_queryset(self):
         ensure_kpi_defaults()
@@ -326,7 +351,8 @@ class KpiTemplateViewSet(viewsets.ModelViewSet):
 
 
 class KpiScaleViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = "hr.give"
+    read_also = ("hr.kpi",)
 
     def get_queryset(self):
         ensure_kpi_defaults()
@@ -337,7 +363,7 @@ class KpiScaleViewSet(viewsets.ModelViewSet):
 
 
 class KpiResultViewSet(viewsets.ModelViewSet):
-    module = "hr"
+    module = ("hr.kpi", "hr.give")
     def get_queryset(self):
         return KpiResult.objects.select_related("template", "employee", "department").prefetch_related("template__scale")
 
@@ -422,15 +448,19 @@ class KpiResultViewSet(viewsets.ModelViewSet):
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("hr")])
+@permission_classes([module_perm(("hr.payroll", "hr.timesheet"))])
 def payroll_view(request):
     m = request.query_params.get("month")
     month = date.fromisoformat(m) if m else timezone.localdate().replace(day=1)
-    return Response(payroll(month))
+    data = payroll(month)
+    if not sees(request, "hr.payroll"):  # faqat Davomat: kunlar, summalarsiz
+        keep = ("employee", "name", "department", "pay_system", "pay_system_display", "is_active", "timesheet", "days", "norm")
+        data = {**{k: data[k] for k in ("month", "employees", "currency")}, "totals": None, "rows": [{k: r[k] for k in keep} for r in data["rows"]]}
+    return Response(data)
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("hr")])
+@permission_classes([module_perm("hr.payroll")])
 def payroll_works_view(request):
     """Bajarilgan ish tafsiloti: ?employee=&month="""
     try:

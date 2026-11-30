@@ -6,6 +6,8 @@ from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.accounts.access import STOCK_DOCS
+from apps.accounts.permissions import need
 from apps.core.importer import ImportExportMixin
 from apps.core.money import MoneyBag
 from apps.core.tenancy import current_branch_id
@@ -167,13 +169,14 @@ class StockMoveSerializer(serializers.ModelSerializer):
     order_number = serializers.IntegerField(source="order.number", read_only=True, default=None)
     sale_number = serializers.IntegerField(source="sale.number", read_only=True, default=None)
     type_display = serializers.CharField(source="get_type_display", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default=None)
     amount = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
 
     class Meta:
         model = StockMove
         fields = ["id", "date", "time", "type", "type_display", "material", "material_name", "unit", "warehouse", "warehouse_name",
                   "to_warehouse", "to_warehouse_name", "qty", "price", "currency", "amount", "supplier", "supplier_name",
-                  "order", "order_number", "sale", "sale_number", "note", "created_at"]
+                  "order", "order_number", "sale", "sale_number", "note", "created_at", "created_by_name"]
         read_only_fields = ["currency", "sale"]
         extra_kwargs = {"price": {"required": False}}
 
@@ -187,7 +190,7 @@ class StockMoveSerializer(serializers.ModelSerializer):
 
 class WarehouseViewSet(viewsets.ModelViewSet):
     serializer_class = WarehouseSerializer
-    module = ("company", "warehouse")
+    module = ("warehouse.places", "company.warehouses")
     public_read = True
 
     def get_queryset(self):
@@ -207,7 +210,7 @@ class WarehouseViewSet(viewsets.ModelViewSet):
 
 class MaterialGroupViewSet(viewsets.ModelViewSet):
     serializer_class = MaterialGroupSerializer
-    module = ("products", "settings")
+    module = "products.groups"
     public_read = True
 
     def get_queryset(self):
@@ -221,7 +224,7 @@ class MaterialGroupViewSet(viewsets.ModelViewSet):
 
 class PriceTypeViewSet(viewsets.ModelViewSet):
     serializer_class = PriceTypeSerializer
-    module = ("products", "settings")
+    module = "products.prices"
     public_read = True
 
     def get_queryset(self):
@@ -240,7 +243,7 @@ class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """Tovarlar (nomenklatura). ?type=raw,product  ?for_sale=1 (xomashyosiz)"""
 
     table_class = ProductTable
-    action_perms = {"import_file": "create"}
+    action_perms = {"import_file": "import", "import_template": "import", "export_file": "export"}
     serializer_class = ProductSerializer
     search_fields = ["name", "sku", "barcode", "code"]
     filterset_fields = ["currency", "is_active", "supplier"]
@@ -270,7 +273,9 @@ class StockViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockSerializer
     filterset_fields = ["warehouse", "material", "material__group", "material__type"]
     search_fields = ["material__name", "material__sku"]
-    module = ("warehouse", "products")
+    module = "warehouse.stock"
+    read_also = ("products.stock", *STOCK_DOCS)  # tovar kartasi va hujjat formalarida qoldiq
+    action_perms = {"export": "export"}
 
     def get_queryset(self):
         qs = Stock.objects.select_related("material__group", "warehouse")
@@ -318,10 +323,16 @@ class StockMoveViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
 
     serializer_class = StockMoveSerializer
     filterset_fields = ["type", "material", "warehouse", "order", "supplier", "sale"]
-    module = "warehouse"
+    module = "warehouse.moves"
+    read_also = ("products.history",)
+    # qo'lda harakat — o'sha turdagi hujjatni yaratish huquqi bilan
+    TYPE_KEYS = {"in": "stock_enter", "out": "stock_loss", "transfer": "stock_move", "adjust": "stock_inventory"}
+    action_perms = {"create": tuple(f"{k}:create" for k in TYPE_KEYS.values())}
 
     def get_queryset(self):
-        qs = StockMove.objects.select_related("material", "warehouse", "to_warehouse", "supplier", "order", "sale")
+        qs = StockMove.objects.select_related("material", "warehouse", "to_warehouse", "supplier", "order", "sale", "created_by__employee")
+        if not self.request.user.can_view("warehouse.moves") and not self.request.query_params.get("material"):
+            qs = qs.none()  # faqat tovar ichidagi "Tarix" ochiq
         bid = current_branch_id()
         return qs.filter(warehouse__branch_id=bid) if bid else qs
 
@@ -335,6 +346,7 @@ class StockMoveViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
         return Response({"count": count, "results": self.get_serializer(qs[page_slice(request, count)], many=True).data})
 
     def perform_create(self, serializer):
+        need(self.request, f"{self.TYPE_KEYS[serializer.validated_data['type']]}:create")
         move = StockMove(**serializer.validated_data, created_by=self.request.user)
         if move.price is None:
             move.price = Decimal("0")

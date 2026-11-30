@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth, can, rightsOf } from '../../auth'
 import { SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
@@ -446,7 +446,8 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
   const [link, setLink] = useState(false)
   if (!po) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{tr('Yopish')}</button>}><Loading error={error} /></DocPage>
   const refresh = () => { setStamp((s) => s + 1); onChanged() }
-  const editable = canEdit(user, 'production')
+  const editable = canEdit(user, 'production.orders')
+  const canStart = canEdit(user, 'production.start')
   const started = (jobs.data || []).some((j) => j.status !== 'cancelled')
   const hasLeft = po.items.some((i) => Number(i.remaining ?? i.qty) > 0)
   const cancel = async () => {
@@ -459,19 +460,19 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
   }
   return (
     <DocPage onClose={onClose} toolbar={<>
-      {editable && !['done', 'cancelled'].includes(po.status) && (po.items.length ? hasLeft : !started) && (
+      {canStart && !['done', 'cancelled'].includes(po.status) && (po.items.length ? hasLeft : !started) && (
         <button className="btn success" onClick={() => setStart(true)}><Icon name="check" size={16} /> {started ? tr('Qolganini berish') : tr('Ishni boshlash')}</button>
       )}
       {editable && !['done', 'cancelled'].includes(po.status) && po.items.length > 0 && !started && jobs.data && !(po.manual_number && po.client_order) && (po.manual_number || po.items.every((i) => i.techcard)) && (
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>
       )}
-      {po.manual_number && !po.client_order && po.status !== 'cancelled' && editable && canEdit(user, 'orders') && (
+      {po.manual_number && !po.client_order && po.status !== 'cancelled' && canEdit(user, 'production.link') && (
         <button className="btn" onClick={() => setLink(true)}>{tr("Buyurtmaga bog'lash")}</button>
       )}
       <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
       <span className="grow" />
       {editable && !['done', 'cancelled'].includes(po.status) && <button className="btn" onClick={cancel}>{tr('Bekor qilish')}</button>}
-      {canDelete(user, 'production') && <button className="icon-act danger" title={tr("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
+      {canDelete(user, 'production.orders') && <button className="icon-act danger" title={tr("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
     </>}>
       <DocTitle label={po.manual_number ? 'Topshiriq' : 'Ishlab chiqarish buyurtmasi'} number={po.code} date={po.date} time={po.time}>
         <Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge>
@@ -486,7 +487,7 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
           <div className="card po-item" style={{ marginBottom: 12 }}>
             <div className="po-item-head">
               <div><div className="bold">{po.process_name || tr('Bosqichlar')}</div><div className="muted small">{tr("Mahsulotsiz buyurtma — texjarayon bo'yicha")}</div></div>
-              {job && <button className="link-btn small" onClick={() => setOpenJob(job.id)}>{tr('Topshiriq')} №{job.number}</button>}
+              {job && <button className="link-btn small" disabled={!can(user, 'production.jobs')} onClick={() => setOpenJob(job.id)}>{tr('Topshiriq')} №{job.number}</button>}
             </div>
             <StagesTable stages={po.stages} job={job} />
             {job ? <div className="po-item-foot"><Progress value={job.progress} /></div> : <div className="muted small" style={{ marginTop: 6 }}>{tr("Ish hali boshlanmagan")}</div>}
@@ -522,7 +523,7 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
                   <div className="po-item-foot">
                     <Progress value={job.progress} />
                     <span className="small muted">{qty(job.qty)} {tr(i.unit)} · {cur ? tr('Hozir: {d}', { d: cur.department }) : tr('Tayyor')}</span>
-                    <button className="link-btn small" onClick={() => setOpenJob(job.id)}>{tr('Topshiriq')} №{job.number}</button>
+                    <button className="link-btn small" disabled={!can(user, 'production.jobs')} onClick={() => setOpenJob(job.id)}>{tr('Topshiriq')} №{job.number}</button>
                   </div>
                 </div>
                 )
@@ -533,16 +534,16 @@ function ProdOrderCard({ id, autoStart, onClose, onChanged }) {
       </div>
 
       {po.note && <p className="hint">{po.note}</p>}
-      {po.manual_number && <div style={{ marginTop: 14 }}><OrderFiles base={`/production/orders/${po.id}`} editable={editable} /></div>}
-      {po.manual_number && !user.own_department_only && <TaskCost id={po.id} stamp={stamp} />}
-      <div className="card" style={{ marginTop: 14 }}>
+      {po.manual_number && can(user, 'production.files') && <div style={{ marginTop: 14 }}><OrderFiles base={`/production/orders/${po.id}`} rights={rightsOf(user, 'production.files')} /></div>}
+      {po.manual_number && can(user, 'production.cost') && <TaskCost id={po.id} stamp={stamp} />}
+      {can(user, 'production.history') && <div className="card" style={{ marginTop: 14 }}>
         <h3 style={{ marginBottom: 8 }}>{tr('Tarix')}</h3>
         <HistoryList entity="production_order" id={po.id} key={stamp} />
-      </div>
+      </div>}
 
       {edit && po.manual_number && <ManualTaskForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
       {edit && !po.manual_number && <ProdOrderForm item={po} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); refresh(); toast(tr('Saqlandi')) }} />}
-      {start && editable && ['new', 'in_progress'].includes(po.status) && hasLeft && <StartModal po={po} onClose={() => setStart(false)} onStarted={() => { setStart(false); refresh() }} />}
+      {start && canStart && ['new', 'in_progress'].includes(po.status) && hasLeft && <StartModal po={po} onClose={() => setStart(false)} onStarted={() => { setStart(false); refresh() }} />}
       {link && <LinkOrderModal po={po} onClose={() => setLink(false)} onLinked={() => { setLink(false); refresh() }} />}
       {openJob && <JobCard id={openJob} onClose={() => setOpenJob(null)} onChanged={refresh} />}
     </DocPage>
@@ -572,7 +573,7 @@ export function ProdOrdersTab() {
       <div className="page-head">
         <h2 style={{ margin: 0 }}>{tr('Ishlab chiqarish buyurtmalari')}</h2>
         <span className="grow" />
-        {canCreate(user, 'production') && <button className="btn primary" onClick={() => setManual(true)}><Icon name="plus" size={16} /> {tr('Topshiriq')}</button>}
+        {canCreate(user, 'production.orders') && <button className="btn primary" onClick={() => setManual(true)}><Icon name="plus" size={16} /> {tr('Topshiriq')}</button>}
         <select className="chip" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">{tr('Turi: hammasi')}</option>
           <option value="order">{tr('Buyurtmadan')}</option>

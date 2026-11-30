@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import api, { errorText } from '../../api'
 import { can, canEdit, useAuth } from '../../auth'
 import { FieldForm } from '../../components/CustomFields'
@@ -11,23 +11,18 @@ import { t } from '../../i18n'
 import Currencies from './Currencies'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
-import { Avatar, MyProfile, UserModal } from './Profile'
+import { AccessLimits, Avatar, MyProfile, UserModal } from './Profile'
+import Roles from './Roles'
 
 const SECTIONS = [
   { grp: 'Shaxsiy', items: [['profile', t("Mening profilim"), 'user']] },
   { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'user'], ['roles', t("Rollar va huquqlar"), 'roles']] },
   { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'currency'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
 ]
-const ACTIONS = [['view', t("Ko'rish")], ['create', t("Yaratish")], ['edit', t("Tahrirlash")], ['delete', t("O'chirish")]]
 
 /** Login / parol / rol / filiallar — Kompaniya → Xodim formasida ham ishlatiladi */
 // eslint-disable-next-line react-refresh/only-export-components
 export function AccessFields({ access, setAccess, roles, isNew, branches = [] }) {
-  const toggleBranch = (id) => {
-    const set = new Set(access.branches || [])
-    set.has(id) ? set.delete(id) : set.add(id)
-    setAccess({ ...access, branches: [...set] })
-  }
   return (
     <>
       <Field label={t("Login")}>
@@ -42,18 +37,7 @@ export function AccessFields({ access, setAccess, roles, isNew, branches = [] })
           {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
       </Field>
-      {branches.length > 1 && (
-        <div className="full">
-          <div className="small muted" style={{ marginBottom: 6 }}>{t("Ruxsat etilgan filiallar (hech biri belgilanmasa — barcha filiallar)")}</div>
-          <div className="filters">
-            {branches.map((b) => (
-              <button key={b.id} type="button" className={'chip' + ((access.branches || []).includes(b.id) ? ' on' : '')} onClick={() => toggleBranch(b.id)}>
-                {b.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <AccessLimits value={access} onChange={(patch) => setAccess({ ...access, ...patch })} roles={roles} branches={branches} />
       <div className="full">
         <label className="check">
           <input type="checkbox" checked={access.is_active} onChange={(e) => setAccess({ ...access, is_active: e.target.checked })} />
@@ -71,6 +55,7 @@ function GrantAccess({ roles, branches, employee, onClose, onSaved }) {
   const [access, setAccess] = useState(() => ({
     username: employee?.access?.username || '', password: '', role: employee?.access?.role || '',
     is_active: employee?.access?.is_active ?? true, branches: employee?.access?.branches || [],
+    extra_roles: employee?.access?.extra_roles || [], accounts: employee?.access?.accounts || [],
   }))
   const [error, setError] = useState(null)
   const candidates = (emps.data || []).filter((e) => !e.access)
@@ -159,6 +144,8 @@ function Users({ roles, branches, editable }) {
                   </td>
                   <td>
                     {u.is_owner ? t('Barcha huquqlar') : (u.role_name || <span className="muted">{t('— rolsiz —')}</span>)}
+                    {!u.is_owner && u.extra_role_names.map((n) => <div key={n} className="small">+ {n}</div>)}
+                    {u.account_names.length > 0 && <div className="small muted">{t('Kassalar')}: {u.account_names.join(', ')}</div>}
                   </td>
                   <td className="small">
                     {u.branch_names.length ? u.branch_names.join(', ') : <span className="muted">{t("barchasi")}</span>}
@@ -214,218 +201,6 @@ function BranchPicker({ user, branches, onClose, onSave }) {
         <button className="btn primary" onClick={() => onSave(sel)}>{t("Saqlash")}</button>
       </div>
     </Modal>
-  )
-}
-
-/* ---------------- Rollar va huquqlar ---------------- */
-const FULL = { view: true, create: true, edit: true, delete: true, post: true }
-const VIEW = { view: true, create: false, edit: false, delete: false, post: false }
-const NONE = { view: false, create: false, edit: false, delete: false, post: false }
-const PERM_COLS = [['create', t('Yaratish')], ['edit', t('Tahrirlash')], ['delete', t("O'chirish")], ['post', t("O'tkazish")]]
-
-function Roles({ editable, onChanged }) {
-  const { user, reloadMe } = useAuth()
-  const [stamp, setStamp] = useState(0)
-  const roles = useFetch('/auth/roles/', { stamp })
-  const meta = useFetch('/auth/modules/')
-  const [selId, setSelId] = useState(null)
-  const [draft, setDraft] = useState(null)
-  const [newRole, setNewRole] = useState(false)
-  const [section, setSection] = useState(0)
-
-  const sel = (roles.data || []).find((r) => r.id === selId) || roles.data?.[0]
-  useEffect(() => { if (sel) setDraft(JSON.parse(JSON.stringify(sel))) }, [sel?.id, stamp]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!roles.data || !meta.data || !draft) return <Loading error={roles.error || meta.error} />
-  const dirty = JSON.stringify(draft) !== JSON.stringify(sel)
-  const P = draft.permissions
-  const allModules = meta.data.groups.flatMap((g) => g.modules.map((m) => m.key))
-
-  // "Foyda" faqat ko'riladi va uni faqat o'zi ko'ra oladigan rahbar beradi (server ham tekshiradi)
-  const viewOnly = meta.data.view_only || []
-  const locked = (m) => m === 'profit' && !can(user, 'profit')
-  const has = (m, a) => (a === 'post' ? (meta.data.postable || []).includes(m) : !viewOnly.includes(m))
-
-  const setCell = (m, action, value) => {
-    const cur = { ...P[m], [action]: value }
-    if (action === 'view' && !value) Object.assign(cur, { create: false, edit: false, delete: false, post: false })
-    if (action !== 'view' && value) cur.view = true
-    setDraft({ ...draft, permissions: { ...P, [m]: cur } })
-  }
-  const setModules = (mods, preset) => {
-    const next = { ...P }
-    mods.filter((m) => !locked(m)).forEach((m) => {
-      next[m] = { ...next[m], ...preset, ...(viewOnly.includes(m) ? { create: false, edit: false, delete: false, post: false, scope: 'all' } : {}) }
-    })
-    setDraft({ ...draft, permissions: next })
-  }
-  const columnAll = (mods, action) => mods.every((m) => P[m]?.[action])
-  const toggleColumn = (mods, action) => {
-    const value = !columnAll(mods, action)
-    const next = { ...P }
-    mods.forEach((m) => {
-      const cur = { ...next[m], [action]: value }
-      if (action === 'view' && !value) Object.assign(cur, { create: false, edit: false, delete: false, post: false })
-      if (action !== 'view' && value) cur.view = true
-      next[m] = cur
-    })
-    setDraft({ ...draft, permissions: next })
-  }
-
-  const save = async () => {
-    try {
-      await api.patch(`/auth/roles/${draft.id}/`, {
-        name: draft.name, description: draft.description, permissions: draft.permissions, own_department_only: draft.own_department_only,
-      })
-      toast('Rol saqlandi')
-      setStamp((s) => s + 1)
-      onChanged()
-      reloadMe()
-    } catch (e) { toast(errorText(e), true) }
-  }
-  const remove = async () => {
-    if (!await confirmDialog(`"${draft.name}" roli o'chirilsinmi?`)) return
-    try {
-      await api.delete(`/auth/roles/${draft.id}/`)
-      setSelId(null)
-      setStamp((s) => s + 1)
-      onChanged()
-    } catch (e) { toast(errorText(e), true) }
-  }
-
-  return (
-    <>
-      <div className="page-head">
-        <div><h1>{t("Rollar va huquqlar")}</h1><div className="page-sub">{t("Har bir rol qaysi bo'limlarni ko'rishi va nima qila olishini belgilang")}</div></div>
-        <span className="grow" />
-        {editable && <button className="btn primary" onClick={() => setNewRole(true)}>{t("+ Rol")}</button>}
-      </div>
-      <div className="role-chips">
-        {roles.data.map((r) => (
-          <button key={r.id} className={'role-chip' + (r.id === draft.id ? ' active' : '')} onClick={() => setSelId(r.id)}>
-            <b>{r.name}</b><small>{t('{n} foydalanuvchi', { n: r.users_count })}{r.is_system ? ` · ${t('tizim')}` : ''}</small>
-          </button>
-        ))}
-      </div>
-      <div>
-        <div className="card">
-          <div className="form" style={{ marginBottom: 14 }}>
-            <Field label={t("Rol nomi")}><input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} disabled={!editable} /></Field>
-            <Field label={t("Tavsif")}><input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} disabled={!editable} /></Field>
-          </div>
-          {editable && (
-            <div className="filters" style={{ marginBottom: 12 }}>
-              <span className="small muted">{t("Butun rol:")}</span>
-              <button className="chip" onClick={() => setModules(allModules, FULL)}>{t("Hammasi")}</button>
-              <button className="chip" onClick={() => setModules(allModules, VIEW)}>{t("Faqat ko'rish")}</button>
-              <button className="chip" onClick={() => setModules(allModules, NONE)}>{t("Hech narsa")}</button>
-            </div>
-          )}
-          <div className="access">
-            <div className="access-nav">
-              {meta.data.groups.map((g, i) => {
-                const on = g.modules.filter((m) => P[m.key]?.view).length
-                return (
-                  <button key={g.title} className={'access-sec' + (i === section ? ' active' : '')} onClick={() => setSection(i)}>
-                    <span>{t(g.title)}</span>
-                    <small className={on ? (on === g.modules.length ? 'full' : 'part') : ''}>{on}/{g.modules.length}</small>
-                  </button>
-                )
-              })}
-            </div>
-            {(() => {
-              const g = meta.data.groups[section] || meta.data.groups[0]
-              const mods = g.modules.map((m) => m.key)
-              return (
-                <div className="access-body">
-                  <div className="access-head">
-                    <h3>{t(g.title)}</h3>
-                    {editable && (
-                      <div className="filters">
-                        <button className="chip" onClick={() => setModules(mods, FULL)}>{t("Hammasi")}</button>
-                        <button className="chip" onClick={() => setModules(mods, VIEW)}>{t("Faqat ko'rish")}</button>
-                        <button className="chip" onClick={() => setModules(mods, NONE)}>{t("Hech narsa")}</button>
-                      </div>
-                    )}
-                  </div>
-                  <table className="t perm-table">
-                    <thead>
-                      <tr>
-                        <th />
-                        <th>{t("Ko'rish")}</th>
-                        {PERM_COLS.map(([k, l]) => (
-                          <th key={k} className="c">
-                            {l}
-                            {editable && mods.some((m) => has(m, k)) && <div><input type="checkbox" checked={columnAll(mods.filter((m) => has(m, k)), k)}
-                              onChange={() => toggleColumn(mods.filter((m) => has(m, k)), k)} title={t("Ustun bo'yicha hammasi")} /></div>}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.modules.map((m) => {
-                        const p = P[m.key] || {}
-                        const scoped = meta.data.scoped.includes(m.key)
-                        const viewVal = !p.view ? 'none' : (scoped && p.scope === 'own' ? 'own' : 'all')
-                        return (
-                          <tr key={m.key}>
-                            <td className="bold">{t(m.label)}</td>
-                            <td>
-                              <select className="perm-select" value={viewVal} disabled={!editable || locked(m.key)}
-                                onChange={(e) => {
-                                  const val = e.target.value
-                                  if (val === 'none') return setCell(m.key, 'view', false)
-                                  setDraft({ ...draft, permissions: { ...P, [m.key]: { ...p, view: true, scope: val === 'own' ? 'own' : 'all' } } })
-                                }}>
-                                <option value="none">{t("Yo'q")}</option>
-                                <option value="all">{t('Hammasi')}</option>
-                                {scoped && <option value="own">{t("Faqat o'zinikini")}</option>}
-                              </select>
-                            </td>
-                            {PERM_COLS.map(([a]) => (
-                              <td key={a} className="c">
-                                {!has(m.key, a) ? <span className="muted">—</span>
-                                  : <input type="checkbox" disabled={!editable} checked={!!p[a]} onChange={(e) => setCell(m.key, a, e.target.checked)} />}
-                              </td>
-                            ))}
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                  {mods.includes('profit') && <div className="hint">{t("Ruxsat berilsa: buyurtma va savdo foydasi, tannarxlar, Smetaning jami qismi, Foyda va zarar hisoboti hamda Dashboarddagi foyda ko'rinadi. Bo'lim ham ochiq bo'lishi kerak (Buyurtmalar, Sotuvlar, Moliya, Dashboard). Bu huquqni faqat uni ko'ra oladigan rahbar bera oladi.")}</div>}
-                  <div className="hint">{t("\"Faqat o'zinikini\" — foydalanuvchi o'zi mas'ul yoki yaratgan hujjatlarni ko'radi. \"O'tkazish\" — hujjatni qoldiqqa o'tkazish / bekor qilish (MoySklad: Проводить).")}</div>
-                </div>
-              )
-            })()}
-          </div>
-          <label className="check" style={{ marginTop: 14 }}>
-            <input type="checkbox" checked={draft.own_department_only} disabled={!editable}
-              onChange={(e) => setDraft({ ...draft, own_department_only: e.target.checked })} />
-            {t("Ishlab chiqarishda faqat o'ziga biriktirilgan ishlarni ko'radi (ishchilar uchun — Bo'lim ekrani ochiladi)")}
-          </label>
-          {editable && (
-            <div className="form-actions">
-              {draft.code !== 'admin' && <button className="btn danger" onClick={remove}>{t("Rolni o'chirish")}</button>}
-              <button className="btn ghost" disabled={!dirty} onClick={() => setDraft(JSON.parse(JSON.stringify(sel)))}>{t("Bekor")}</button>
-              <button className="btn primary" disabled={!dirty} onClick={save}>{t("Saqlash")}</button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {newRole && (
-        <EntityForm title={t("Yangi rol")} url="/auth/roles/" item={null}
-          fields={[
-            { name: 'name', label: t("Nomi"), required: true },
-            { name: 'code', label: t("Kod (lotincha, masalan: kassir2)"), required: true },
-            { name: 'description', label: t("Tavsif"), full: true },
-          ]}
-          defaults={{ permissions: {} }}
-          onClose={() => setNewRole(false)}
-          onSaved={(r) => { setNewRole(false); setStamp((s) => s + 1); setSelId(r.id); onChanged() }} />
-      )}
-    </>
   )
 }
 
@@ -519,8 +294,7 @@ function FieldsSection({ editable }) {
   const [stamp, setStamp] = useState(0)
   const settings = useFetch('/core/settings/')
   const custom = useFetch('/core/custom-fields/', { entity, stamp })
-  const { user } = useAuth()
-  const procs = useFetch(entity === 'order' && can(user, 'production') ? '/production/processes/' : null, { is_active: true })
+  const procs = useFetch(entity === 'order' ? '/production/processes/' : null, { is_active: true })
   const procList = procs.data?.results || procs.data || []
   const [std, setStd] = useState(null)
   const [form, setForm] = useState(null)
@@ -635,7 +409,7 @@ function References({ user }) {
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/finance/categories/', { stamp })
   const [form, setForm] = useState(null)
-  const editable = canEdit(user, 'settings') || canEdit(user, 'finance')
+  const editable = canEdit(user, 'settings.refs')
   const remove = async (item) => {
     if (!await confirmDialog(`"${item.name}" o'chirilsinmi?`)) return
     try { await api.delete(`/finance/categories/${item.id}/`); setStamp((s) => s + 1) } catch (e) { toast(errorText(e), true) }
@@ -673,18 +447,25 @@ function References({ user }) {
 
 export default function SettingsPage() {
   const { user } = useAuth()
-  const editable = canEdit(user, 'settings')
-  const [tab, setTab] = useState(() => sessionStorage.getItem('settings.tab') || 'users')
+  // foydalanuvchi va rollar — faqat kompaniya egasi va Administrator; profil — hammaga; qolgani rolga qarab
+  const open = (k) => k === 'profile' || (['users', 'roles'].includes(k) ? user.is_company_admin : can(user, `settings.${k}`))
+  const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter(([k]) => open(k)) })).filter((s) => s.items.length)
+  const keys = sections.flatMap((s) => s.items.map(([k]) => k))
+  const [tab, setTab] = useState(() => {
+    const v = sessionStorage.getItem('settings.tab') || 'users'
+    return keys.includes(v) ? v : keys.find((k) => k !== 'profile') || 'profile'
+  })
   const [stamp, setStamp] = useState(0)
-  const roles = useFetch('/auth/roles/', { stamp })
+  const roles = useFetch(user.is_company_admin ? '/auth/roles/' : null, { stamp })
   const branches = useFetch('/core/branches/')
   const pick = (k) => { setTab(k); sessionStorage.setItem('settings.tab', k) }
+  const editable = !['profile', 'users', 'roles'].includes(tab) && canEdit(user, `settings.${tab}`)
   return (
     <DialogMode.Provider value>
     <div className="settings-layout">
       <nav className="settings-nav">
         <div style={{ padding: '6px 10px 4px', fontWeight: 700, fontSize: 18 }}>{t("Sozlamalar")}</div>
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <div key={s.grp}>
             <div className="grp">{s.grp}</div>
             {s.items.map(([k, l, ic]) => (
@@ -697,12 +478,12 @@ export default function SettingsPage() {
       </nav>
       <div>
         {tab === 'profile' && <MyProfile />}
-        {tab === 'users' && <Users roles={roles.data || []} branches={branches.data || []} editable={editable} />}
-        {tab === 'roles' && <Roles editable={editable} onChanged={() => setStamp((s) => s + 1)} />}
+        {tab === 'users' && <Users roles={roles.data || []} branches={branches.data || []} editable />}
+        {tab === 'roles' && <Roles onChanged={() => setStamp((s) => s + 1)} />}
         {tab === 'general' && <General editable={editable} />}
         {tab === 'fields' && <FieldsSection editable={editable} />}
         {tab === 'tariffs' && <TariffsSection editable={editable} />}
-        {tab === 'rates' && <Currencies editable={editable || canEdit(user, 'finance')} />}
+        {tab === 'rates' && <Currencies editable={editable} />}
         {tab === 'refs' && <References user={user} />}
       </div>
     </div>

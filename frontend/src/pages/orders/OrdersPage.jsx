@@ -9,7 +9,7 @@ import OrderCalendar from './OrderCalendar'
 import OrderForm from './OrderForm'
 import OrderKanban from './OrderKanban'
 import OrdersProfit from './OrdersProfit'
-import OrderList, { ORDER_COLUMNS } from './OrderList'
+import OrderList, { MONEY_COLUMNS, ORDER_COLUMNS } from './OrderList'
 import { OrderStatesManager } from './OrderStates'
 
 const VIEWS = [
@@ -32,7 +32,8 @@ export function useRefs() {
 export default function OrdersPage({ tab = 'list' }) {
   const nav = useNavigate()
   const { user } = useAuth()
-  if (!can(user, 'profit')) return <OrdersMain />
+  if (!can(user, 'orders.profit')) return <OrdersMain />
+  if (!can(user, 'orders')) return <OrdersProfit />
   return (
     <>
       <div className="tabs section-tabs">
@@ -53,10 +54,10 @@ function OrdersMain() {
   const [statesMgr, setStatesMgr] = useState(false)
   const [stamp, setStamp] = useState(0)
   const { user } = useAuth()
-  const showMoney = can(user, 'finance')
+  const showMoney = can(user, 'finance.summary')
   const fields = useCustomFields('order', stamp)
   const view = usePageSettings('orders', {
-    columns: [...ORDER_COLUMNS, ...fields.filter((x) => x.show_in_list).map((x) => ({ key: `x_${x.key}`, label: x.name }))],
+    columns: [...ORDER_COLUMNS.filter((c) => can(user, 'orders.amount') || !MONEY_COLUMNS.includes(c.key)), ...fields.filter((x) => x.show_in_list).map((x) => ({ key: `x_${x.key}`, label: x.name }))],
     sections: SECTIONS,
   })
   const summary = useFetch(showMoney && view.show('stats') ? '/finance/summary/' : null, { stamp })
@@ -81,8 +82,8 @@ function OrdersMain() {
         </div>
         <span className="grow" />
         <PageSettings view={view} extra={<>
-          {canEdit(user, 'orders') && <button className="link-btn small" onClick={() => setStatesMgr(true)}>{t('Statuslarni boshqarish…')}</button>}
-          {canEdit(user, 'settings') && <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>}
+          {canEdit(user, 'orders.states') && <button className="link-btn small" onClick={() => setStatesMgr(true)}>{t('Statuslarni boshqarish…')}</button>}
+          {canEdit(user, 'settings.fields') && <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>}
         </>} />
       </div>
 

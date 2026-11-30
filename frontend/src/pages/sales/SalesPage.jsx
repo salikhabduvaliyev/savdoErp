@@ -90,8 +90,8 @@ function SaleCard({ id, onClose, onChanged }) {
   const navigate = useNavigate()
   const [stamp, setStamp] = useState(0)
   const { data: s, error } = useFetch(`/sales/${id}/`, { stamp })
-  const pays = useFetch(`/sales/${id}/payments/`, { stamp })
-  const rets = useFetch('/warehouse/docs/', { type: 'sales_return', sale: id, stamp })
+  const pays = useFetch(can(user, 'sales.payments') ? `/sales/${id}/payments/` : null, { stamp })
+  const rets = useFetch(can(user, 'sales_returns') ? '/warehouse/docs/' : null, { type: 'sales_return', sale: id, stamp })
   const [tab, setTab] = useState('main')
   const [edit, setEdit] = useState(false)
   const [pay, setPay] = useState(null)
@@ -116,6 +116,7 @@ function SaleCard({ id, onClose, onChanged }) {
     try { await api.delete(`/sales/${id}/`); toast(tr("O'chirildi")); onChanged(); onClose() } catch (e) { toast(errorText(e), true) }
   }
   const editable = canEdit(user, 'sales') && s.status !== 'cancelled'
+  const canPay = canCreate(user, ['sales.payments', 'finance.income'])
   const posted = s.status === 'completed'
   const returns = rets.data?.results || []
 
@@ -125,8 +126,8 @@ function SaleCard({ id, onClose, onChanged }) {
         {editable && <button className="btn primary" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr('Tahrirlash')}</button>}
         <button className="btn" onClick={onClose}>{tr('Yopish')}</button>
         <DropMenu label={tr('Yaratish')} icon="plus" items={[
-          canCreate(user, 'finance') && Number(s.debt) > 0 && [tr('Kirim orderi (kassa)'), () => setPay('cash')],
-          canCreate(user, 'finance') && Number(s.debt) > 0 && [tr("Kiruvchi to'lov (bank)"), () => setPay('bank')],
+          canPay && Number(s.debt) > 0 && [tr('Kirim orderi (kassa)'), () => setPay('cash')],
+          canPay && Number(s.debt) > 0 && [tr("Kiruvchi to'lov (bank)"), () => setPay('bank')],
           posted && canCreate(user, 'sales_returns') && [tr('Mijoz qaytarishi'), makeReturn],
           [tr('Nusxa (yangi sotuv)'), async () => {
             try {
@@ -171,7 +172,7 @@ function SaleCard({ id, onClose, onChanged }) {
             <div className="table-wrap">
               <table className="t positions-t">
                 <thead><tr><th style={{ width: 36 }}>№</th><th>{tr('Tovar / xizmat')}</th><th className="num">{tr('Miqdor')}</th><th className="num">{tr('Narx')}</th><th className="num">{tr('Chegirma')}</th><th className="num">{tr('Summa')}</th>
-                  {posted && can(user, 'profit') && <th className="num">{tr('Tannarx')}</th>}</tr></thead>
+                  {posted && can(user, 'sales.profit') && <th className="num">{tr('Tannarx')}</th>}</tr></thead>
                 <tbody>
                   {s.items.map((i, n) => (
                     <tr key={i.id}>
@@ -181,7 +182,7 @@ function SaleCard({ id, onClose, onChanged }) {
                       <td className="num">{money(i.price, s.currency)}</td>
                       <td className="num">{Number(i.discount_pct) ? `${qty(i.discount_pct)}%` : '—'}</td>
                       <td className="num bold">{money(i.amount, s.currency)}</td>
-                      {posted && can(user, 'profit') && <td className="num muted">{money(i.cost_amount, s.currency)}</td>}
+                      {posted && can(user, 'sales.profit') && <td className="num muted">{money(i.cost_amount, s.currency)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -189,7 +190,7 @@ function SaleCard({ id, onClose, onChanged }) {
             </div>
           </div>
           <div className="doc-footer">
-            <div>
+            <div hidden={!can(user, 'sales.payments')}>
               <h3 style={{ margin: '0 0 8px' }}>{tr("To'lovlar")}</h3>
               <div className="table-wrap">
                 <table className="t compact">
@@ -205,7 +206,7 @@ function SaleCard({ id, onClose, onChanged }) {
             <div className="doc-totals">
               {Number(s.discount) > 0 && <div className="row"><span>{tr('Chegirma')}:</span><b>− {money(s.discount, s.currency)}</b></div>}
               <div className="row"><span>{tr("To'langan")}:</span><b className="green">{money(s.paid, s.currency)}</b></div>
-              {posted && s.cost !== null && can(user, 'finance') && <div className="row" title={tr("Tovar tannarxidan. To'liq foyda — Buyurtmalar foydasida")}><span>{tr('Savdo foydasi')}:</span><b>{money(Number(s.total) - Number(s.cost), s.currency)}</b></div>}
+              {posted && s.cost !== null && can(user, 'sales.profit') && <div className="row" title={tr("Tovar tannarxidan. To'liq foyda — Buyurtmalar foydasida")}><span>{tr('Savdo foydasi')}:</span><b>{money(Number(s.total) - Number(s.cost), s.currency)}</b></div>}
               <div className="row big"><span>{tr('Jami')}:</span><b>{money(s.total, s.currency)}</b></div>
             </div>
           </div>
@@ -357,20 +358,22 @@ function SalesList() {
 }
 
 // MoySklad "Продажи": Sotuvlar (Отгрузки) · Mijoz qaytarishlari. Buyurtmalar — alohida bo'lim.
-const TABS = [['list', tr('Sotuvlar')], ['returns', tr('Mijoz qaytarishlari')], ['profit', tr('Foydalilik')]]
+const TABS = [['list', tr('Sotuvlar'), 'sales'], ['returns', tr('Mijoz qaytarishlari'), 'sales_returns'], ['profit', tr('Foydalilik'), 'sales.profit']]
 
 export default function SalesPage() {
   const { tab: tabParam } = useParams()
   const nav = useNavigate()
   const { user } = useAuth()
-  const tabs = TABS.filter(([k]) => k !== 'profit' || can(user, 'profit'))
-  const tab = tabs.some(([k]) => k === tabParam) ? tabParam : 'list'
+  const tabs = TABS.filter(([, , key]) => can(user, key))
+  const tab = tabs.some(([k]) => k === tabParam) ? tabParam : tabs[0]?.[0]
   return (
     <>
       <div className="tabs section-tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(k === 'list' ? '/sales' : `/sales/${k}`)}>{l}</button>)}
       </div>
-      {tab === 'list' ? <SalesList /> : tab === 'profit' ? <Profitability /> : <DocList type="sales_return" />}
+      {tab === 'list' && <SalesList />}
+      {tab === 'profit' && <Profitability />}
+      {tab === 'returns' && <DocList type="sales_return" />}
     </>
   )
 }

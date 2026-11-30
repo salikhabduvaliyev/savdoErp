@@ -1,6 +1,7 @@
 // Buyurtmalar foydasi: har bir buyurtma tannarxi, xarajati va foydasi — buyurtma ichidagi Smeta hisobi bilan bir xil
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { can, canDo, useAuth } from '../../auth'
 import { Badge, Loading, Stat, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
@@ -15,6 +16,8 @@ const COLS = [['amount', t('Summa')], ['base_cost', t('Tannarx')], ['expenses', 
 const tone = (v) => (Number(v) < 0 ? 'red' : 'green')
 
 export default function OrdersProfit() {
+  const { user } = useAuth()
+  const openOrder = can(user, 'orders') && can(user, 'orders.estimate')
   const nav = useNavigate()
   const [f, setF] = useState({ date_from: todayISO().slice(0, 8) + '01', date_to: todayISO(), currency: baseCurrency(), state: 'all', losses: false })
   const [search, setSearch] = useState('')
@@ -58,7 +61,7 @@ export default function OrdersProfit() {
     <>
       <div className="page-head"><div><h1>{t('Buyurtmalar foydasi')}</h1>
         <div className="page-sub">{t("Har bir buyurtma foydasi — buyurtma ichidagi Smeta hisobi bilan bir xil, xarajatlari ayirilgan")}</div></div>
-        <span className="grow" /><ExportButton build={report} disabled={!data} /></div>
+        <span className="grow" />{canDo(user, 'orders.profit', 'export') && <ExportButton build={report} disabled={!data} />}</div>
       <div className="prof-bar">
         <div className="segmented" role="group" aria-label={t('Holat')}>
           {STATES.map(([k, l]) => <button type="button" key={k} aria-pressed={f.state === k} className={f.state === k ? 'active' : ''} onClick={() => setF({ ...f, state: k })}>{l}</button>)}
@@ -99,7 +102,7 @@ export default function OrdersProfit() {
             </tr></thead>
             <tbody>
               {pageRows.map((r) => (
-                <tr key={r.id} className="clickable" onClick={() => nav(`/orders/${r.id}?tab=estimate`)}>
+                <tr key={r.id} className={openOrder ? 'clickable' : ''} onClick={() => openOrder && nav(`/orders/${r.id}?tab=estimate`)}>
                   <td><a href={`/orders/${r.id}?tab=estimate`} className="bold" onClick={(e) => { if (!e.ctrlKey && !e.metaKey) e.preventDefault(); else e.stopPropagation() }}>№{r.number}</a>
                     <div className="small muted nowrap">{dateTime(r.date, r.time)}</div></td>
                   <td className="prof-name">{r.client}</td>

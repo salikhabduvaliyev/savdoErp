@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { canCreate, canDelete, canEdit, useAuth, can, canDo } from '../../auth'
 import { CustomFieldFilter, CustomFieldsManager, formatExtra, useCustomFields } from '../../components/CustomFields'
 import { ExportMenu, ImportMenu } from '../../components/Export'
 import EntityForm from '../../components/EntityForm'
@@ -107,7 +107,8 @@ export default function CounterpartiesPage() {
   const rows = (data || []).filter((r) => !f.debt || nz(r.receivable) || nz(r.payable))
   const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f))
   const sum = (key) => rows.reduce((a, r) => ({ UZS: a.UZS + Number(r[key]?.UZS || 0), USD: a.USD + Number(r[key]?.USD || 0) }), { UZS: 0, USD: 0 })
-  const show = view.show
+  const seeDebt = can(user, 'counterparties.balance')
+  const show = (k) => (seeDebt || !['receivable', 'payable'].includes(k)) && view.show(k)
 
   const remove = async (item) => {
     if (!await confirmDialog(t('"{n}" o\'chirilsinmi?', { n: item.name }))) return
@@ -129,12 +130,12 @@ export default function CounterpartiesPage() {
           <div className="page-sub">{t('Mijozlar, yetkazuvchilar, dilerlar — guruhlar bo\'yicha')}</div>
         </div>
         <span className="grow" />
-        {canCreate(user, 'counterparties') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')}
+        {canDo(user, 'counterparties', 'import') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')}
           onDone={() => setStamp((s) => s + 1)} />}
-        <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />
-        {canEdit(user, 'counterparties') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}
+        {canDo(user, 'counterparties', 'export') && <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />}
+        {canEdit(user, 'counterparties.groups') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}
         {canCreate(user, 'counterparties') && <button className="btn primary" onClick={() => nav('/counterparties/new')}>+ {t('Kontragent')}</button>}
-        <PageSettings view={view} extra={canEdit(user, 'settings') && (
+        <PageSettings view={view} extra={canEdit(user, 'settings.fields') && (
           <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>
         )} />
       </div>
@@ -142,8 +143,8 @@ export default function CounterpartiesPage() {
       {show('stats') && (
         <div className="stats">
           <Stat label={t('Kontragentlar')} value={rows.length} />
-          <Stat label={t('Bizga qarzi (debitor)')} bag={sum('receivable')} />
-          <Stat label={t('Bizning qarzimiz (kreditor)')} bag={sum('payable')} />
+          {seeDebt && <Stat label={t('Bizga qarzi (debitor)')} bag={sum('receivable')} />}
+          {seeDebt && <Stat label={t('Bizning qarzimiz (kreditor)')} bag={sum('payable')} />}
         </div>
       )}
 
@@ -175,7 +176,7 @@ export default function CounterpartiesPage() {
             {fields.filter((x) => x.filterable).map((x) => (
               <CustomFieldFilter key={x.id} f={x} value={xf[x.key]} users={users.data || []} onChange={(v) => setXf({ ...xf, [x.key]: v })} />
             ))}
-            <button className={'chip' + (f.debt ? ' on' : '')} onClick={() => setF({ ...f, debt: !f.debt })}>{t('Qarzi borlar')}</button>
+            {seeDebt && <button className={'chip' + (f.debt ? ' on' : '')} onClick={() => setF({ ...f, debt: !f.debt })}>{t('Qarzi borlar')}</button>}
           </div>
         )}
         {!data ? <Loading error={error} /> : (
@@ -225,8 +226,8 @@ export default function CounterpartiesPage() {
         )}
         {pager}
       </div>
-      <div className="legend"><span>{t('Manfiy (yashil) qarz — avans (ortiqcha to\'lov).')}</span><span>{t("Hujjatlarda ishlatilgan kontragentni o'chirib bo'lmaydi — nofaol qiling.")}</span></div>
-      {manage && <GroupsManager editable={canEdit(user, 'counterparties')} onClose={() => setManage(false)} onChanged={() => setStamp((s) => s + 1)} />}
+      <div className="legend">{seeDebt && <span>{t('Manfiy (yashil) qarz — avans (ortiqcha to\'lov).')}</span>}<span>{t("Hujjatlarda ishlatilgan kontragentni o'chirib bo'lmaydi — nofaol qiling.")}</span></div>
+      {manage && <GroupsManager editable={canEdit(user, 'counterparties.groups')} onClose={() => setManage(false)} onChanged={() => setStamp((s) => s + 1)} />}
       {fieldsMgr && (
         <Modal title={t("Qo'shimcha maydonlar")} onClose={() => { setFieldsMgr(false); setStamp((s) => s + 1) }} wide>
           <CustomFieldsManager entity="counterparty" />

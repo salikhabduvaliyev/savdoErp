@@ -1,11 +1,13 @@
-"""Modul bo'yicha huquqlar + kompaniya konteksti + obuna tekshiruvi.
+"""Huquqlar (accounts/access.py daraxti) + kompaniya konteksti + obuna tekshiruvi.
 
-Rol har bir modulga: view / create / edit / delete (+ scope: all | own).
-
-ViewSet'da:   module = "orders"            (yoki bir nechta: ("company", "hr") — istalgani yetarli)
+ViewSet'da:   module = "orders"            sahifa yoki qism kaliti (bir nechta: ("hr.kpi", "hr.give") — istalgani yetarli);
+                                           "kalit:amal" — amal aniq ko'rsatilgan, masalan "orders.payments:create"
+              read_also = ("orders",)      shu kalitlarni ko'ra oladigan ham o'qiy oladi (tanlash, bog'liq ma'lumot uchun)
               public_read = True           (ma'lumotnoma: o'qish kompaniyaning hamma xodimiga ochiq)
-              action_perms = {"set_status": "edit"}  (maxsus amallar; standart — POST/PUT/PATCH → edit)
-api_view'da:  @permission_classes([module_perm("finance")])
+              action_perms = {"files": {"GET": "orders.files:view", "POST": "orders.files:create"},
+                              "set_status": "orders.status:edit", "cancel": "edit", "pay": ("a:create", "b:create")}
+api_view'da:  @permission_classes([module_perm("finance.pnl")])
+Foydalanuvchi va rollar: CompanyAdmin — faqat kompaniya egasi va Administrator.
 """
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
@@ -30,6 +32,8 @@ def _modules(value):
 def activate_tenant(request):
     """Foydalanuvchi kompaniyasi va tanlangan filialni kontekstga o'rnatadi."""
     user = request.user
+    if hasattr(user, "reset_access"):
+        user.reset_access()  # huquqlar har so'rovda bazadagi roldan olinadi
     if not user or not user.is_authenticated or not user.company_id:
         set_context(None, None)
         from apps.core.audit import set_user
@@ -48,17 +52,17 @@ def activate_tenant(request):
     raw = request.META.get(BRANCH_HEADER)
     if raw and raw.isdigit():
         branch_id = int(raw)
-        allowed = user.allowed_branch_ids()
-        if allowed is not None and branch_id not in allowed:
+        own = user.allowed_branch_ids()
+        if own is not None and branch_id not in own:
             raise PermissionDenied("Bu filialga ruxsatingiz yo'q")
         from apps.core.models import Branch
 
         if not Branch.all_objects.filter(pk=branch_id, company_id=user.company_id).exists():
             branch_id = None
     else:
-        allowed = user.allowed_branch_ids()
-        if allowed and len(allowed) == 1:
-            branch_id = allowed[0]
+        own = user.allowed_branch_ids()
+        if own:  # filiali cheklangan foydalanuvchi "hamma filial"ni ko'rmaydi — birinchi ruxsat etilgani
+            branch_id = own[0]
     set_context(user.company_id, branch_id)
     request.branch_id = branch_id
     from apps.core.audit import set_user
@@ -67,17 +71,29 @@ def activate_tenant(request):
 
 
 def required_action(request, view):
+    """Kerakli amal: "edit" yoki aniq "kalit:amal" (bir nechta bo'lsa — istalgani)."""
+    action = getattr(view, "action", None)
+    custom = (getattr(view, "action_perms", None) or {}).get(action)
+    if isinstance(custom, dict):  # bitta manzilda o'qish va yozish
+        custom = custom.get("GET" if request.method in SAFE_METHODS else request.method)
+    if custom:
+        return custom
     if request.method in SAFE_METHODS:
         return "view"
-    action = getattr(view, "action", None)
-    custom = getattr(view, "action_perms", {}) or {}
-    if action in custom:
-        return custom[action]
     if action == "create":
         return "create"
     if action == "destroy" or request.method == "DELETE":
         return "delete"
     return "edit"
+
+
+def allowed(user, spec, act):
+    """spec — "kalit" (amal: act) yoki "kalit:amal"; ro'yxat bo'lsa — istalgani yetarli."""
+    for one in _modules(spec):
+        key, _, own = one.partition(":")
+        if user.can(key, own or act):
+            return True
+    return False
 
 
 class ModulePermission(BasePermission):
@@ -96,14 +112,19 @@ class ModulePermission(BasePermission):
         act = required_action(request, view)
         if act == "view" and getattr(view, "public_read", False):
             return True
-        return any(user.can(m, act) for m in modules)
+        if isinstance(act, tuple) or ":" in act:
+            return allowed(user, act, "")
+        if act == "view" and allowed(user, getattr(view, "read_also", ()), "view"):
+            return True
+        return allowed(user, modules, act)
 
 
-def module_perm(module, public_read=False, action=None):
+def module_perm(module, public_read=False, action=None, read_also=()):
     class _Perm(ModulePermission):
         def has_permission(self, request, view):
             view.module = module
             view.public_read = public_read
+            view.read_also = read_also
             if action:
                 view.action_perms = {getattr(view, "action", None): action}
             return super().has_permission(request, view)
@@ -112,29 +133,66 @@ def module_perm(module, public_read=False, action=None):
     return _Perm
 
 
+class CompanyAdmin(BasePermission):
+    """Foydalanuvchilar va rollar: faqat kompaniya egasi va Administrator."""
+
+    message = "Foydalanuvchi va rollarni faqat kompaniya egasi va Administrator boshqaradi"
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        activate_tenant(request)
+        return request.user.is_company_admin
+
+
+def user_of(request):
+    """Huquqi tekshiriladigan foydalanuvchi; so'rovsiz (ichki hisob) — None: cheklanmaydi."""
+    user = getattr(request, "user", None)
+    return user if user is not None and user.is_authenticated and user.company_id else None
+
+
+def sees(request, key, act="view"):
+    """Javobda shu qismni ko'rsatish mumkinmi."""
+    user = user_of(request)
+    return user is None or user.can(key, act)
+
+
+def need(request, spec, message=None):
+    if not allowed(request.user, spec, "view"):
+        raise PermissionDenied(message or ModulePermission.message)
+
+
 NO_PROFIT = "Foyda va tannarxni ko'rish huquqingiz yo'q"
 
 
-def can_see_profit(request):
-    return bool(request and request.user.can_view("profit"))
+def can_see_profit(request, key="orders.profit"):
+    return bool(request and request.user.can_view(key))
 
 
-def require_profit(request):
-    if not can_see_profit(request):
+def require_profit(request, key="orders.profit"):
+    if not can_see_profit(request, key):
         raise PermissionDenied(NO_PROFIT)
 
 
-def guard_profit_role(actor, role):
-    """Foydani ko'radigan rolni faqat foydani ko'ra oladigan odam (rahbar) bera oladi."""
-    from .models import normalize_permissions
+def _profit_keys(role):
+    from .access import PROFIT_KEYS, normalize
 
-    if role is not None and normalize_permissions(role.permissions)["profit"]["view"] and not actor.can_view("profit"):
+    perms = normalize(role.permissions, role.own_department_only)
+    return {k for k in PROFIT_KEYS if perms[k]["view"]}
+
+
+def guard_profit_role(actor, role):
+    """Foydani ko'rsatadigan rolni faqat shu foydani o'zi ko'ra oladigan odam bera oladi."""
+    if role is not None and any(not actor.can_view(k) for k in _profit_keys(role)):
         raise PermissionDenied("Foydani ko'radigan rolni faqat rahbar biriktira oladi")
 
 
 def guard_profit_account(actor, target):
     """Foydani ko'ra oladigan hisobni (rahbar) huquqi yo'q xodim o'zgartira olmaydi: login, parol, rol, bloklash."""
-    if target is not None and target.pk and target.pk != actor.pk and target.can_view("profit") and not actor.can_view("profit"):
+    from .access import PROFIT_KEYS
+
+    if target is not None and target.pk and target.pk != actor.pk and any(
+            target.can_view(k) and not actor.can_view(k) for k in PROFIT_KEYS):
         raise PermissionDenied("Rahbar hisobini faqat foydani ko'rish huquqi bor foydalanuvchi o'zgartira oladi")
 
 

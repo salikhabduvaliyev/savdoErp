@@ -43,7 +43,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
   const [busy, setBusy] = useState(false)
   const [imp, setImp] = useState(null)
   const fileRef = useRef(null)
-  const editable = id ? canEdit(user, 'production') : canCreate(user, 'production')
+  const editable = id ? canEdit(user, 'production.processes') : canCreate(user, 'production.processes')
 
   const set = (k, val) => { setV((x) => ({ ...x, [k]: val })); setDirty(true) }
   const setRow = (k, patch) => { setRows((rs) => rs.map((r) => (r.key === k ? { ...r, ...patch } : r))); setDirty(true) }
@@ -140,13 +140,13 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
         <button type="button" className="btn" disabled={!canSave} onClick={() => save(true)}>{t('Saqlash va yopish')}</button>
         <button type="button" className="btn" onClick={close}>{t('Yopish')}</button>
         <DropMenu label={t('Yaratish')} icon="plus" items={[
-          [t('Ishlab chiqarish buyurtmasi'), makeProdOrder, !id || dirty || !canCreate(user, 'production')],
+          [t('Ishlab chiqarish buyurtmasi'), makeProdOrder, !id || dirty || !canCreate(user, 'production.processes')],
         ]} />
         <DropMenu label={t('Pechat')} icon="print" items={[[t('Texnologik karta'), print]]} />
         <span className="grow" />
         {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}
         <label className="check posted-check"><input type="checkbox" checked={v.is_active} disabled={!editable} onChange={(e) => set('is_active', e.target.checked)} /> {t('Faol')}</label>
-        {id && canDelete(user, 'production') && <button type="button" className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
+        {id && canDelete(user, 'production.processes') && <button type="button" className="icon-act danger" title={t("O'chirish")} onClick={remove}><Icon name="delete" size={18} /></button>}
       </>}
     >
       <div className="doc-titlebar"><h1>{t('Texnologik karta')}</h1></div>

@@ -18,7 +18,7 @@ function fileSize(n) {
 }
 
 /* ---------------- Fayllar (PDF, Word, chizma ...) ---------------- */
-export function OrderFiles({ orderId, base = `/orders/${orderId}`, editable, onChanged }) {
+export function OrderFiles({ orderId, base = `/orders/${orderId}`, rights, onChanged }) {
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch(`${base}/files/`, { stamp })
   const [busy, setBusy] = useState(false)
@@ -49,7 +49,7 @@ export function OrderFiles({ orderId, base = `/orders/${orderId}`, editable, onC
     <div className="table-wrap">
       <div className="table-toolbar">
         <b>{tr('Biriktirilgan fayllar')}</b><span style={{ flex: 1 }} />
-        {editable && (
+        {rights.create && (
           <>
             <input ref={input} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.dwg,.dxf,.zip"
               onChange={(e) => upload(e.target.files)} />
@@ -68,7 +68,7 @@ export function OrderFiles({ orderId, base = `/orders/${orderId}`, editable, onC
               <td className="num muted small">{fileSize(f.size)}</td>
               <td className="small">{f.uploaded_by || '—'}</td>
               <td className="small dt-cell">{dateTime(f.created_at)}</td>
-              <td className="num">{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(f)} />}</td>
+              <td className="num">{rights.remove && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(f)} />}</td>
             </tr>
           ))}
           {!data.length && <tr><td colSpan={5} className="empty">{tr("Fayl yo'q — chizma, PDF yoki Word faylni biriktiring; ishlab chiqarishda ishchilarga ham ko'rinadi")}</td></tr>}

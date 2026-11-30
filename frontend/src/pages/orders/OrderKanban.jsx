@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
+import { can, canEdit, useAuth } from '../../auth'
 import { Loading, MoneyBag, Progress, toast, useFetch } from '../../components/ui'
 import { money, shortDate } from '../../format'
 import { t } from '../../i18n'
 
 export default function OrderKanban({ stamp }) {
+  const { user } = useAuth()
+  const seeMoney = can(user, 'orders.amount')
+  const canMove = canEdit(user, 'orders.status')
   const nav = useNavigate()
   const { data, error, reload, setData } = useFetch('/orders/kanban/', { stamp })
   const [over, setOver] = useState(null)
@@ -48,19 +52,19 @@ export default function OrderKanban({ stamp }) {
             <div className="kcol-head" style={{ borderTop: `3px solid ${col.color}` }}>
               <h3>{t(col.label)}</h3>
               <div className="sub">
-                {col.count} ta{col.count > 0 && <> · <MoneyBag bag={col.total} inline /></>}
+                {col.count} ta{seeMoney && col.count > 0 && <> · <MoneyBag bag={col.total} inline /></>}
               </div>
             </div>
             {col.cards.map((o) => (
               <div
                 key={o.id}
                 className={'kcard' + (o.is_overdue ? ' overdue' : '')}
-                draggable
+                draggable={canMove}
                 onDragStart={(e) => e.dataTransfer.setData('text/plain', String(o.id))}
                 onClick={() => nav(`/orders/${o.id}`)}
               >
                 <b>{o.number}</b> · {o.client_name}
-                <div>{money(o.amount, o.currency)}</div>
+                {seeMoney && <div>{money(o.amount, o.currency)}</div>}
                 <div className="small">
                   {o.is_overdue && <span className="red">Kechikkan {o.overdue_days} kun · </span>}
                   {o.stage ? o.stage : `Muddat: ${shortDate(o.plan_date)}`}
@@ -73,8 +77,8 @@ export default function OrderKanban({ stamp }) {
         ))}
       </div>
       <div className="legend">
-        <span>{t("Kartochkani ustunlar orasida sudrab status o'zgartiriladi.")}</span>
-        <span>{t("Ustun tepasida soni va jami summa valyuta bo'yicha alohida.")}</span>
+        {canMove && <span>{t("Kartochkani ustunlar orasida sudrab status o'zgartiriladi.")}</span>}
+        {seeMoney && <span>{t("Ustun tepasida soni va jami summa valyuta bo'yicha alohida.")}</span>}
         <span>{t("\"Topshirildi\" ustunida oxirgi 14 kun.")}</span>
       </div>
     </>

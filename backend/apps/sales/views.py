@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from apps.core.models import Branch
 from apps.core.money import MoneyBag
+from apps.accounts.scope import visible_orders, visible_sales
 from apps.core.tenancy import current_branch_id
 
 from . import services
@@ -46,8 +47,8 @@ class SaleViewSet(viewsets.ModelViewSet):
     filterset_class = SaleFilter
     search_fields = ["=number", "client__name", "note"]
     ordering_fields = ["number", "date"]
-    action_perms = {"from_order": "create", "complete": "post", "cancel": "post", "unpost": "post", "pay": "edit", "bulk": "view",
-                    "profitability": "view"}
+    action_perms = {"from_order": "create", "complete": "post", "cancel": "post", "unpost": "post", "bulk": "view",
+                    "pay": "sales.payments:create", "payments": "sales.payments:view", "profitability": "sales.profit:view"}
 
     def get_serializer_class(self):
         return SaleListSerializer if self.action == "list" else SaleSerializer
@@ -55,13 +56,7 @@ class SaleViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = with_totals(Sale.objects.select_related("client", "branch", "warehouse", "seller__employee", "order", "price_type")
                          .prefetch_related("items__product", "items__order"))
-        bid = current_branch_id()
-        if bid:
-            qs = qs.filter(branch_id=bid)
-        user = self.request.user
-        if user.scope("sales") == "own":
-            qs = qs.filter(Q(seller=user) | Q(created_by=user))
-        return qs
+        return visible_sales(self.request.user, qs)
 
     def list(self, request, *args, **kwargs):
         from apps.core.paging import page_slice
@@ -103,7 +98,9 @@ class SaleViewSet(viewsets.ModelViewSet):
         """Tayyor buyurtmadan sotuv: {order: id}"""
         from apps.orders.models import Order
 
-        order = Order.objects.filter(pk=request.data.get("order")).first()
+        # buyurtmalar yopiq bo'lsa ham sotuvchi buyurtmani sotishi mumkin; ochiq bo'lsa — faqat o'z doirasidagisini
+        orders = visible_orders(request.user) if request.user.can_view("orders") else Order.objects.all()
+        order = orders.filter(pk=request.data.get("order")).first()
         if not order:
             raise serializers.ValidationError({"order": "Buyurtma topilmadi"})
         if "items" in request.data:
@@ -182,7 +179,7 @@ class SaleViewSet(viewsets.ModelViewSet):
         from apps.accounts.permissions import require_profit
         from apps.core.currency import company_base_currency
 
-        require_profit(request)
+        require_profit(request, "sales.profit")
         p = request.query_params
         today = timezone.localdate()
         d1 = date_cls.fromisoformat(p["date_from"]) if p.get("date_from") else today.replace(day=1)
@@ -203,6 +200,9 @@ class SaleViewSet(viewsets.ModelViewSet):
 
         sale = self.get_object()
         account = Account.objects.filter(pk=request.data.get("account"), is_active=True).first()
+        ids = request.user.account_ids()
+        if account and ids is not None and account.pk not in ids:
+            account = None
         if not account:
             raise serializers.ValidationError({"account": "Kassa/hisobni tanlang"})
         try:

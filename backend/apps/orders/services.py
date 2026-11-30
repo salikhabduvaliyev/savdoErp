@@ -424,6 +424,13 @@ def is_contract_field(f):
                                             "муддат", "muddat", "срок")))
 
 
+def contract_keys():
+    """Shartnoma summasi yoziladigan maydon(lar) kaliti."""
+    from apps.core.models import CustomField
+
+    return [f.key for f in CustomField.objects.filter(entity="order", type="number") if is_contract_field(f)]
+
+
 def has_contract_field():
     """Kompaniyada "Шартнома суммаси" maydoni bormi — bo'lsa buyurtma summasi faqat shundan olinadi."""
     from apps.core.models import CustomField
@@ -485,17 +492,9 @@ def order_kv(order, fields=None):
 
 def orders_for_user(user):
     """Foydalanuvchi ko'ra oladigan buyurtmalar (filial va "faqat o'ziniki" huquqi bilan)."""
-    from django.db.models import Q
+    from apps.accounts.scope import visible_orders
 
-    from apps.core.tenancy import current_branch_id
-
-    qs = Order.objects.all()
-    bid = current_branch_id()
-    if bid:
-        qs = qs.filter(branch_id=bid)
-    if user.scope("orders") == "own":
-        qs = qs.filter(Q(manager=user) | Q(operator=user) | Q(created_by=user))
-    return qs
+    return visible_orders(user)
 
 
 def file_rows(files, request):

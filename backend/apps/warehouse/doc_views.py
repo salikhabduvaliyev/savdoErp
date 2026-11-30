@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.permissions import module_perm
+from apps.accounts.scope import visible_sales
 from apps.core.money import MoneyBag, q2
 from apps.core.tenancy import current_branch_id
 
@@ -368,9 +369,9 @@ class StockDocViewSet(viewsets.ModelViewSet):
         """Sotuvdan mijoz qaytarishi (qoralama): sotuvdagi tovar pozitsiyalari."""
         from apps.sales.models import Sale
 
-        if not request.user.can("sales", "create"):
+        if not request.user.can("sales_returns", "create"):
             raise PermissionDenied("Huquq yo'q")
-        sale = Sale.objects.filter(pk=request.data.get("sale"), status=Sale.Status.COMPLETED).first()
+        sale = visible_sales(request.user).filter(pk=request.data.get("sale"), status=Sale.Status.COMPLETED).first()
         if not sale:
             raise ValidationError({"detail": "Faqat yakunlangan sotuvdan qaytarish qilinadi"})
         with transaction.atomic():
@@ -387,14 +388,14 @@ from rest_framework.decorators import api_view, permission_classes  # noqa: E402
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("warehouse")])
+@permission_classes([module_perm("warehouse.turnover")])
 def turnover(request):
     from .turnover import turnover_rows
     return Response(turnover_rows(request.query_params))
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("warehouse")])
+@permission_classes([module_perm("warehouse.turnover")])
 def turnover_moves(request):
     from .turnover import material_moves
     if not request.query_params.get("material"):

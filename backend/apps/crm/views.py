@@ -7,6 +7,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
+from apps.accounts.permissions import allowed, sees
+from apps.accounts.scope import scope_q, visible_orders, visible_sales, visible_transactions
 from apps.core.importer import ImportExportMixin
 
 from .excel import CounterpartyTable
@@ -52,6 +54,16 @@ class CounterpartySerializer(serializers.ModelSerializer):
                   "email", "address", "contact_person", "inn", "bank_name", "bank_mfo", "bank_account", "source",
                   "supplies", "price_type", "price_type_name", "note", "is_active", "extra", "created_at", "orders_count"]
 
+    # kontragentlar yopiq foydalanuvchiga tanlash uchun yetarli ma'lumot
+    BRIEF = ("id", "name", "code", "kind", "kind_display", "groups", "group_list", "is_client", "is_supplier", "phone",
+             "price_type", "price_type_name", "is_active")
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if not hasattr(self, "_brief"):
+            self._brief = not sees(self.context.get("request"), "counterparties")
+        return {k: data[k] for k in self.BRIEF} if self._brief else data
+
     def get_group_list(self, obj):
         return [{"id": g.id, "name": g.name, "color": g.color} for g in obj.groups.all()]
 
@@ -88,7 +100,8 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """?role=client|supplier  ?with_debt=1"""
 
     table_class = CounterpartyTable
-    action_perms = {"import_file": "create"}
+    action_perms = {"import_file": "import", "import_template": "import", "export_file": "export",
+                    "card": "counterparties:view", "retrieve": "counterparties:view"}
     serializer_class = CounterpartySerializer
     module = "counterparties"
     public_read = True  # tanlash ro'yxatlari (buyurtma, sotuv, ombor, moliya) uchun
@@ -101,6 +114,9 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
         qs = (Counterparty.objects.annotate(orders_count=Count("orders", filter=~Q(orders__status="cancelled"), distinct=True))
               .select_related("status", "owner", "price_type").prefetch_related("groups"))
         p = self.request.query_params
+        user = self.request.user
+        if user.can_view("counterparties"):  # yopiq bo'lsa — tanlash ro'yxati uchun qisqa ma'lumot (serializer)
+            qs = qs.filter(scope_q(user, "counterparties", ("owner",)))
         if p.get("group"):
             qs = qs.filter(groups__id__in=p["group"].split(",")).distinct()
         if p.get("status"):
@@ -114,7 +130,7 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         rows = self.get_serializer(self.filter_queryset(self.get_queryset()), many=True).data
-        if request.query_params.get("with_debt") in ("1", "true") and request.user.can_view("counterparties"):
+        if request.query_params.get("with_debt") in ("1", "true") and request.user.can_view("counterparties.balance"):
             # Sof balans (o'zaro hisob-kitob): kontragent ham mijoz, ham yetkazuvchi bo'lsa — qarzlar bir-biridan ayriladi.
             # Manfiy — u bizga qarzdor (receivable), musbat — biz unga qarzdormiz (payable).
             net = net_balances()
@@ -124,6 +140,8 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
 
     def export_rows(self):
         """Ro'yxatdagi filtrlar (?debt=1 — faqat qarzi borlar), qarzlari bilan."""
+        if not sees(self.request, "counterparties.balance"):
+            return super().export_rows()
         net, rows = net_balances(), []
         for o in super().export_rows():
             _bal, o._receivable, o._payable = split_balance(net.get(o.pk, {}))
@@ -140,8 +158,6 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["get"])
     def card(self, request, pk=None):
         """Kontragent kartasi: buyurtmalar, sotuvlar, kirimlar, to'lovlar."""
-        if not request.user.can_view("counterparties"):
-            raise PermissionDenied()
         from apps.finance.models import Transaction
         from apps.finance.views import TransactionSerializer
         from apps.orders.serializers import OrderSerializer
@@ -152,17 +168,28 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
         from apps.warehouse.views import StockMoveSerializer
 
         cp = self.get_object()
-        orders = list(with_paid(cp.orders.select_related("client", "manager", "operator").prefetch_related("tasks__department")))
-        sales = Sale.objects.filter(client=cp).select_related("client", "warehouse", "branch", "created_by")[:100]
-        moves = StockMove.objects.filter(supplier=cp).select_related("material", "warehouse", "to_warehouse", "supplier", "order")[:100]
-        txs = Transaction.objects.filter(Q(client=cp) | Q(supplier=cp)).select_related(
-            "account", "order", "sale", "client", "supplier", "category")[:200]
+        # har bir ro'yxat — foydalanuvchining o'sha bo'limdagi huquqi va ko'rish doirasi bo'yicha
+        user, docs, stats = request.user, sees(request, "counterparties.docs"), sees(request, "counterparties.stats")
+        ctx = self.get_serializer_context()
+        any_docs = docs or stats
+        orders = list(visible_orders(user, with_paid(cp.orders.select_related("client", "manager", "operator")
+                                                     .prefetch_related("tasks__department")))) if any_docs else []
+        sales = list(visible_sales(user, Sale.objects.filter(client=cp).select_related("client", "warehouse", "branch", "created_by"))[:100]) \
+            if any_docs else []
+        moves, txs = [], []
+        if docs and allowed(user, ("warehouse.moves", "supplies", "products.history"), "view"):
+            moves = StockMove.objects.filter(supplier=cp).select_related("material", "warehouse", "to_warehouse", "supplier", "order")[:100]
+        if docs:
+            txs = visible_transactions(user, Transaction.objects.filter(Q(client=cp) | Q(supplier=cp)).select_related(
+                "account", "order", "sale", "client", "supplier", "category"))[:200]
         return Response({
-            "notes": NoteSerializer(cp.notes.select_related("created_by")[:100], many=True).data,
+            "notes": NoteSerializer(cp.notes.select_related("created_by")[:100], many=True).data
+            if sees(request, "counterparties.events") else [],
             "counterparty": self.get_serializer(cp).data,
-            "orders": OrderSerializer(orders, many=True).data,
-            "order_totals": totals(orders),
-            "sales": SaleListSerializer(sales, many=True).data,
+            "orders": OrderSerializer(orders, many=True, context=ctx).data if docs else [],
+            "order_totals": totals(orders) if stats and sees(request, "orders.amount") else None,
+            "orders_count": len(orders), "sales_count": len(sales),
+            "sales": SaleListSerializer(sales if docs else [], many=True).data,
             "moves": StockMoveSerializer(moves, many=True).data,
             "transactions": TransactionSerializer(txs, many=True).data,
         })
@@ -170,7 +197,7 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
 
 class GroupViewSet(viewsets.ModelViewSet):
     serializer_class = GroupSerializer
-    module = "counterparties"
+    module = "counterparties.groups"
     public_read = True
 
     def get_queryset(self):
@@ -179,7 +206,7 @@ class GroupViewSet(viewsets.ModelViewSet):
 
 class StatusViewSet(viewsets.ModelViewSet):
     serializer_class = StatusSerializer
-    module = "counterparties"
+    module = "counterparties.groups"
     public_read = True
 
     def get_queryset(self):
@@ -188,17 +215,27 @@ class StatusViewSet(viewsets.ModelViewSet):
 
 class NoteViewSet(viewsets.ModelViewSet):
     serializer_class = NoteSerializer
-    module = "counterparties"
+    module = "counterparties.events"
     filterset_fields = ["counterparty"]
-    action_perms = {"create": "view"}  # izoh yozish uchun ko'rish huquqi yetarli
+    # o'z yozuvini o'chirish yoki tuzatish uchun yozish huquqi yetarli (boshqalarnikini — perform_* tekshiradi)
+    action_perms = {"update": "create", "partial_update": "create", "destroy": ("counterparties.events:create", "counterparties.events:delete")}
 
     def get_queryset(self):
-        return CounterpartyNote.objects.select_related("created_by")
+        cps = Counterparty.objects.filter(scope_q(self.request.user, "counterparties", ("owner",)))
+        return CounterpartyNote.objects.filter(counterparty__in=cps.values("pk")).select_related("created_by")
 
     def perform_create(self, serializer):
+        cp = serializer.validated_data["counterparty"]
+        if not Counterparty.objects.filter(scope_q(self.request.user, "counterparties", ("owner",)), pk=cp.pk).exists():
+            raise PermissionDenied()
         serializer.save(created_by=self.request.user)
 
+    def perform_update(self, serializer):
+        if serializer.instance.created_by_id != self.request.user.id:
+            raise PermissionDenied("Faqat o'z izohingizni tuzata olasiz")
+        serializer.save(counterparty=serializer.instance.counterparty)
+
     def perform_destroy(self, instance):
-        if instance.created_by_id != self.request.user.id and not self.request.user.can("counterparties", "delete"):
+        if instance.created_by_id != self.request.user.id and not self.request.user.can("counterparties.events", "delete"):
             raise PermissionDenied("Faqat o'z izohingizni o'chira olasiz")
         instance.delete()

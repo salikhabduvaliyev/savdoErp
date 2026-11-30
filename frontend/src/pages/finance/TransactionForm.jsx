@@ -66,7 +66,7 @@ export default function TransactionForm({ kind = 'client_payment', order, onClos
           <select {...bind('account')} required>
             <option value="">{t("— tanlang —")}</option>
             {(accounts.data || []).filter((a) => a.is_active).map((a) => (
-              <option key={a.id} value={a.id}>{a.name} — {money(a.balance, a.currency)}</option>
+              <option key={a.id} value={a.id}>{a.name}{a.balance !== null && ` — ${money(a.balance, a.currency)}`}</option>
             ))}
           </select>
         </Field>

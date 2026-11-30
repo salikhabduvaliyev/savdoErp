@@ -876,7 +876,7 @@ class StockDocTests(TestCase):
 
     def test_doc_level_permissions_and_post(self):
         """MoySklad huquqlari: hujjat turi bo'yicha; "O'tkazish" huquqisiz — qoralama; eski "purchases" kaliti meros."""
-        from apps.accounts.models import normalize_permissions
+        from apps.accounts.access import normalize
 
         with tenant_context(self.c):
             role = Role.objects.create(code="sklad2", name="Omborchi 2", permissions={
@@ -893,7 +893,7 @@ class StockDocTests(TestCase):
         # boshqa hujjat turi (hisobdan chiqarish) — umuman ko'rinmaydi
         self.assertEqual(api.get("/api/warehouse/docs/?type=loss").status_code, 403)
         # eski format: "purchases" → yangi kalitlarga meros, post = edit
-        p = normalize_permissions({"purchases": {"view": True, "create": True, "edit": True, "delete": False}})
+        p = normalize({"purchases": {"view": True, "create": True, "edit": True, "delete": False}})
         self.assertTrue(p["supplies"]["post"] and p["purchase_returns"]["view"])
 
     def test_sale_unpost_edit_delete_and_profitability(self):
@@ -2817,7 +2817,7 @@ class StageBoardAndScheduleTests(Base):
         from apps.hr.models import Employee, PieceworkEntry
         from apps.production.services import _job_from_stages
 
-        role = Role.objects.create(code="worker", name="Ishchi", own_department_only=True,
+        role = Role.objects.create(code="worker9", name="Ishchi 9", own_department_only=True,
                                    permissions={"production": {"view": True, "create": True, "edit": True}})
         user = User.objects.create_user(username="ishchi1", password="Parol12345!", company=self.company, role=role, department=self.dep)
         me = Employee.objects.create(full_name="Men", user=user, department=self.dep)
@@ -2982,13 +2982,13 @@ class ProfitPermissionTests(Base):
 
     def test_cannot_grant_to_self(self):
         api, own = self.api(self.admin), self.roles["admin"]
-        perms = {**own.permissions, "profit": {"view": True}}
+        perms = {**own.permissions, "orders.profit": {"view": True}, "finance.pnl": {"view": True}}
         self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": perms}, format="json").status_code, 400)
         self.assertEqual(api.post("/api/auth/roles/", {"code": "x1", "name": "X1", "permissions": perms}, format="json").status_code, 400)
         director_role = self.roles["director"]
         for target in (self.admin, self.admin2):
             r = api.patch(f"/api/auth/users/{target.id}/", {"role": director_role.id}, format="json")
-            self.assertEqual(r.status_code, 403, r.content)
+            self.assertIn(r.status_code, (400, 403), r.content)  # 400 — o'z rolini o'zgartirish ham yopiq
         # rahbar hisobiga tegib bo'lmaydi
         for target in (self.director, self.owner):
             self.assertEqual(api.post(f"/api/auth/users/{target.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 403)
@@ -3008,9 +3008,10 @@ class ProfitPermissionTests(Base):
         # boshqa ishlar ishlaydi; rahbar esa huquqni bera oladi
         self.assertEqual(api.patch(f"/api/auth/roles/{own.id}/", {"permissions": own.permissions, "name": "Admin"}, format="json").status_code, 200)
         self.assertEqual(api.post(f"/api/auth/users/{self.admin2.id}/set_password/", {"password": "Yangi12345!"}, format="json").status_code, 200)
-        r = self.api(self.director).patch(f"/api/auth/roles/{own.id}/", {"permissions": {**perms, "profit": {"view": True, "edit": True}}},
-                                          format="json")
-        self.assertEqual((r.status_code, r.json()["permissions"]["profit"]["view"], r.json()["permissions"]["profit"]["edit"]),
+        self.assertEqual(self.api(self.director).get("/api/auth/roles/").status_code, 403)  # rollar — faqat ega va Administrator
+        r = self.api(self.owner).patch(f"/api/auth/roles/{own.id}/", {"permissions": {**perms, "orders.profit": {"view": True, "edit": True}}},
+                                       format="json")
+        self.assertEqual((r.status_code, r.json()["permissions"]["orders.profit"]["view"], r.json()["permissions"]["orders.profit"]["edit"]),
                          (200, True, False))
         self.assertEqual(self.api(self.admin).get("/api/orders/profit/").status_code, 200)
 
@@ -3498,14 +3499,14 @@ class ImportExportTests(Base):
         r = self.api.post(url + "import_file/", {"file": SimpleUploadedFile("a.xlsx", b"salom")}, format="multipart")
         self.assertEqual(r.status_code, 400)
         set_context(self.company.pk, None)
-        role = Role.objects.create(name="Ko'ruvchi X", permissions={"counterparties": {"view": True}})
+        role = Role.objects.create(name="Ko'ruvchi X", permissions={"counterparties": {"view": True, "export": True}})
         worker = User.objects.create_user("w1", password="x", company=self.company, role=role)
         self.api.force_authenticate(User.objects.get(pk=worker.pk))
         self.assertEqual(self.upload(url, [["Nomi"], ["Yangi"]], commit="1").status_code, 403)
         self.assertEqual(self.api.get(url + "export_file/").status_code, 200)
         self.assertEqual(self.api.get("/api/warehouse/products/export_file/").status_code, 403)  # tanlash ro'yxati ochiq, eksport emas
         set_context(self.company.pk, None)
-        role.permissions = {"counterparties": {"view": True, "create": True}}
+        role.permissions = {"counterparties": {"view": True, "create": True, "import": True}}
         role.save()
         self.api.force_authenticate(User.objects.get(pk=worker.pk))
         r = self.upload(url, [["Nomi", "Manzil"], ["Yangi", "A"], ["Mijoz B", "O'zgardi"]], commit="1").json()
@@ -3541,3 +3542,473 @@ class ImportExportTests(Base):
         self.api.force_authenticate(User.objects.get(pk=self.owner.pk))
         self.assertEqual(self.api.post("/api/core/export/", body, format="json").status_code, 200)  # muddat tugasa ham ko'rish va yuklab olish ochiq
         self.assertEqual(self.upload("/api/crm/counterparties/", [["Nomi"], ["A"]]).status_code, 402)
+
+
+class AccessTreeTests(Base):
+    """Rollar: dasturning o'z bo'limlari, ichki sahifalari va qismlari bo'yicha."""
+
+    def setUp(self):
+        super().setUp()
+        self.n = 0
+        self.acc = Account.objects.create(name="Kassa A", currency="UZS", opening_balance=1000)
+        self.acc2 = Account.objects.create(name="Kassa B", currency="UZS", opening_balance=5000)
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=1000))
+
+    def user(self, *roles, **kw):
+        """roles: {"kalit": "vce:own"} ko'rinishida (bir nechta — asosiy va qo'shimcha rollar)."""
+        from apps.accounts.access import letters
+
+        set_context(self.company.pk, None)
+        made = []
+        for spec in roles:
+            self.n += 1
+            made.append(spec if isinstance(spec, Role) else Role.objects.create(
+                code=f"t{self.n}", name=f"T{self.n}", permissions={k: letters(v) for k, v in spec.items()}))
+        self.n += 1
+        u = User.objects.create_user(f"user{self.n}", password="Parol12345!", company=self.company, role=made[0], **kw)
+        u.extra_roles.set(made[1:])
+        return u
+
+    def api(self, user):
+        api = APIClient()
+        api.force_authenticate(User.objects.get(pk=user.pk))
+        return api
+
+    def ctx(self):
+        set_context(self.company.pk, None)
+
+    # --- tuzilma
+    def test_every_endpoint_has_valid_permission(self):
+        """Har bir API manzili himoyalangan va faqat daraxtda bor kalit-amallarni ishlatadi."""
+        from django.urls import get_resolver
+        from rest_framework.permissions import AllowAny, IsAuthenticated
+
+        from apps.accounts.access import ACTIONS, NODES
+        from apps.accounts.permissions import CompanyAdmin, IsPlatformAdmin, ModulePermission, TenantUser
+
+        def walk(patterns, prefix=""):
+            for pt in patterns:
+                route = prefix + str(pt.pattern)
+                if hasattr(pt, "url_patterns"):
+                    yield from walk(pt.url_patterns, route)
+                else:
+                    yield route, pt.callback
+
+        def check(spec, where, need_act=False):
+            for one in (spec,) if isinstance(spec, str) else spec:
+                key, _, act = one.partition(":")
+                self.assertIn(key, NODES, where)
+                if need_act or act:
+                    self.assertIn(act, ACTIONS, where)
+                    node = NODES[key]
+                    ok = act in node.acts or (act == "view" and "view" not in node.acts) or (node.whole and act in ("create", "delete"))
+                    self.assertTrue(ok, (where, one))
+
+        # huquq bo'limiga bog'lanmagan manzillar: kirish, o'z profili, tanlash ro'yxatlari, platforma, hisobotni faylga aylantirish
+        free = {"me", "my_preferences", "change_own_password", "register", "LoginView", "ThrottledLogin", "TokenRefreshView", "RoleViewSet",
+                "UserViewSet", "modules", "user_lookup", "employee_lookup", "PlatformCompanyViewSet", "public_info", "meta", "export_table",
+                "APIRootView"}
+        seen = 0
+        for route, view in walk(get_resolver().url_patterns):
+            cls = getattr(view, "cls", None) or getattr(view, "view_class", None)
+            if not route.startswith("api/") or cls is None:
+                continue
+            name = cls.__name__
+            perms = getattr(cls, "permission_classes", [])
+            if name in free:
+                continue
+            self.assertTrue(perms, route)
+            seen += 1
+            names = [x.__name__ for x in perms]
+            if any(n.startswith("ModulePermission_") for n in names):
+                continue  # module_perm(...) kaliti pastda, matn bo'yicha tekshiriladi
+            self.assertTrue(any(issubclass(x, (ModulePermission, CompanyAdmin, TenantUser, IsPlatformAdmin)) for x in perms)
+                            and AllowAny not in perms and IsAuthenticated not in perms, (route, names))
+            module = cls.__dict__.get("module") if isinstance(cls.__dict__.get("module"), property) else getattr(cls, "module", None)
+            if isinstance(module, property):
+                continue  # ombor hujjatlari: turiga qarab
+            self.assertTrue(module, route)
+            check(module, route)
+            check(getattr(cls, "read_also", ()), route)
+            for act, spec in (getattr(cls, "action_perms", None) or {}).items():
+                for one in spec.values() if isinstance(spec, dict) else [spec]:
+                    if isinstance(one, tuple) or ":" in one:
+                        check(one, (route, act), need_act=True)
+                    else:
+                        self.assertIn(one, ACTIONS, (route, act))
+        self.assertGreater(seen, 100)
+
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        for f in root.rglob("*.py"):
+            if "migrations" in f.parts or f.name in ("tests.py", "access.py"):
+                continue
+            text = f.read_text(encoding="utf-8")
+            for m in re.finditer(r"(?:module_perm|can_view|can_edit|\.scope|\.can)\(\(?((?:\"[a-z_.]+\"(?:, )?)+)", text):
+                for key in re.findall(r"\"([a-z_.]+)\"", m.group(1)):
+                    self.assertTrue(key in NODES or key in ACTIONS, (f.name, m.group(0)))
+
+    def test_frontend_uses_known_keys(self):
+        """Frontenddagi can*/guard/NAV kalitlari ham shu daraxtdan."""
+        import re
+        from pathlib import Path
+
+        from apps.accounts.access import NODES
+
+        src = Path(__file__).resolve().parents[3] / "frontend" / "src"
+        if not src.exists():
+            self.skipTest("frontend yo'q")
+        found = set()
+        for f in src.rglob("*.jsx"):
+            text = f.read_text(encoding="utf-8")
+            for m in re.finditer(r"\b(?:can|canCreate|canEdit|canDelete|canPost|canDo|scopeOf)\(user, (\[[^\]]*\]|'[^']+')", text):
+                found |= {(k, f.name) for k in re.findall(r"'([a-z_.]+)'", m.group(1))}
+            for m in re.finditer(r"\b(?:perm|module): (\[[^\]]*\]|'[^']+')", text):
+                found |= {(k, f.name) for k in re.findall(r"'([a-z_.]+)'", m.group(1))}
+        self.assertEqual([x for x in found if x[0] not in NODES], [])
+        self.assertGreater(len(found), 40)
+
+    def test_normalize_and_merge(self):
+        from apps.accounts.access import PROFIT_KEYS, default_roles, letters, merge, normalize
+
+        p = normalize({"orders": letters("e"), "orders.materials": letters("ve"), "yoq": letters("v"), "sales": letters("vcx:branch"),
+                       "production.start": letters("e"), "production.orders": letters("v"), "settings.refs": letters("ve")})
+        self.assertFalse(p["orders"]["edit"] or p["orders.materials"]["view"])  # ko'rish yo'q — sahifa ham, qismlari ham yopiq
+        self.assertNotIn("yoq", p)
+        self.assertEqual((p["sales"]["create"], p["sales"]["export"], p["sales"]["scope"]), (True, False, "branch"))  # sotuvda export yo'q
+        self.assertTrue(p["production.start"]["view"] and p["settings.refs"]["create"] and p["settings.refs"]["delete"])
+        self.assertEqual(normalize(p), p)
+        a, b = normalize({"orders": letters("v:own")}), normalize({"orders": letters("ve:department"), "orders.files": letters("v")})
+        m = merge([a, b])
+        self.assertEqual((m["orders"]["edit"], m["orders"]["scope"], m["orders.files"]["view"]), (True, "department", True))
+        self.assertEqual(merge([a, normalize({})])["orders"]["scope"], "own")  # sahifani ko'rsatmaydigan rol doirani kengaytirmaydi
+        roles = {code: perms for code, _n, _d, perms in default_roles()}
+        self.assertEqual({c for c, x in roles.items() if any(x[k]["view"] for k in PROFIT_KEYS)}, {"director"})
+
+    def test_old_roles_keep_abilities(self):
+        from apps.accounts.access import normalize
+
+        old = {"orders": {"view": True, "edit": True, "scope": "own"}, "production": {"view": True, "create": True, "edit": True},
+               "finance": {"view": True}, "warehouse": {"view": True, "edit": True}, "profit": {"view": False}, "settings": {"view": False}}
+        p = normalize(old)
+        self.assertEqual((p["orders"]["edit"], p["orders"]["create"], p["orders"]["scope"]), (True, False, "own"))
+        self.assertTrue(p["orders.materials"]["edit"] and p["orders.files"]["create"] and p["orders.payments"]["view"] and p["orders.status"]["edit"])
+        self.assertFalse(p["orders.payments"]["create"] or p["finance.pnl"]["view"] or p["orders.profit"]["view"])
+        self.assertTrue(p["production.start"]["edit"] and p["production.board"]["edit"] and p["finance.settlements"]["view"])
+        self.assertTrue(p["stock_loss"]["edit"] and p["stock_loss"]["post"])  # eski rolda post = edit
+        self.assertEqual(normalize({**old, "profit": {"view": True}})["finance.pnl"]["view"], True)
+        w = normalize(old, own_only=True)
+        self.assertEqual((w["production.board"]["scope"], w["production.board"]["edit"], w["production.labor"]["view"], w["production.jobs"]["view"]),
+                         ("own", True, False, False))
+
+    # --- buyurtma ichki qismlari
+    def test_storekeeper_gives_materials_only(self):
+        from apps.core.models import CustomField
+
+        CustomField.objects.filter(entity="order").delete()
+        CustomField.objects.create(entity="order", key="contract", name="Shartnoma summasi", type="number")
+        self.order.extra = {"contract": "4200", "izoh": "x"}
+        self.order.save()
+        from apps.orders.models import OrderItem
+
+        OrderItem.objects.create(order=self.order, product=self.oyna, qty=1, price=7777)
+        api = self.api(self.user(Role.objects.get(code="storekeeper")))
+        url = f"/api/orders/{self.order.id}/"
+        for data in (api.get(url).json(), api.get("/api/orders/").json()["results"][0]):
+            self.assertEqual([data[k] for k in ("amount", "paid", "debt", "items")], [None, None, None, []])
+            self.assertNotIn("contract", data["extra"])
+        self.assertNotIn("7777", api.get(url).content.decode())
+        lst = api.get("/api/orders/").json()
+        self.assertIsNone(lst["totals"])
+        self.assertTrue(all(c["total"] is None for c in api.get("/api/orders/kanban/").json()))
+        for bad in ("/api/orders/?has_debt=true", "/api/orders/?ordering=amount", url + "costing/", url + "files/",
+                    f"/api/finance/transactions/?order={self.order.id}", "/api/orders/estimate-materials/", "/api/orders/profit/",
+                    f"/api/finance/settlements/balance/?counterparty={self.client_obj.id}", "/api/finance/summary/"):
+            self.assertEqual(api.get(bad).status_code, 403, bad)
+        # material: beradi, ortig'ini qaytaradi; smetasiz ham (qo'shimcha), kim bergani jurnalda
+        r = api.post(url + "material_adjust/", {"material": self.oyna.id, "qty": 5}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(D(r.json()["rows"][0]["extra"]), D("5"))
+        self.assertEqual(api.post(url + "material_adjust/", {"material": self.oyna.id, "qty": -2}, format="json").status_code, 200)
+        self.assertIn("user", api.get("/api/warehouse/moves/").json()[0]["created_by_name"])
+        # boshqa hech narsani o'zgartira olmaydi
+        for path, body in (("set_status/", {"status": "ready"}), ("reserve/", {"reserve": True}), ("send_to_production/", {}), ("new_estimate/", {})):
+            self.assertEqual(api.post(url + path, body, format="json").status_code, 403, path)
+        self.assertEqual(api.patch(url, {"note": "x"}, format="json").status_code, 403)
+        self.assertEqual(api.post("/api/orders/bulk/", {"ids": [self.order.id], "action": "status", "status": "ready"}, format="json").status_code, 403)
+        card = api.get(f"/api/crm/counterparties/{self.client_obj.id}/card/").json()
+        self.assertEqual((card["orders"], card["transactions"], card["order_totals"]), ([], [], None))
+
+    def test_closed_parts_are_not_overwritten(self):
+        """Summa va pozitsiyalarni ko'rmaydigan xodim buyurtmani tahrirlasa, ular o'zgarmaydi."""
+        from apps.core.models import CustomField
+        from apps.orders.models import OrderItem
+
+        CustomField.objects.filter(entity="order").delete()
+        CustomField.objects.create(entity="order", key="contract", name="Shartnoma summasi", type="number")
+        CustomField.objects.create(entity="order", key="hudud", name="Hudud", type="text")
+        o = Order.objects.create(client=self.client_obj, currency="UZS", amount=500, plan_date=T, extra={"contract": "500", "hudud": "A"})
+        OrderItem.objects.create(order=o, product=self.oyna, qty=1, price=500)
+        api = self.api(self.user({"orders": "ve"}))
+        r = api.patch(f"/api/orders/{o.id}/", {"note": "yangi", "items": [], "amount": "1", "currency": "USD", "status": "cancelled", "reserve": True,
+                                               "extra": {"contract": "9", "hudud": "B"}}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.ctx()
+        o = Order.objects.get(pk=o.pk)
+        self.assertEqual((o.note, o.amount, o.currency, o.status, o.reserve, o.items.count(), o.extra),
+                         ("yangi", D("500"), "UZS", "new", False, 1, {"contract": "500", "hudud": "B"}))
+        # faqat kerakli qism ochilsa — o'sha ishlaydi
+        st = self.api(self.user({"orders": "v", "orders.status": "e", "orders.reserve": "e"}))
+        self.assertEqual(st.post(f"/api/orders/{o.id}/set_status/", {"status": "confirmed"}, format="json").status_code, 200)
+        self.assertTrue(st.post(f"/api/orders/{o.id}/reserve/", {"reserve": True}, format="json").json()["reserve"])
+        self.assertEqual(st.patch(f"/api/orders/{o.id}/", {"note": "z"}, format="json").status_code, 403)
+
+    # --- ko'rish doirasi
+    def test_scopes(self):
+        from apps.hr.models import Employee
+
+        dep2 = Department.objects.create(name="Boshqa bo'lim")
+        branch = Branch.objects.create(name="Filial 2")
+        Order.objects.all().delete()
+        me = self.user({"orders": "v:own", "orders.estimate": "ve"}, department=self.dep)
+        mate, far = self.user({}, department=self.dep), self.user({}, department=dep2)
+        mk = lambda **kw: Order.objects.create(client=self.client_obj, plan_date=T, currency="UZS", amount=1, **kw)  # noqa: E731
+        mine, team, alien = mk(manager=me), mk(operator=mate), mk(created_by=far, branch=branch)
+        est = Estimate.objects.create(order=team, version=1)
+        row = EstimateMaterial.objects.create(estimate=est, material=self.oyna, qty=1, price=1)
+        own_est = Estimate.objects.create(order=mine, version=1)
+        ids = lambda: {o["id"] for o in self.api(me).get("/api/orders/").json()["results"]}  # noqa: E731
+        self.assertEqual(ids(), {mine.id})
+        # begona smeta ham ko'rinmaydi va o'zgarmaydi
+        api = self.api(me)
+        self.assertEqual(api.get("/api/orders/estimate-materials/", {"estimate": est.id}).json(), [])
+        self.assertEqual(api.patch(f"/api/orders/estimate-materials/{row.id}/", {"qty": 9}, format="json").status_code, 404)
+        body = {"estimate": est.id, "material": self.oyna.id, "qty": 1}
+        self.assertEqual(api.post("/api/orders/estimate-materials/", body, format="json").status_code, 400)
+        r = api.post("/api/orders/estimate-materials/", {**body, "estimate": own_est.id}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(api.patch(f"/api/orders/estimate-materials/{r.json()['id']}/", {"estimate": est.id}, format="json").status_code, 400)
+        self.assertEqual(api.post(f"/api/orders/estimates/{est.id}/activate/").status_code, 404)
+
+        def scope(value):
+            self.ctx()
+            role = Role.objects.get(pk=me.role_id)
+            role.permissions["orders"]["scope"] = value
+            role.save()
+            return ids()
+
+        self.assertEqual(scope("department"), {mine.id, team.id})
+        self.assertEqual(scope("branch"), {mine.id})  # filiali yo'q — kengaymaydi
+        self.ctx()
+        Employee.objects.create(full_name="Men", user=me, branch=branch)
+        self.assertEqual(scope("branch"), {mine.id, alien.id})
+        self.assertEqual(scope("all"), {mine.id, team.id, alien.id})
+        # kontragentlar doirasi: faqat mas'uli o'zi bo'lganlar
+        self.ctx()
+        Counterparty.objects.create(name="Meniki", owner=me)
+        Role.objects.filter(pk=me.role_id).update(permissions={"counterparties": {"view": True, "scope": "own"}})
+        self.assertEqual([c["name"] for c in self.api(me).get("/api/crm/counterparties/").json()], ["Meniki"])
+        self.assertEqual(self.api(me).get(f"/api/crm/counterparties/{self.client_obj.id}/card/").status_code, 404)
+        self.assertEqual(self.api(me).post("/api/crm/notes/", {"counterparty": self.client_obj.id, "text": "x"}).status_code, 403)
+
+    def test_brief_lookups(self):
+        """Bo'lim yopiq bo'lsa, tanlash ro'yxatida faqat kerakli ma'lumot: rekvizit, izoh, oklad va login yo'q."""
+        from apps.hr.models import Employee
+
+        Counterparty.objects.filter(pk=self.client_obj.pk).update(inn="123", note="sir", bank_account="999")
+        Employee.objects.create(full_name="Usta", phone="+998", base_salary=100, department=self.dep)
+        api = self.api(self.user({"orders": "v", "production.board": "v"}))
+        cp = next(c for c in api.get("/api/crm/counterparties/").json() if c["id"] == self.client_obj.id)
+        self.assertFalse({"inn", "note", "bank_account", "extra", "orders_count"} & set(cp))
+        self.assertEqual(api.get(f"/api/crm/counterparties/{self.client_obj.id}/").status_code, 403)
+        emp = next(e for e in api.get("/api/hr/employees/").json() if e["full_name"] == "Usta")
+        self.assertFalse({"phone", "base_salary", "access", "note"} & set(emp))
+        hr = self.api(self.user({"company.employees": "ve"}))
+        emp = next(e for e in hr.get("/api/hr/employees/").json() if e["full_name"] == "Usta")
+        self.assertEqual((emp["phone"], emp["base_salary"]), ("+998", None))
+        self.assertEqual(hr.patch(f"/api/hr/employees/{emp['id']}/", {"base_salary": 5, "phone": "1"}, format="json").status_code, 200)
+        self.ctx()
+        self.assertEqual(Employee.objects.get(pk=emp["id"]).base_salary, D("100"))
+        # Davomat: kunlar bor, summalar yo'q
+        t = self.api(self.user({"hr.timesheet": "ve"})).get("/api/hr/payroll/").json()
+        self.assertIsNone(t["totals"])
+        self.assertFalse({"salary", "piece", "net", "base_salary"} & set(t["rows"][0]))
+
+    # --- moliya
+    def test_accounts_assigned_to_user(self):
+        cashier = self.user({"finance.payments": "ved", "finance.income": "c", "finance.expense": "c", "finance.transfer": "c",
+                             "finance.cashflow": "v", "finance.summary": "v", "finance.adjustments": "vced", "dashboard": "v", "dashboard.money": "v"})
+        mk = lambda acc: Transaction.objects.create(account=acc, kind="other_income", amount=100, date=T)  # noqa: E731
+        t1, t2 = mk(self.acc), mk(self.acc2)
+        self.assertEqual(len(self.api(cashier).get("/api/finance/transactions/").json()["results"]), 2)  # biriktirilmagan — hammasi
+        self.ctx()
+        cashier.accounts.set([self.acc])
+        api = self.api(cashier)
+        self.assertEqual([a["name"] for a in api.get("/api/finance/accounts/").json()], ["Kassa A"])
+        self.assertEqual([x["id"] for x in api.get("/api/finance/transactions/").json()["results"]], [t1.id])
+        self.assertEqual(api.get(f"/api/finance/transactions/{t2.id}/").status_code, 404)
+        self.assertEqual(D(api.get("/api/finance/summary/").json()["balances"]["total"]["UZS"]), D("1100"))
+        self.assertEqual(D(api.get("/api/dashboard/director/").json()["cash"]["UZS"]), D("1100"))
+        self.assertEqual(D(api.get("/api/finance/cash-flow/").json()["closing"]["UZS"]), D("1100"))
+        pay = lambda acc: api.post("/api/finance/transactions/", {"account": acc.id, "kind": "other_income", "amount": 5, "date": str(T)},  # noqa: E731
+                                   format="json").status_code
+        self.assertEqual((pay(self.acc), pay(self.acc2)), (201, 400))
+        self.assertEqual(api.patch(f"/api/finance/transactions/{t1.id}/", {"account": self.acc2.id}, format="json").status_code, 400)
+        self.assertEqual(api.post("/api/finance/transactions/transfer/", {"from_account": self.acc2.id, "to_account": self.acc.id, "amount": 1},
+                                  format="json").status_code, 400)
+        self.assertEqual(api.post("/api/finance/adjustments/", {"kind": "account", "account": self.acc2.id, "amount": 1, "date": str(T)},
+                                  format="json").status_code, 400)
+
+    def test_payment_rights(self):
+        """Kirim va chiqim alohida; buyurtma ichidan to'lov — Moliya yopiq bo'lsa ham, faqat o'sha buyurtmaga."""
+        cat = ExpenseCategory.objects.create(name="X")
+        body = lambda kind, **kw: {"account": self.acc.id, "kind": kind, "amount": 5, "date": str(T), **kw}  # noqa: E731
+        post = lambda api, data: api.post("/api/finance/transactions/", data, format="json").status_code  # noqa: E731
+        inc = self.api(self.user({"finance.payments": "v", "finance.income": "c"}))
+        self.assertEqual((post(inc, body("other_income")), post(inc, body("expense", category=cat.id))), (201, 403))
+        self.assertEqual(inc.post("/api/finance/transactions/transfer/", {}, format="json").status_code, 403)
+        seller = self.user({"orders": "v:own", "orders.payments": "vc"})
+        api = self.api(seller)
+        mine = Order.objects.create(client=self.client_obj, plan_date=T, currency="UZS", amount=100, manager=seller)
+        self.assertEqual(post(api, body("client_payment", order=mine.id)), 201)
+        self.assertEqual(post(api, body("expense", order=mine.id, category=cat.id)), 201)
+        self.assertEqual(post(api, body("client_payment", order=self.order.id)), 403)  # begona buyurtma
+        self.assertEqual(post(api, body("other_income")), 403)
+        self.assertEqual(len(api.get("/api/finance/transactions/", {"order": mine.id}).json()["results"]), 2)
+        self.assertEqual(api.get("/api/finance/transactions/", {"order": self.order.id}).status_code, 403)
+        self.assertEqual(api.get("/api/finance/transactions/").status_code, 403)
+        self.assertIsNone(api.get("/api/finance/accounts/").json()[0]["balance"])  # kassa tanlanadi, qoldig'i ko'rinmaydi
+        # Foyda va zarar alohida: buyurtma va savdo foydasini ochmaydi
+        pnl = self.api(self.user({"finance.pnl": "v"}))
+        codes = [pnl.get(u).status_code for u in ("/api/finance/pnl/?currency=UZS", "/api/orders/profit/", "/api/sales/profitability/",
+                                                  "/api/finance/settlements/", "/api/finance/cash-flow/")]
+        self.assertEqual(codes, [200, 403, 403, 403, 403])
+
+    # --- ishlab chiqarish
+    def test_worker_department_and_labor(self):
+        from apps.hr.models import Employee
+        from apps.production.services import _job_from_stages
+
+        dep2 = Department.objects.create(name="Bo'yash 9")
+        op2 = Operation.objects.create(name="Bo'yash op", department=dep2, unit="m2", piece_rate=700)
+        self.op_cut.piece_rate = 500
+        self.op_cut.save()
+        worker = self.user(Role.objects.get(code="worker"), department=self.dep)
+        head = self.user(Role.objects.get(code="dept_head"), department=self.dep)
+        me = Employee.objects.create(full_name="Men", user=worker, department=self.dep)
+        mate = Employee.objects.create(full_name="Hamkasb", department=self.dep)
+        painter = Employee.objects.create(full_name="Bo'yoqchi", department=dep2)
+        job = _job_from_stages(self.order, None, [(self.op_cut, D("5"), me)])
+        t_me, t_mate = job.tasks.get(), _job_from_stages(self.order, None, [(self.op_cut, D("5"), mate)]).tasks.get()
+        t_far = _job_from_stages(self.order, None, [(op2, D("5"), painter)]).tasks.get()
+        boss = self.api(self.owner)
+        for t in (t_me, t_mate, t_far):
+            self.assertEqual(boss.post(f"/api/production/tasks/{t.id}/complete/", {"qty": 1}, format="json").status_code, 200)
+        ids = lambda u: {x["id"] for x in self.api(u).get("/api/production/tasks/").json()}  # noqa: E731
+        self.assertEqual((ids(worker), ids(head)), ({t_me.id}, {t_me.id, t_mate.id}))
+        w, h = self.api(worker), self.api(head)
+        self.assertEqual([r["name"] for r in w.get("/api/production/labor/").json()["rows"]], ["Men"])  # faqat o'z haqi
+        self.assertEqual({c["employee_name"] for c in w.get("/api/production/completions/").json()}, {"Men"})
+        self.assertEqual({c["employee_name"] for c in h.get("/api/production/completions/").json()}, {"Men", "Hamkasb"})
+        self.assertEqual(h.get("/api/production/labor/").status_code, 403)
+        for url in ("/api/production/jobs/", "/api/production/orders/", "/api/production/status/", "/api/production/processes/",
+                    "/api/dashboard/production/", "/api/production/techcards/", "/api/core/audit/"):
+            self.assertEqual(w.get(url).status_code, 403, url)
+        self.assertEqual(w.post(f"/api/production/tasks/{t_mate.id}/complete/", {"qty": 1}, format="json").status_code, 404)
+        # qo'shimcha material — alohida huquq
+        noextra = self.user({"production.board": "ve:all"})
+        data = {"qty": 1, "extra_materials": [{"material": self.oyna.id, "qty": 1}]}
+        self.assertEqual(self.api(noextra).post(f"/api/production/tasks/{t_me.id}/complete/", data, format="json").status_code, 403)
+        self.assertEqual(w.post(f"/api/production/tasks/{t_me.id}/complete/", data, format="json").status_code, 200)
+        # buyurtma ichidagi "Ishlab chiqarish": ko'radi, bajara olmaydi
+        viewer = self.api(self.user({"orders": "v", "orders.tasks": "v"}))
+        self.assertEqual(len(viewer.get("/api/production/tasks/", {"order": self.order.id}).json()), 3)
+        self.assertEqual(viewer.post(f"/api/production/tasks/{t_me.id}/complete/", {"qty": 1}, format="json").status_code, 403)
+        self.assertEqual(len(viewer.get("/api/production/jobs/").json()), 3)
+        self.assertEqual(viewer.get(f"/api/production/jobs/{job.id}/").status_code, 403)
+
+    # --- bir nechta rol, rollarni boshqarish
+    def test_multiple_roles(self):
+        u = self.user({"orders": "v:own", "orders.materials": "ve"}, {"sales": "vc", "orders": "v:all"})
+        api = self.api(u)
+        self.assertEqual([api.get(x).status_code for x in ("/api/orders/", "/api/sales/", "/api/finance/transactions/")], [200, 200, 403])
+        self.assertEqual(len(api.get("/api/orders/").json()["results"]), 1)  # eng keng doira
+        me = api.get("/api/auth/me/").json()
+        self.assertTrue(me["permissions"]["orders.materials"]["edit"] and me["permissions"]["sales"]["create"])
+        self.assertFalse(me["is_company_admin"])
+        self.assertEqual(len(me["extra_role_names"]), 1)
+        self.ctx()
+        extra = u.extra_roles.get()
+        r = self.api(self.owner).delete(f"/api/auth/roles/{extra.id}/")
+        self.assertEqual(r.status_code, 400)  # qo'shimcha rol sifatida ishlatilayotgani o'chmaydi
+        self.ctx()
+        u.extra_roles.clear()
+        self.assertEqual(self.api(u).get("/api/sales/").status_code, 403)
+
+    def test_only_owner_and_admin_manage_roles(self):
+        roles = {r.code: r for r in Role.objects.all()}
+        admin, director = self.user(roles["admin"]), self.user(roles["director"])
+        second = self.user({"orders": "v"}, roles["admin"])  # Administrator qo'shimcha rol bo'lsa ham
+        plain = self.user({"settings.general": "ve", "company.employees": "vced"})
+        for u, code in ((self.owner, 200), (admin, 200), (second, 200), (director, 403), (plain, 403)):
+            for url in ("/api/auth/roles/", "/api/auth/users/", "/api/auth/modules/"):
+                self.assertEqual(self.api(u).get(url).status_code, code, (u.username, url))
+        from apps.hr.models import Employee
+
+        self.ctx()
+        emp = Employee.objects.create(full_name="Yangi")
+        body = {"username": "yangi9", "password": "Yangi12345!", "role": roles["cashier"].id, "extra_roles": [roles["storekeeper"].id],
+                "accounts": [self.acc.id]}
+        self.assertEqual(self.api(plain).post(f"/api/hr/employees/{emp.id}/access/", body, format="json").status_code, 403)
+        a = self.api(admin)
+        # foydali rol qo'shimcha rol sifatida ham berilmaydi
+        self.assertEqual(a.post(f"/api/hr/employees/{emp.id}/access/", {**body, "extra_roles": [roles["director"].id]}, format="json").status_code, 403)
+        self.assertFalse(User.objects.filter(username="yangi9").exists())
+        r = a.post(f"/api/hr/employees/{emp.id}/access/", body, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        new = User.objects.get(username="yangi9")
+        self.assertEqual((new.role.code, [x.code for x in new.all_roles()], new.account_ids()), ("cashier", ["cashier", "storekeeper"], [self.acc.id]))
+        self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", {"extra_roles": [roles["director"].id]}, format="json").status_code, 403)
+        self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", {"extra_roles": [], "accounts": []}, format="json").status_code, 200)
+        # hech kim o'z rolini o'zgartirmaydi; telefon kabi ma'lumotni o'zgartiradi
+        self.assertEqual(a.patch(f"/api/auth/users/{admin.id}/", {"extra_roles": [roles["cashier"].id]}, format="json").status_code, 400)
+        self.assertEqual(a.patch(f"/api/auth/users/{admin.id}/", {"phone": "77", "role": roles["admin"].id}, format="json").status_code, 200)
+        # eski kalitlar bilan yuborilsa — e'tiborga olinmaydi; kod o'zi beriladi va o'zgarmaydi
+        r = a.post("/api/auth/roles/", {"name": "Yangi rol", "permissions": {"profit": {"view": True}, "settings": {"view": True, "edit": True},
+                                                                            "orders": {"view": True}}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        perms = r.json()["permissions"]
+        self.assertFalse(perms["orders.profit"]["view"] or perms["settings.general"]["view"] or perms["orders.amount"]["view"])
+        self.assertTrue(perms["orders"]["view"])
+        self.assertEqual(a.patch(f"/api/auth/roles/{r.json()['id']}/", {"code": "admin"}, format="json").json()["code"], r.json()["code"])
+        other, _ = register_company(company_name="Boshqa R", full_name="B", phone="2", username="other_r", password="Parol12345!")
+        with tenant_context(other):
+            foreign_role, foreign_acc = Role.objects.get(code="cashier"), Account.objects.first()
+        for data in ({"extra_roles": [foreign_role.id]}, {"accounts": [foreign_acc.id]}):
+            self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", data, format="json").status_code, 400)
+
+    def test_limited_branches_without_header(self):
+        """Filiali cheklangan xodim filial tanlamasa ham boshqa filialni ko'rmaydi."""
+        b1, b2 = Branch.objects.create(name="F1"), Branch.objects.create(name="F2")
+        Order.objects.all().delete()
+        mk = lambda b: Order.objects.create(client=self.client_obj, plan_date=T, currency="UZS", amount=1, branch=b)  # noqa: E731
+        o1, o2, _o3 = mk(b1), mk(b2), mk(Branch.objects.get(is_main=True))
+        u = self.user({"orders": "v"})
+        u.branches.set([b1, b2])
+        api = self.api(u)
+        self.assertEqual([x["id"] for x in api.get("/api/orders/").json()["results"]], [o1.id])
+        self.assertEqual([x["id"] for x in api.get("/api/orders/", HTTP_X_BRANCH=str(b2.id)).json()["results"]], [o2.id])
+        self.assertTrue(api.get("/api/auth/me/").json()["branch_limited"])
+
+    def test_settings_pages_are_separate(self):
+        api = self.api(self.user({"settings.fields": "ve"}))
+        r = api.patch("/api/core/settings/", {"field_config": {"order": {"note": {"hidden": True}}}, "defect_norm_pct": "9"}, format="json")
+        self.assertEqual((r.status_code, r.json()["field_config"]["order"]["note"], D(r.json()["defect_norm_pct"])), (200, {"hidden": True}, D("3")))
+        g = self.api(self.user({"settings.general": "ve"}))
+        r = g.patch("/api/core/settings/", {"field_config": {}, "defect_norm_pct": "5"}, format="json")
+        self.assertEqual((bool(r.json()["field_config"]), D(r.json()["defect_norm_pct"])), (True, D("5")))
+        self.assertEqual(g.post("/api/core/custom-fields/", {"entity": "order", "name": "X", "type": "text"}, format="json").status_code, 403)
+        self.assertEqual(api.post("/api/core/custom-fields/", {"entity": "order", "name": "X", "type": "text"}, format="json").status_code, 201)
+        self.assertEqual(api.post("/api/finance/categories/", {"name": "Z"}, format="json").status_code, 403)

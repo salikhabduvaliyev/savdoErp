@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { canEdit, useAuth } from '../../auth'
+import { can, canDo, rightsOf, useAuth } from '../../auth'
 import { Warehouses } from '../company/CompanyPage'
 import { DocList } from './StockDocs'
 import { groupOptions, Turnover } from './Turnover'
@@ -41,6 +41,7 @@ function StockExport({ params, rows, totals, title, onClose }) {
 }
 
 function Stocks({ stamp }) {
+  const { user } = useAuth()
   const [f, setF] = useState(EMPTY_F)
   const [showFilter, setShowFilter] = useState(false)
   const [exp, setExp] = useState(false)
@@ -69,7 +70,7 @@ function Stocks({ stamp }) {
           <DateInput value={f.date} max={todayISO()} onChange={(e) => set('date', e.target.value)} />
         </label>
         <span className="grow" />
-        <button className="btn" onClick={() => setExp(true)} disabled={!data}><Icon name="download" size={16} /> {t('Yuklab olish')}</button>
+        {canDo(user, 'warehouse.stock', 'export') && <button className="btn" onClick={() => setExp(true)} disabled={!data}><Icon name="download" size={16} /> {t('Yuklab olish')}</button>}
       </div>
       {showFilter && (
         <div className="filter-panel card">
@@ -156,7 +157,7 @@ function Moves({ type, stamp }) {
   return (
     <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
       <table className="t">
-        <thead><tr><th>{t("Sana")}</th><th>{t("Turi")}</th><th>{t("Material")}</th><th>{t("Ombor")}</th><th className="num">{t("Miqdor")}</th><th className="num">{t("Narx")}</th><th className="num">{t("Summa")}</th><th>{t("Kontragent / buyurtma")}</th><th>{t("Izoh")}</th></tr></thead>
+        <thead><tr><th>{t("Sana")}</th><th>{t("Turi")}</th><th>{t("Material")}</th><th>{t("Ombor")}</th><th className="num">{t("Miqdor")}</th><th className="num">{t("Narx")}</th><th className="num">{t("Summa")}</th><th>{t("Kontragent / buyurtma")}</th><th>{t("Izoh")}</th><th>{t('Kim')}</th></tr></thead>
         <tbody>
           {data.results.map((m) => (
             <tr key={m.id}>
@@ -169,9 +170,10 @@ function Moves({ type, stamp }) {
               <td className="num">{money(m.amount, m.currency)}</td>
               <td>{m.supplier_name}{m.order && <Link to={`/orders/${m.order}`}>#{m.order_number}</Link>}</td>
               <td className="small muted">{m.note}</td>
+              <td className="small">{m.created_by_name || '—'}</td>
             </tr>
           ))}
-          {!data.results.length && <tr><td colSpan={9} className="empty">{t("Harakatlar yo'q")}</td></tr>}
+          {!data.results.length && <tr><td colSpan={10} className="empty">{t("Harakatlar yo'q")}</td></tr>}
         </tbody>
       </table>
       {pg.bar(data.count)}
@@ -181,25 +183,27 @@ function Moves({ type, stamp }) {
 
 // MoySklad "Склад": Kirimlar · Hisobdan chiqarish · Ko'chirish · Inventarizatsiya · Qoldiqlar · Aylanma · Harakatlar · Omborlar
 const TABS = [
-  ['enter', t('Kirimlar')], ['loss', t('Hisobdan chiqarish')], ['move', t("Ko'chirishlar")], ['inventory', t('Inventarizatsiya')],
-  ['stock', t('Qoldiqlar')], ['turnover', t('Aylanma')], ['moves', t('Harakatlar jurnali')], ['warehouses', t('Omborlar')],
+  ['enter', t('Kirimlar'), 'stock_enter'], ['loss', t('Hisobdan chiqarish'), 'stock_loss'], ['move', t("Ko'chirishlar"), 'stock_move'],
+  ['inventory', t('Inventarizatsiya'), 'stock_inventory'], ['stock', t('Qoldiqlar'), 'warehouse.stock'], ['turnover', t('Aylanma'), 'warehouse.turnover'],
+  ['moves', t('Harakatlar jurnali'), 'warehouse.moves'], ['warehouses', t('Omborlar'), 'warehouse.places'],
 ]
 
 export default function WarehousePage() {
   const { user } = useAuth()
   const { tab: tabParam } = useParams()
   const nav = useNavigate()
-  const tab = TABS.some(([k]) => k === tabParam) ? tabParam : 'stock'
+  const tabs = TABS.filter(([, , key]) => can(user, key))
+  const tab = [tabParam, 'stock', tabs[0]?.[0]].find((x) => tabs.some(([k]) => k === x))
   return (
     <>
       <div className="tabs section-tabs">
-        {TABS.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(`/warehouse/${k}`)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => nav(`/warehouse/${k}`)}>{l}</button>)}
       </div>
       {['enter', 'loss', 'move', 'inventory'].includes(tab) && <DocList key={tab} type={tab} />}
       {tab === 'stock' && <><div className="page-head"><h1>{t('Qoldiqlar')}</h1></div><Stocks stamp={0} /></>}
       {tab === 'turnover' && <><div className="page-head"><h1>{t('Aylanma')}</h1><span className="page-sub">{t("Davr boshidagi qoldiq, kirim, chiqim va davr oxiridagi qoldiq")}</span></div><Turnover /></>}
       {tab === 'moves' && <><div className="page-head"><h1>{t('Harakatlar jurnali')}</h1></div><Moves stamp={0} /></>}
-      {tab === 'warehouses' && <Warehouses editable={canEdit(user, 'company') || canEdit(user, 'warehouse')} />}
+      {tab === 'warehouses' && <Warehouses rights={rightsOf(user, 'warehouse.places')} />}
     </>
   )
 }

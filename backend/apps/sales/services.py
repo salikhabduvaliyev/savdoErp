@@ -52,6 +52,17 @@ def sale_from_order(order, user):
         for pos, it in enumerate(items):
             SaleItem.objects.create(sale=sale, order=order, product=it.product, name=it.name, unit=it.unit,
                                     qty=it.qty, price=it.price, discount_pct=it.discount_pct, position=pos)
+        # sotuv jami — buyurtma (shartnoma) summasi: farqi xizmat qatori yoki chegirma
+        diff = order.amount - sum((i.amount for i in items), ZERO)
+        if diff > 0:
+            from apps.warehouse.services import production_service
+
+            svc = production_service()
+            SaleItem.objects.create(sale=sale, order=order, product=svc, name=svc.name, unit=svc.get_unit_display(),
+                                    qty=1, price=diff, position=len(items))
+        elif diff < 0:
+            sale.discount = -diff
+            sale.save(update_fields=["discount"])
         if not sale.warehouse_id:
             from apps.warehouse.services import default_warehouse
 
@@ -110,6 +121,7 @@ def complete_sale(sale):
     if sale.total < 0:
         raise ValidationError("Chegirma summadan katta bo'lishi mumkin emas")
     allow_negative = SystemSettings.load().allow_negative_stock
+    covered = {}  # ishlab chiqarishda chiqarilgani — bir tovar ikki qatorda bo'lsa ikki marta hisoblanmasin
     for it in items:
         if it.no_stock:
             # ishlab chiqarishda allaqachon chiqarilgan material: tannarx = narx (foyda xizmat qatorida)
@@ -127,7 +139,9 @@ def complete_sale(sale):
             done_qty = max(Decimal("0"), sum((sg(m) * m.qty for m in done), Decimal("0")))
             done_cost = max(Decimal("0"), sum((sg(m) * convert(m.qty * m.price, m.currency, sale.currency, m.date) for m in done),
                                               Decimal("0")))
-            used_qty = min(done_qty, Decimal(it.qty))
+            key = (it.product_id, it.order_id)
+            used_qty = min(done_qty - covered.get(key, ZERO), Decimal(it.qty))
+            covered[key] = covered.get(key, ZERO) + used_qty
             cost = done_cost * (used_qty / done_qty) if done_qty else Decimal("0")
             rest = Decimal(it.qty) - used_qty
             if rest > 0:

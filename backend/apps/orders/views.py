@@ -331,20 +331,28 @@ class OrderViewSet(viewsets.ModelViewSet):
             price = Decimal(price).quantize(Decimal("0.01"))
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
-            total += price * q
+            total += (price * q).quantize(Decimal("0.01"))
+        from decimal import ROUND_UP
+
         from apps.warehouse.services import production_service
 
         from .services import order_kv
 
         svc = production_service()
         kv = order_kv(order)["total"]
-        rest = max(Decimal("0"), Decimal(order.amount) - total)
+        # pozitsiyalar ham shartnoma summasi ichida
+        goods = sum((i.amount for i in order.items.all()), Decimal("0"))
+        rest = max(Decimal("0"), Decimal(order.amount) - total - goods)
         sq = kv if kv > 0 else Decimal("1")
+        price = (rest / sq).quantize(Decimal("0.01"), rounding=ROUND_UP)
+        # yaxlitlash qoldig'i yoki shartnomadan ortiq qismi — chegirma: sotuv (va qarz) shartnomaga aniq teng
+        discount = max(Decimal("0"), total + goods + (price * sq).quantize(Decimal("0.01")) - Decimal(order.amount))
         service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
-                   "qty": str(sq.normalize()), "price": str((rest / sq).quantize(Decimal("0.01"))), "kv": str(kv.normalize())}
+                   "qty": str(sq.normalize()), "price": str(price), "kv": str(kv.normalize())}
         return Response({"currency": cur, "contract": str(order.amount), "materials": rows, "service": service,
                          "materials_total": str(total.quantize(Decimal("0.01"))),
-                         "service_amount": str(max(Decimal("0"), Decimal(order.amount) - total).quantize(Decimal("0.01")))})
+                         "positions_total": str(goods.quantize(Decimal("0.01"))), "discount": str(discount.quantize(Decimal("0.01"))),
+                         "service_amount": str(rest.quantize(Decimal("0.01")))})
 
     @action(detail=True, methods=["get"])
     def material_plan(self, request, pk=None):

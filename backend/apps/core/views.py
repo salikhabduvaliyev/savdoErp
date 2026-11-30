@@ -176,11 +176,18 @@ class CurrencyDefViewSet(viewsets.ModelViewSet):
 class CustomFieldSerializer(serializers.ModelSerializer):
     type_display = serializers.CharField(source="get_type_display", read_only=True)
     entity_display = serializers.CharField(source="get_entity_display", read_only=True)
+    process_name = serializers.CharField(source="process.name", read_only=True, default=None)
+    is_contract = serializers.SerializerMethodField()
+
+    def get_is_contract(self, obj):
+        from apps.orders.services import is_contract_field
+
+        return is_contract_field(obj)
 
     class Meta:
         model = CustomField
         fields = ["id", "entity", "entity_display", "key", "name", "type", "type_display", "options", "required",
-                  "show_in_list", "filterable", "main", "production", "position"]
+                  "show_in_list", "filterable", "main", "production", "process", "process_name", "is_contract", "position"]
         extra_kwargs = {"key": {"required": False}}
 
     def validate(self, attrs):
@@ -212,7 +219,7 @@ class CustomFieldViewSet(viewsets.ModelViewSet):
     filterset_fields = ["entity"]
 
     def get_queryset(self):
-        return CustomField.objects.all()
+        return CustomField.objects.select_related("process")
 
 
 class BranchSerializer(serializers.ModelSerializer):

@@ -1249,6 +1249,115 @@ class OrderSalePresetTests(Base):
             self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("6"))  # qayta chiqim yo'q
 
 
+class ContractAmountTests(Base):
+    """Buyurtma summasi, qarz va balans — shartnoma summasidan (pozitsiya bo'lsa ham)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.core.models import CustomField
+
+        CustomField.objects.create(entity="order", key="field", name="Шартнома суммаси", type="number", main=True)
+        CustomField.objects.create(entity="order", key="num", name="Шартнома рақами", type="number")
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", main=True, production=True)
+        post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=1000))
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def _create(self, extra, items=((1, 100000),), **kw):
+        r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "extra": extra,
+                          "items": [{"product": self.oyna.id, "qty": str(q), "price": str(p)} for q, p in items], **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _patch(self, o, **data):
+        r = self.api.patch(f"/api/orders/{o['id']}/", data, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def test_amount_debt_balance_from_contract(self):
+        def balance():
+            b = self.api.get("/api/finance/settlements/balance/", {"counterparty": self.order.client_id}).json()["balance"]
+            return D(b.get("UZS", "0"))
+
+        before = balance()
+        o = self._create({"field": "50000000", "num": "77", "pvx": "20"})
+        self.assertEqual((D(o["amount"]), D(o["debt"])), (D("50000000"), D("50000000")))
+        self.assertEqual(balance() - before, D("-50000000"))
+        o = self._patch(o, extra={"field": "60000000"})
+        self.assertEqual(D(o["amount"]), D("60000000"))
+        o = self._patch(o, items=[{"product": self.oyna.id, "qty": "2", "price": "100000"}])
+        self.assertEqual(D(o["debt"]), D("60000000"))
+        # shartnoma summasi bo'shatilsa — pozitsiyalar yig'indisi ("Шартнома рақами" summa emas)
+        o = self._patch(o, extra={"field": ""})
+        self.assertEqual(D(o["amount"]), D("200000"))
+        # pozitsiyasiz: shartnoma o'chirilsa eski qarz qolmaydi; qo'lda kiritilgan summa saqlanadi
+        o2 = self._create({"field": "5000000"}, items=())
+        self.assertEqual(D(o2["amount"]), D("5000000"))
+        o2 = self._patch(o2, extra={"field": ""}, items=[], amount="5000000")
+        self.assertEqual(D(o2["amount"]), D("0"))
+        o3 = self._patch(self._create({}, items=(), amount="700000"), note="x", items=[], extra={})
+        self.assertEqual(D(o3["amount"]), D("700000"))
+        for bad in ("-5", "NaN", "1e30"):
+            r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T),
+                                               "extra": {"field": bad}}, format="json")
+            self.assertTrue(r.status_code == 400 or D(r.json()["amount"]) == 0, (bad, r.content))
+
+    def _sell(self, o):
+        pre = self.api.get(f"/api/orders/{o['id']}/sale_preset/").json()
+        items = [{"product": i["product"], "qty": i["qty"], "price": i["price"]} for i in o["items"]]
+        items += [{"product": m["product"], "qty": m["qty"], "price": m["price"]} for m in pre["materials"]]
+        if D(pre["service"]["price"]) > 0:
+            items.append({"product": pre["service"]["product"], "qty": pre["service"]["qty"], "price": pre["service"]["price"]})
+        r = self.api.post("/api/sales/from_order/", {"order": o["id"], "warehouse": self.wh.id, "items": items,
+                                                     "discount": pre["discount"]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def test_sale_total_equals_contract(self):
+        from apps.warehouse.models import Stock
+
+        # pozitsiya + material + xizmat (45 kv ga bo'linmaydigan summa) = shartnoma
+        o = self._create({"field": "50000000", "pvx": "45"})
+        with tenant_context(self.company):
+            post_move(StockMove(type="out", material=self.oyna, warehouse=self.wh, qty=3, order_id=o["id"]))
+        sale = self._sell(o)
+        self.assertEqual((D(sale["total"]), D(sale["debt"])), (D("50000000"), D("50000000")))
+        card = self.api.get(f"/api/orders/{o['id']}/").json()
+        self.assertEqual((D(card["debt"]), D(card["sale_debt"])), (D("0"), D("50000000")))
+        with tenant_context(self.company):  # 3 — ishlab chiqarishda, 1 — pozitsiya; bir tovar ikki qatorda
+            self.assertEqual(Stock.objects.get(material=self.oyna, warehouse=self.wh).qty, D("96"))
+        # pozitsiyalar shartnomadan ko'p — ortig'i chegirma
+        self.assertEqual(D(self._sell(self._create({"field": "90000", "pvx": "7"}))["total"]), D("90000"))
+        # tezkor sotuv (formasiz) ham shartnomaga teng
+        for contract in ("250000", "90000"):
+            o = self._create({"field": contract})
+            r = self.api.post("/api/sales/from_order/", {"order": o["id"]}, format="json")
+            self.assertEqual(D(r.json()["total"]), D(contract))
+
+    def test_field_process_is_suggested(self):
+        from apps.core.models import CustomField
+        from apps.production.models import TechProcess
+
+        other, _ = register_company(company_name="Boshqa", full_name="B", phone="9", username="boshqa1", password="Parol12345!")
+        with tenant_context(other):
+            foreign = TechProcess.objects.create(name="Begona")
+        with tenant_context(self.company):
+            proc = TechProcess.objects.create(name="PVX jarayoni")
+            fid = CustomField.objects.get(key="pvx").id
+        set_context(None, None)
+        url = f"/api/core/custom-fields/{fid}/"
+        self.assertEqual(self.api.patch(url, {"process": foreign.id}, format="json").status_code, 400)
+        r = self.api.patch(url, {"process": proc.id}, format="json")
+        self.assertEqual((r.status_code, r.json()["process_name"]), (200, "PVX jarayoni"), r.content)
+        po = self.api.post("/api/production/orders/manual/", {"fields": {"pvx": "10"}}, format="json").json()
+        get = lambda: self.api.get(f"/api/production/orders/{po['id']}/").json()["items"][0]["default_process"]  # noqa: E731
+        self.assertEqual(get(), proc.id)
+        with tenant_context(self.company):  # o'chirilgan (faol emas) texjarayon taklif qilinmaydi
+            TechProcess.objects.filter(pk=proc.id).update(is_active=False)
+        self.assertIsNone(get())
+
+
 class SaleServiceTariffKpiTests(Base):
     def test_service_auto_kv_and_montaj_tariff(self):
         """Sotuvda: Ishlab chiqarish xizmati = kv × ((shartnoma − materiallar) / kv); montaj tarifi × kv xodimlarga teng."""

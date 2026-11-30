@@ -50,6 +50,7 @@ class OrderSerializer(serializers.ModelSerializer):
     operator_name = serializers.CharField(source="operator.full_name", read_only=True, default=None)
     paid = serializers.SerializerMethodField()
     debt = serializers.SerializerMethodField()
+    sale_debt = serializers.SerializerMethodField()
     stage = serializers.CharField(read_only=True)
     progress = serializers.SerializerMethodField()
     is_overdue = serializers.BooleanField(read_only=True)
@@ -61,7 +62,7 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields = [
             "id", "number", "date", "time", "created_at", "client", "client_name", "currency", "amount", "volume",
-            "paid", "debt", "status", "state", "state_color", "status_display", "stage", "progress",
+            "paid", "debt", "sale_debt", "status", "state", "state_color", "status_display", "stage", "progress",
             "plan_date", "production_date", "delivered_at", "is_overdue", "overdue_days",
             "manager", "manager_name", "operator", "operator_name", "note", "is_sold", "branch", "branch_name", "extra",
             "items", "volumes", "kv", "can_produce", "production_orders", "production_pending", "reserve", "reserved",
@@ -95,52 +96,44 @@ class OrderSerializer(serializers.ModelSerializer):
                 if p.status != "cancelled"]
 
     def validate(self, attrs):
-        items = attrs.get("items")
-        has_items = bool(items) if items is not None else bool(self.instance and self.instance.items.exists())
-        if not has_items:
-            # pozitsiyasiz buyurtma ham saqlanadi; summa — "Shartnoma summasi" maydonidan (bo'lsa), aks holda kiritilgani / 0
-            contract = self._contract_amount(attrs.get("extra"))
-            if contract is not None:
-                attrs["amount"] = contract
-            elif attrs.get("amount") is None and not self.instance:
-                attrs["amount"] = Decimal("0")
+        from .services import contract_amount
+
+        contract = contract_amount(attrs.get("extra"))
+        if contract is not None and not 0 < contract < Decimal("1e12"):
+            raise serializers.ValidationError({"extra": "Shartnoma summasi noto'g'ri"})
+        if not self.instance and attrs.get("amount") is None:
+            attrs["amount"] = Decimal("0")
         return attrs
 
-    @staticmethod
-    def _contract_amount(extra):
-        """Qo'shimcha maydonlardan "Shartnoma summasi" (Шартнома суммаси / договор / contract) qiymati."""
-        if not extra:
-            return None
-        from apps.core.models import CustomField
+    def _sync_amount(self, order, old_contract=None):
+        """Buyurtma summasi (qarz, balans, foyda shundan): shartnoma summasi → pozitsiyalar yig'indisi → kiritilgan summa."""
+        from .services import contract_amount
 
-        keys = [f.key for f in CustomField.objects.filter(entity=CustomField.Entity.ORDER, type=CustomField.Type.NUMBER)
-                if any(w in f.name.lower() for w in ("шартнома", "shartnoma", "договор", "contract"))]
-        for k in keys:
-            raw = extra.get(k)
-            if raw in (None, ""):
-                continue
-            try:
-                return Decimal(str(raw).replace(" ", "").replace(",", "."))
-            except Exception:  # noqa: BLE001
-                continue
-        return None
+        amount = contract_amount(order.extra)
+        if amount is None:
+            rows = [i.amount for i in order.items.all()]
+            if rows:
+                amount = sum(rows, Decimal("0"))
+            elif old_contract is not None and order.amount == old_contract:
+                amount = Decimal("0")  # shartnoma summasi o'chirildi — eskisi qarz bo'lib qolmasin
+            else:
+                return
+        if order.amount != amount:
+            order.amount = amount
+            order.save(update_fields=["amount", "updated_at"])
 
     def _write_items(self, order, items):
         order.items.all().delete()
         for pos, it in enumerate(items):
             OrderItem.objects.create(order=order, position=pos, **it)
-        if items:
-            order.amount = sum((i.amount for i in order.items.all()), Decimal("0"))
-            order.save(update_fields=["amount", "updated_at"])
 
     @transaction.atomic
     def create(self, validated):
         items = validated.pop("items", None) or []
         volumes = validated.pop("volumes", None)
-        if items and not validated.get("amount"):
-            validated["amount"] = Decimal("0")
         order = super().create(validated)
         self._write_items(order, items)
+        self._sync_amount(order)
         self._write_volumes(order, volumes)
         self._sync_volume(order)
         if order.reserve:
@@ -154,9 +147,16 @@ class OrderSerializer(serializers.ModelSerializer):
         items = validated.pop("items", None)
         was = instance.reserve
         volumes = validated.pop("volumes", None)
+        from .services import contract_amount
+
+        old_contract = contract_amount(instance.extra)
+        money_changed = items is not None or "extra" in validated or "amount" in validated
         order = super().update(instance, validated)
         if items is not None:
             self._write_items(order, items)
+        if money_changed:
+            order._prefetched_objects_cache = {}
+            self._sync_amount(order, old_contract)
         self._write_volumes(order, volumes)
         self._sync_volume(order)
         if order.reserve or was:
@@ -209,6 +209,12 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_paid(self, obj):
         return str(q2(obj.paid))
+
+    def get_sale_debt(self, obj):
+        """Sotilgan buyurtma: qarz sotuv hujjatida yuritiladi (faqat kartochkada)."""
+        if getattr(self.context.get("view"), "action", None) == "list" or not obj.is_sold:
+            return None
+        return str(q2(sum((s.debt for s in obj.sales.filter(status="completed")), Decimal("0"))))
 
     def get_debt(self, obj):
         return str(q2(obj.debt))

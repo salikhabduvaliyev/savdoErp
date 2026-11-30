@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api, { errorText } from '../../api'
-import { canEdit, useAuth } from '../../auth'
+import { can, canEdit, useAuth } from '../../auth'
 import { FieldForm } from '../../components/CustomFields'
 import { STANDARD_FIELDS } from '../../components/FieldConfig'
 import EntityForm from '../../components/EntityForm'
@@ -497,6 +497,9 @@ function FieldsSection({ editable }) {
   const [stamp, setStamp] = useState(0)
   const settings = useFetch('/core/settings/')
   const custom = useFetch('/core/custom-fields/', { entity, stamp })
+  const { user } = useAuth()
+  const procs = useFetch(entity === 'order' && can(user, 'production') ? '/production/processes/' : null, { is_active: true })
+  const procList = procs.data?.results || procs.data || []
   const [std, setStd] = useState(null)
   const [form, setForm] = useState(null)
   if (!settings.data || !custom.data) return <Loading error={settings.error || custom.error} />
@@ -525,6 +528,12 @@ function FieldsSection({ editable }) {
       setStamp((s) => s + 1); toast(t('Saqlandi'))
     } catch (e) { toast(errorText(e), true) }
   }
+  const setProcess = async (f, process) => {
+    try {
+      await api.patch(`/core/custom-fields/${f.id}/`, { process: process || null })
+      setStamp((s) => s + 1); toast(t('Saqlandi'))
+    } catch (e) { toast(errorText(e), true) }
+  }
   return (
     <>
       <div className="page-head">
@@ -543,7 +552,8 @@ function FieldsSection({ editable }) {
         </div>
         <table className="t">
           <thead><tr><th>{t('Maydon')}</th><th>{t("Bog'langan turi")}</th><th>{t('Manba')}</th><th>{t('Holat')}</th>
-            {entity === 'order' && <th title={t("Qiymati bo'lsa ishlab chiqarishga zayavka bo'lib tushadi: «Buyurtma №3121 · ПВХ · 30 m²»")}>{t('Ishlab chiqarishga')}</th>}<th /></tr></thead>
+            {entity === 'order' && <th title={t("Qiymati bo'lsa ishlab chiqarishga zayavka bo'lib tushadi: «Buyurtma №3121 · ПВХ · 30 m²»")}>{t('Ishlab chiqarishga')}</th>}
+            {entity === 'order' && <th title={t("Ish boshlanganda shu texjarayon o'zi tanlanadi — kerak bo'lsa o'zgartirasiz")}>{t('Texjarayon')}</th>}<th /></tr></thead>
           <tbody>
             {stdRows.map((f) => {
               const c = cfg[f.key] || {}
@@ -553,7 +563,7 @@ function FieldsSection({ editable }) {
                   <td>{t(f.type)}</td>
                   <td><Badge kind="neutral">{t('standart · ixtiyoriy')}</Badge></td>
                   <td>{c.hidden ? <span className="muted">{t('yashirilgan')}</span> : <span className="green">{t("formada")}</span>}</td>
-                  {entity === 'order' && <td className="muted small">—</td>}
+                  {entity === 'order' && <><td className="muted small">—</td><td className="muted small">—</td></>}
                   <td className="num">{editable && <>
                     <IconBtn icon="edit" title="Tahrirlash" onClick={() => setStd(f)} />{' '}
                     {c.hidden
@@ -572,13 +582,21 @@ function FieldsSection({ editable }) {
                 {entity === 'order' && <td>{f.type === 'number'
                   ? <label className="check"><input type="checkbox" checked={!!f.production} disabled={!editable} onChange={(e) => toggleProduction(f, e.target.checked)} /> {t('m²')}</label>
                   : <span className="muted small">—</span>}</td>}
+                {entity === 'order' && <td>{f.production
+                  ? <select className="cell" style={{ minWidth: 150 }} aria-label={`${f.name}: ${t('Texjarayon')}`} value={f.process || ''} disabled={!editable || !procs.data}
+                    onChange={(e) => setProcess(f, e.target.value)}>
+                    <option value="">{t('— tanlanmagan —')}</option>
+                    {f.process && !procList.some((p) => p.id === f.process) && <option value={f.process}>{f.process_name}</option>}
+                    {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                  : <span className="muted small">—</span>}</td>}
                 <td className="num">{editable && <>
                   <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: f })} />{' '}
                   <IconBtn icon="delete" danger title="O'chirish" onClick={() => removeCustom(f)} />
                 </>}</td>
               </tr>
             ))}
-            {!stdRows.length && !custom.data.length && <tr><td colSpan={entity === 'order' ? 6 : 5} className="empty">{t("Maydonlar yo'q")}</td></tr>}
+            {!stdRows.length && !custom.data.length && <tr><td colSpan={entity === 'order' ? 7 : 5} className="empty">{t("Maydonlar yo'q")}</td></tr>}
           </tbody>
         </table>
       </div>

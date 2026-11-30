@@ -398,11 +398,25 @@ class ProductionOrderItemSerializer(serializers.ModelSerializer):
     produced = serializers.SerializerMethodField()
     started = serializers.SerializerMethodField()
     remaining = serializers.SerializerMethodField()
+    default_process = serializers.SerializerMethodField()
+
+    def get_default_process(self, obj):
+        """Ish boshlashda taklif qilinadigan texjarayon: qatorniki yoki maydonga (ПВХ, ТЕРМО ...) biriktirilgani."""
+        if obj.process_id or obj.techcard_id or obj.product_id or obj.order_item_id:
+            return obj.process_id
+        root = self.root
+        if not hasattr(root, "_field_process"):
+            from apps.core.models import CustomField
+
+            fields = CustomField.objects.filter(entity="order", production=True, process__is_active=True)
+            root._field_process = {k: f.process_id for f in fields for k in (("key", f.key), ("name", f.name))}
+        # eski zayavkalarda maydon kaliti yo'q — nomi bo'yicha
+        return root._field_process.get(("key", obj.field_key) if obj.field_key else ("name", obj.name))
 
     class Meta:
         model = ProductionOrderItem
         fields = ["id", "techcard", "techcard_name", "product", "product_name", "name", "field_key", "unit", "qty", "produced",
-                  "started", "remaining", "process", "process_name"]
+                  "started", "remaining", "process", "process_name", "default_process"]
         extra_kwargs = {"techcard": {"required": False, "allow_null": True}, "field_key": {"read_only": True}}
 
     def get_product_name(self, obj):

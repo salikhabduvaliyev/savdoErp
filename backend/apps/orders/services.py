@@ -267,6 +267,34 @@ def new_estimate_version(order: Order, note="") -> Estimate:
     return est
 
 
+def is_contract_field(f):
+    """"Шартнома суммаси" maydonimi (buyurtma, son). "Shartnoma raqami / sanasi" kabi maydonlar summa emas."""
+    name = f.name.lower()
+    return (f.entity == "order" and f.type == "number" and not f.production
+            and (f.key == "contract" or any(w in name for w in ("шартнома", "shartnoma", "договор", "contract")))
+            and not any(w in name for w in ("рақам", "ракам", "raqam", "номер", "number", "№", "сана", "sana", "дата", "date",
+                                            "муддат", "muddat", "срок")))
+
+
+def contract_amount(extra):
+    """Buyurtmaning shartnoma summasi; kiritilmagan yoki 0 bo'lsa — None."""
+    from apps.core.models import CustomField
+
+    if not extra:
+        return None
+    for f in CustomField.objects.filter(entity="order", type="number"):
+        raw = extra.get(f.key)
+        if raw in (None, "") or not is_contract_field(f):
+            continue
+        try:
+            v = Decimal(str(raw).replace(" ", "").replace(",", "."))
+            if v.is_finite() and v != 0:
+                return v.quantize(Decimal("0.01")) if abs(v) < Decimal("1e15") else v
+        except ArithmeticError:
+            continue
+    return None
+
+
 def order_production_fields(order, all_fields=False):
     """Buyurtmaning ishlab chiqarish kv maydonlari (qo'shimcha maydonlar, "production" belgili): [(CustomField, qty)].
     all_fields=True — bunday maydon umuman bo'lmasa None (hajm qo'lda kiritiladi)."""

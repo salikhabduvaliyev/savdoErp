@@ -177,7 +177,9 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const pw = w.products_warehouse || def
   const left = (i) => Number(i.remaining ?? i.qty)
   const [rows, setRows] = useState(() => Object.fromEntries(po.items.map((i) => [i.id, {
-    on: left(i) > 0 && !!(i.techcard || i.process), qty: left(i) > 0 ? String(left(i)) : '', process: i.process ? String(i.process) : '', stages: [],
+    // maydonga biriktirilgan texjarayon (Sozlamalar → Maydonlar) o'zi tanlanadi
+    on: left(i) > 0 && !!(i.techcard || i.process || i.default_process), qty: left(i) > 0 ? String(left(i)) : '',
+    process: String(i.process || i.default_process || ''), stages: [],
   }])))
   // hajm qatoridan (Termo, PVX ...) kelgan pozitsiya — texjarayon bosqichlari va kv o'zi to'ldiriladi
   useEffect(() => {
@@ -251,7 +253,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                         {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     )}
-                    {!done && r.on && !filled(i) && <div className="small amber">{r.stages.length || i.techcard
+                    {!done && r.on && procs.data && !filled(i) && <div className="small amber">{r.stages.length || i.techcard
                       ? tr("Miqdor kiriting — hozircha berilmaydi") : tr("Bu texjarayonda bosqich yo'q — hozircha berilmaydi")}</div>}</td>
                 </tr>,
                 !i.techcard && r.on && !done && r.stages.length > 0 && (

@@ -1709,5 +1709,10 @@
   "Bu texjarayonda bosqich yo'q — hozircha berilmaydi": "В этом техпроцессе нет этапов — пока не запускается",
   "Keyin beriladi": "Будет запущено позже",
   "Kamida bitta ishga texjarayon tanlang": "Выберите техпроцесс хотя бы для одной работы",
-  "Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Faqat belgilangan ishlar boshlanadi: texjarayon tanlansa, ish o'zi belgilanadi.": "Отметьте, сколько запустить по каждой работе (ПВХ, ТЕРМО …) — остальное позже. Запускаются только отмеченные: при выборе техпроцесса работа отмечается сама."
+  "Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Faqat belgilangan ishlar boshlanadi: texjarayon tanlansa, ish o'zi belgilanadi.": "Отметьте, сколько запустить по каждой работе (ПВХ, ТЕРМО …) — остальное позже. Запускаются только отмеченные: при выборе техпроцесса работа отмечается сама.",
+  "Ish boshlanganda shu texjarayon o'zi tanlanadi — kerak bo'lsa o'zgartirasiz": "При запуске работы этот техпроцесс выбирается сам — при необходимости можно изменить",
+  "Pozitsiyalar summasi": "Сумма позиций",
+  "Jami (shartnoma summasi)": "Итого (сумма договора)",
+  "Sotuv summasi shartnomadan farq qiladi": "Сумма продажи отличается от договора",
+  "Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" avtomatik: miqdori — jami kv, narxi — (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.": "Материалы заказа добавлены по себестоимости (списанные в производстве повторно не списываются). «Ishlab chiqarish xizmati» — автоматически: количество — всего м², цена — (сумма договора − позиции − материалы) ÷ м². Излишек записывается в скидку."
 }

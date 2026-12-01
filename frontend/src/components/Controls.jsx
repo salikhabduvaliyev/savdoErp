@@ -213,8 +213,9 @@ export function DropMenu({ label, icon, items, align = 'left' }) {
 
 /** Bir nechta qiymat tanlash (qidiruvli): value — [id], options — [[id, label, sub?, hidden?]]
  *  hidden — ro'yxatda taklif qilinmaydi, lekin oldin tanlangan bo'lsa nomi bilan ko'rinadi.
- *  Oyna tanlangandan keyin ochiq turadi — ketma-ket bir nechtasini belgilash mumkin. */
-export function ChipPicker({ value = [], options = [], onChange, placeholder = t("+ qo'shish"), disabled, label: name }) {
+ *  Oyna tanlangandan keyin ochiq turadi — ketma-ket bir nechtasini belgilash mumkin.
+ *  single — faqat bittasi tanlanadi va oyna yopiladi; warn — tanlanmagani ajralib turadi. */
+export function ChipPicker({ value = [], options = [], onChange, placeholder = t("+ qo'shish"), disabled, label: name, single, warn }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
@@ -245,6 +246,7 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
   const close = () => { setOpen(false); setQ(''); btn.current?.focus() }
   const toggle = (id) => {
     const k = String(id)
+    if (single) { emit([k]); close(); return }
     emit(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k])
     if (q) { setQ(''); setActive(0) } // keyingisini darhol qidirish mumkin
     input.current?.focus({ preventScroll: true })
@@ -256,7 +258,7 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
   }
 
   return (
-    <div className={'ss mp' + (open ? ' open' : '') + (disabled ? ' disabled' : '')} ref={box}
+    <div className={'ss mp' + (open ? ' open' : '') + (disabled ? ' disabled' : '') + (single ? ' single' : '') + (warn && !sel.length ? ' warn' : '')} ref={box}
       onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); close() } }}>
       <div className="mp-box">
         <button type="button" ref={btn} className="mp-btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
@@ -265,7 +267,7 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
         {sel.length ? sel.map((id) => (
           <span key={id} className="mp-chip" title={label(id)}>
             <span>{label(id)}</span>
-            {!disabled && <button type="button" title={t('Olib tashlash')} aria-label={`${t('Olib tashlash')}: ${label(id)}`}
+            {!disabled && !single && <button type="button" title={t('Olib tashlash')} aria-label={`${t('Olib tashlash')}: ${label(id)}`}
               onClick={() => { emit(sel.filter((x) => x !== id)); if (!open) btn.current?.focus() }}><Icon name="close" size={13} /></button>}
           </span>
         )) : <span className="ss-ph">{placeholder}</span>}
@@ -279,7 +281,7 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
               role="combobox" aria-expanded="true" aria-controls={listId} aria-label={t('Qidirish…')}
               aria-activedescendant={list[cur] ? `${listId}-${list[cur][0]}` : undefined} />
           </div>
-          <div className="ss-list" id={listId} role="listbox" aria-multiselectable="true">
+          <div className="ss-list" id={listId} role="listbox" aria-label={name} aria-multiselectable={!single}>
             {list.map(([v, l, sub], k) => {
               const on = sel.includes(String(v))
               return (
@@ -293,12 +295,12 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
             })}
             {!list.length && <div className="ss-empty">{q ? t('Topilmadi') : t("Ro'yxat bo'sh")}</div>}
           </div>
-          <div className="mp-foot">
+          {!single && <div className="mp-foot">
             <span className="small muted">{t('Tanlandi')}: <b>{sel.length}</b></span>
             <span className="grow" />
             {sel.length > 0 && <button type="button" className="btn small ghost" onClick={() => { emit([]); input.current?.focus({ preventScroll: true }) }}>{t('Tozalash')}</button>}
             <button type="button" className="btn small primary" onClick={close}>{t('Tayyor')}</button>
-          </div>
+          </div>}
         </div>
       )}
     </div>

@@ -1941,5 +1941,8 @@
   "Huquqlar nusxalanadi, foydalanuvchilar eski rolida qoladi. Keyin kerakli joyini o'zgartirasiz.": "Копируются только права, пользователи остаются в прежней роли. Затем измените нужное.",
   "Foydalanuvchi va rollarni boshqarish nusxaga o'tmaydi.": "Управление пользователями и ролями не копируется.",
   "Diqqat: bu rolda foyda ochiq, nusxada ham ochiq bo'ladi": "Внимание: в этой роли открыта прибыль, в копии она тоже будет открыта",
-  "Kerak bo'lmasa, nusxa yaratilgach yoping.": "Если не нужно, закройте после создания копии."
+  "Kerak bo'lmasa, nusxa yaratilgach yoping.": "Если не нужно, закройте после создания копии.",
+  "Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi.": "Запускаются только отмеченные работы, остальное — позже.",
+  "Hammasi berilgan": "Всё передано",
+  "Xodimni tanlang…": "Выберите сотрудника…"
 }

@@ -1003,12 +1003,7 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 .filter-grid .inline-pick > .dinput > input { min-width: 0; padding-left: 9px; font-size: 13px; }
 .t th.th-wrap { white-space: normal; max-width: 120px; line-height: 1.25; }
 .status-tiles > .card { margin: 0; }
-/* Ishni boshlash: texkartasiz pozitsiya bosqichlari, kartada pozitsiyaning har topshirig'i */
-.po-stage-row td { background: var(--surface-2); }
-.po-stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; padding: 4px 0; }
-.po-stage-cell { display: flex; flex-direction: column; gap: 4px; }
-.po-stage-in { display: flex; align-items: center; gap: 6px; }
-.po-stage-in .cell { width: 100px; }
+/* kartada pozitsiyaning har topshirig'i */
 .po-job + .po-job { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 /* Buyurtma: ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО, Чемпион, АЛДОХ) — asosiy blokda bir qatorda */
 .kv-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
@@ -1068,21 +1063,38 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
 .ws-off { color: var(--amber); font-size: 11px; }
 @media (max-width: 560px) { .ws-add { grid-template-columns: minmax(0, 1fr); } }
 
-.po-stage-cell { padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.po-stage-name { font-size: 13px; font-weight: 600; }
-.stage-people { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.sp-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px;
-  background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.sp-item:hover:not(:disabled) { border-color: var(--primary); }
-.sp-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.sp-item.on { border-color: var(--primary); background: var(--primary-soft); color: var(--text); font-weight: 500; }
-.sp-item:disabled { cursor: default; }
+/* Ishni boshlash: har ish — bitta blok, har bosqich — bitta qator (nomi · miqdor · ijrochi) */
+.modal:has(.sw-list) { max-width: 760px; }
+.sw-hint { margin: -6px 0 12px; }
+.sw-list { display: grid; gap: 10px; }
+.sw-item { min-width: 0; border: 1px solid var(--border); border-radius: 12px; }
+.sw-item.on { border-color: var(--border-strong); }
+.sw-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px 230px; align-items: center; gap: 12px; padding: 5px 12px; }
+.sw-head { padding-top: 9px; padding-bottom: 9px; }
+.sw-name { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; cursor: pointer; }
+.sw-name input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.sw-name input:disabled { cursor: default; }
+.sw-name > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.sw-name small, .sw-tc { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.sw-qty { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sw-qty > :first-child { flex: 1; width: auto; min-width: 0; }
+.sw-qty > span:last-child { flex: none; width: 34px; color: var(--muted); font-size: 12px; }
+.sw-row .cell { height: 36px; border-radius: 9px; }
+.sw-stages { padding: 4px 0; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; background: var(--surface-2); }
+.sw-stage { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.sw-stage > span { min-width: 0; }
+.sw-stage i { flex: none; width: 18px; color: var(--muted); font-size: 12px; font-style: normal; text-align: center; }
+.sw-note { padding: 0 12px 9px 40px; }
+.sw-nobody { color: var(--amber); font-size: 12px; line-height: 1.3; }
+.sw-done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 9px 12px; color: var(--muted); font-size: 13px; }
+.sw-done svg { color: var(--green); }
+.start-grid.two { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); margin-top: 12px; }
+.mp.warn:not(.open) .mp-box { border-color: var(--amber); }
+.mp.single.disabled .mp-arrow { display: none; }
+.mp.single .mp-chip { padding-right: 9px; }
+.mp.single .sp-mark { border-radius: 50%; }
+.mp.single .ss-pop { width: 100%; }
 .sp-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--border-strong); border-radius: 5px; }
-.sp-item.on .sp-mark { border-color: var(--primary); background: var(--primary); color: #fff; }
-.sp-name { min-width: 0; overflow-wrap: anywhere; }
-label.sp-item:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
-.sp-item input[type="radio"] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
-.sp-empty { margin-top: 4px; color: var(--amber); font-size: 12px; }
 .task-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
 .task-cost > div { display: flex; flex-direction: column; }
 .task-cost span { color: var(--muted); font-size: 12px; }
@@ -1093,8 +1105,10 @@ label.sp-item:focus-within { outline: 2px solid var(--primary); outline-offset: 
 .link-cmp > div { display: flex; flex-direction: column; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .mt-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .po-stage-row > td:first-child { padding: 0; }
-  .po-stage-grid { position: sticky; left: 10px; width: calc(100vw - 106px); grid-template-columns: minmax(0, 1fr); }
+  .sw-row { grid-template-columns: minmax(0, 1fr) 118px; gap: 6px 10px; }
+  .sw-row > :nth-child(3) { grid-column: 1 / -1; }
+  .sw-stages > .sw-row + .sw-row { border-top: 1px solid var(--border); }
+  .sw-stages > .sw-row { padding-top: 8px; padding-bottom: 8px; }
 }
 /* ko'p tanlash (ChipPicker): butun maydon bosiladi, tanlanganlar ichida chip bo'lib turadi */
 .mp-box { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; padding: 4px 34px 4px 6px;

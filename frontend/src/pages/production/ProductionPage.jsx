@@ -25,7 +25,10 @@ export default function ProductionPage() {
   const tabs = TABS.filter(([k]) => can(user, `production.${k}`))
   const [tab, setTab] = useState(() => {
     const v = sp.get('tab') || sessionStorage.getItem('production.tab')
-    return tabs.some(([k]) => k === v) ? v : tabs[0]?.[0]
+    if (tabs.some(([k]) => k === v)) return v
+    // ishchi (topshiriq va buyurtmalarni ko'rmaydi) — avval o'z ishlari ekrani ochiladi
+    const manages = tabs.some(([k]) => k === 'jobs' || k === 'orders')
+    return !manages && tabs.some(([k]) => k === 'board') ? 'board' : tabs[0]?.[0]
   })
   const pick = (k) => { setTab(k); sessionStorage.setItem('production.tab', k) }
 

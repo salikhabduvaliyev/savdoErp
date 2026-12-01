@@ -1,9 +1,9 @@
 // Ishlab chiqarish buyurtmalari (MoySklad "Заказы на производство"): forma, karta, ishni boshlash, tarix
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth, can, rightsOf } from '../../auth'
-import { SearchSelect, usePager } from '../../components/Controls'
+import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../components/ui'
@@ -70,22 +70,11 @@ function ProdOrderForm({ item, onClose, onSaved }) {
 }
 
 /* Bosqichni kim bajaradi: biriktirilganlardan bittasi (haq avtomatik shunga yoziladi); bitta bo'lsa o'zi tanlanadi */
-function StagePerson({ people, value, onChange, stage }) {
-  const name = useId()
-  if (!people.length) return <div className="sp-empty">{tr("Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring")}</div>
+function StagePerson({ people, value, onChange, stage, need }) {
+  if (!people.length) return <div className="sw-nobody">{tr("Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring")}</div>
   return (
-    <div className="stage-people" role="radiogroup" aria-label={tr('{s}: ijrochi', { s: stage })}>
-      {people.map((p) => {
-        const on = String(value) === String(p.id)
-        return (
-          <label key={p.id} className={'sp-item' + (on ? ' on' : '')}>
-            <input type="radio" name={name} checked={on} onChange={() => onChange(p.id)} />
-            <span className="sp-name">{p.name}</span>
-          </label>
-        )
-      })}
-      {!value && <div className="small amber">{tr('Bitta xodimni tanlang')}</div>}
-    </div>
+    <ChipPicker single warn={need} value={value ? [value] : []} options={people.map((p) => [p.id, p.name])} disabled={people.length === 1}
+      onChange={([id]) => onChange(id)} placeholder={tr('Xodimni tanlang…')} label={tr('{s}: ijrochi', { s: stage })} />
   )
 }
 
@@ -229,67 +218,69 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   }
   const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
   return (
-    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
+    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
-      <div className="hint" style={{ marginBottom: 10 }}>{tr("Qaysi ishdan (ПВХ, ТЕРМО …) qancha berilishini belgilang — qolgani keyin beriladi. Faqat belgilangan ishlar boshlanadi: texjarayon tanlansa, ish o'zi belgilanadi.")}</div>
-      <div className="table-wrap">
-        <table className="t">
-          <thead><tr><th style={{ width: 34 }} /><th>{tr('Pozitsiya')}</th><th className="num">{tr('Buyurtma')}</th><th className="num">{tr('Berilgan')}</th>
-            <th className="num">{tr('Qolgan')}</th><th className="num">{tr('Hozir berish')}</th><th>{tr('Texjarayon')}</th></tr></thead>
-          <tbody>
-            {po.items.map((i) => {
-              const r = rows[i.id]
-              const done = left(i) <= 0
-              return [
-                <tr key={i.id} className={done ? 'muted' : ''}>
-                  <td><input type="checkbox" checked={!!r.on} disabled={done || !(i.techcard || r.process)} aria-label={i.product_name}
-                    title={!done && !i.techcard && !r.process ? tr('Avval texjarayonni tanlang') : ''} onChange={(e) => setRow(i.id, { on: e.target.checked })} /></td>
-                  <td className="bold">{i.product_name}</td>
-                  <td className="num">{qty(i.qty)} {tr(i.unit)}</td>
-                  <td className="num">{qty(i.started || 0)}</td>
-                  <td className={'num ' + (done ? 'green' : 'bold')}>{done ? '✓' : qty(left(i))}</td>
-                  <td className="num">{!done && <NumInput className="cell num" style={{ width: 90 }} value={r.qty}
-                    onChange={(e) => setRow(i.id, { qty: e.target.value, stages: r.stages.map((x) => (x.qty === r.qty ? { ...x, qty: e.target.value } : x)) })} />}</td>
-                  <td>{i.techcard
-                    ? <span className="small">{i.techcard_name}</span>
-                    : !done && (
-                      <select className="cell" value={r.process} onChange={(e) => pickProcess(i, e.target.value)}>
-                        <option value="">{tr('— texjarayon tanlang —')}</option>
-                        {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </select>
-                    )}
-                    {!done && r.on && procs.data && !filled(i) && <div className="small amber">{r.stages.length || i.techcard
-                      ? tr("Miqdor kiriting — hozircha berilmaydi") : tr("Bu texjarayonda bosqich yo'q — hozircha berilmaydi")}</div>}</td>
-                </tr>,
-                !i.techcard && r.on && !done && r.stages.length > 0 && (
-                  <tr key={i.id + 's'} className="po-stage-row">
-                    <td />
-                    <td colSpan={6}>
-                      <div className="po-stage-grid">
-                        {r.stages.map((st, k) => {
-                          const op = opList.find((o) => String(o.id) === String(st.operation))
-                          return (
-                            <div key={k} className="po-stage-cell">
-                              <span className="po-stage-name">{k + 1}. {op?.name || '—'}</span>
-                              <span className="po-stage-in"><NumInput className="cell num" value={st.qty}
-                                onChange={(e) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />
-                                <span className="small muted">{tr(op?.unit_display || '')}</span></span>
-                              {ops.data && <StagePerson people={peopleOf(st)} value={personOf(st)} stage={op?.name || ''}
-                                onChange={(v) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, employee: v } : x)) })} />}
-                            </div>
-                          )
-                        })}
+      <p className="hint sw-hint">{tr('Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi.')}</p>
+      <div className="sw-list">
+        {po.items.map((i) => {
+          const r = rows[i.id]
+          const given = Number(i.started || 0)
+          if (left(i) <= 0) {
+            return (
+              <div key={i.id} className="sw-item sw-done">
+                <Icon name="check" size={16} /> <b>{i.product_name}</b> <span>{tr('Hammasi berilgan')}: {qty(i.qty)} {tr(i.unit)}</span>
+              </div>
+            )
+          }
+          const ready = !!(i.techcard || r.process)
+          return (
+            <section key={i.id} className={'sw-item' + (r.on ? ' on' : '')} aria-label={i.product_name}>
+              <div className="sw-row sw-head">
+                <label className="sw-name" title={ready ? '' : tr('Avval texjarayonni tanlang')}>
+                  <input type="checkbox" checked={!!r.on} disabled={!ready} onChange={(e) => setRow(i.id, { on: e.target.checked })} />
+                  <span><b>{i.product_name}</b>
+                    <small>{given > 0
+                      ? <>{tr('Qolgan')}: {qty(left(i))} / {qty(i.qty)} {tr(i.unit)}</>
+                      : <>{tr('Buyurtma')}: {qty(i.qty)} {tr(i.unit)}</>}</small></span>
+                </label>
+                <span className="sw-qty"><NumInput className="cell num" value={r.qty} aria-label={`${i.product_name}: ${tr('Hozir berish')}`}
+                  onChange={(e) => setRow(i.id, { qty: e.target.value, stages: r.stages.map((x) => (x.qty === r.qty ? { ...x, qty: e.target.value } : x)) })} />
+                  <span>{tr(i.unit)}</span></span>
+                {i.techcard
+                  ? <span className="sw-tc">{i.techcard_name}</span>
+                  : (
+                    <select className="cell" value={r.process} aria-label={`${i.product_name}: ${tr('Texjarayon')}`} onChange={(e) => pickProcess(i, e.target.value)}>
+                      <option value="">{tr('— texjarayon tanlang —')}</option>
+                      {procList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  )}
+              </div>
+              {r.on && procs.data && !filled(i) && <div className="small amber sw-note">{r.stages.length || i.techcard
+                ? tr("Miqdor kiriting — hozircha berilmaydi") : tr("Bu texjarayonda bosqich yo'q — hozircha berilmaydi")}</div>}
+              {!i.techcard && r.on && r.stages.length > 0 && (
+                <div className="sw-stages">
+                  {r.stages.map((st, k) => {
+                    const op = opList.find((o) => String(o.id) === String(st.operation))
+                    const setStage = (patch) => setRow(i.id, { stages: r.stages.map((x, j) => (j === k ? { ...x, ...patch } : x)) })
+                    return (
+                      <div key={k} className="sw-row">
+                        <span className="sw-stage"><i>{k + 1}</i><span>{op?.name || '—'}</span></span>
+                        <span className="sw-qty"><NumInput className="cell num" value={st.qty} aria-label={`${op?.name || ''}: ${tr('Miqdor')}`}
+                          onChange={(e) => setStage({ qty: e.target.value })} />
+                          <span>{tr(op?.unit_display || '')}</span></span>
+                        {ops.data && <StagePerson people={peopleOf(st)} value={personOf(st)} stage={op?.name || ''} need={Number(st.qty) > 0}
+                          onChange={(v) => setStage({ employee: v })} />}
                       </div>
-                    </td>
-                  </tr>
-                ),
-              ]
-            })}
-          </tbody>
-        </table>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )
+        })}
       </div>
       {needWh && (
-        <div className="start-grid" style={{ marginTop: 12 }}>
+        <div className="start-grid two">
           <label>{tr('Materiallar qaysi ombordan')}<SearchSelect value={mw} onChange={(v) => setW({ ...w, materials_warehouse: v })} options={whOpts} /></label>
           <label>{tr('Tayyor mahsulot qaysi omborga')}<SearchSelect value={pw} onChange={(v) => setW({ ...w, products_warehouse: v })} options={whOpts} /></label>
         </div>

@@ -26,6 +26,12 @@ class RoleSerializer(serializers.ModelSerializer):
         fields = ["id", "code", "name", "description", "permissions", "is_system", "users_count"]
         read_only_fields = ["code", "is_system"]
 
+    def validate_name(self, value):
+        value = value.strip()
+        if Role.objects.filter(name=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError("Bunday nomli rol allaqachon bor — boshqa nom yozing")
+        return value
+
     def validate_permissions(self, value):
         new = access.normalize({k: v for k, v in value.items() if k in access.NODES} if isinstance(value, dict) else {})
         old = access.normalize(self.instance.permissions if self.instance else {})

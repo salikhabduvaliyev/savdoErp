@@ -3978,6 +3978,18 @@ class AccessTreeTests(Base):
         r = api.post("/api/auth/roles/", {"name": "Omborchi", "code": "admin"}, format="json")
         self.assertEqual((r.status_code, r.json()["code"], r.json()["is_system"]), (201, "role1", False))  # kodni qo'lda berib bo'lmaydi
         self.assertEqual(api.delete(f"/api/auth/roles/{r.json()['id']}/").status_code, 204)
+        # nusxa: huquqlar bir xil, lekin standart emas va rollarni boshqarmaydi; bir xil nom — tushunarli xato
+        src = api.get(f"/api/auth/roles/{director.id}/").json()
+        r = api.post("/api/auth/roles/", {"name": "Direktor (nusxa)", "permissions": src["permissions"]}, format="json")
+        self.assertEqual((r.status_code, r.json()["permissions"], r.json()["is_system"]), (201, src["permissions"], False))
+        self.ctx()
+        copy = Role.objects.get(pk=r.json()["id"])
+        self.assertEqual(self.api(self.user(copy)).get("/api/auth/roles/").status_code, 403)
+        self.ctx()
+        User.objects.filter(role=copy).delete()
+        r = api.post("/api/auth/roles/", {"name": "Direktor (nusxa)"}, format="json")
+        self.assertEqual((r.status_code, "allaqachon" in r.content.decode()), (400, True))
+        self.assertEqual(api.delete(f"/api/auth/roles/{copy.id}/").status_code, 204)
         # mavjud kompaniya: ishlatilmagan standart rollar ketadi, xodimdagi va nomi o'zgartirilgani qoladi
         self.ctx()
         old = import_module("apps.accounts.migrations.0011_only_director").OLD

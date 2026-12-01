@@ -1930,5 +1930,16 @@
   "Login, parol va rolni faqat kompaniya egasi va Direktor beradi": "Логин, пароль и роль выдают только владелец компании и Директор",
   "Login va rolni faqat kompaniya egasi va Direktor beradi.": "Логин и роль выдают только владелец компании и Директор.",
   "Faqat kompaniya egasi va Direktor roli uchun ochiq — boshqa rolga berilmaydi": "Доступно только владельцу компании и роли Директор — другим ролям не выдаётся",
-  "Sizga hech bir bo'limga huquq berilmagan. Rahbarga murojaat qiling.": "У вас нет прав ни на один раздел. Обратитесь к руководителю."
+  "Sizga hech bir bo'limga huquq berilmagan. Rahbarga murojaat qiling.": "У вас нет прав ни на один раздел. Обратитесь к руководителю.",
+  "Rol yaratildi": "Роль создана",
+  "Rol yaratish": "Создать роль",
+  "{n} (nusxa)": "{n} (копия)",
+  "Nusxa: {n}": "Копия: {n}",
+  "Huquqlar": "Права",
+  "Bo'sh — hammasini o'zim belgilayman": "Пустая — настрою всё вручную",
+  "Saqlanmagan o'zgarishlar bor. Saqlamasdan yangi rol ochilsinmi?": "Есть несохранённые изменения. Открыть новую роль без сохранения?",
+  "Huquqlar nusxalanadi, foydalanuvchilar eski rolida qoladi. Keyin kerakli joyini o'zgartirasiz.": "Копируются только права, пользователи остаются в прежней роли. Затем измените нужное.",
+  "Foydalanuvchi va rollarni boshqarish nusxaga o'tmaydi.": "Управление пользователями и ролями не копируется.",
+  "Diqqat: bu rolda foyda ochiq, nusxada ham ochiq bo'ladi": "Внимание: в этой роли открыта прибыль, в копии она тоже будет открыта",
+  "Kerak bo'lmasa, nusxa yaratilgach yoping.": "Если не нужно, закройте после создания копии."
 }

@@ -4,9 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import api, { errorText } from '../../api'
 import { useAuth } from '../../auth'
 import { confirmDialog } from '../../components/Confirm'
-import EntityForm from '../../components/EntityForm'
 import Icon from '../../components/Icon'
-import { Field, Loading, toast, useFetch } from '../../components/ui'
+import { Field, Loading, Modal, toast, useFetch } from '../../components/ui'
 import { t } from '../../i18n'
 
 const EMPTY = { view: false, create: false, edit: false, delete: false, post: false, import: false, export: false }
@@ -46,6 +45,51 @@ function PermRow({ n, p, parentOff, disabled, locked, onSet, part }) {
   )
 }
 
+/** Yangi rol: bo'sh yoki kompaniyaning mavjud rolidan nusxa (huquqlari ko'chadi, foydalanuvchilari emas) */
+function NewRole({ roles, from, profit, locked, onClose, onSaved }) {
+  const nameOf = (id) => roles.find((r) => String(r.id) === id)?.name
+  const [v, setV] = useState({ name: from ? t('{n} (nusxa)', { n: nameOf(from) }) : '', description: '', from })
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const src = roles.find((r) => String(r.id) === v.from)
+  const opened = profit.filter((n) => src?.permissions[n.key]?.view)
+  const copied = opened.filter((n) => !locked(n))
+  const submit = async (e) => {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    // o'zi ko'ra olmaydigan foyda huquqini nusxaga ham o'tkaza olmaydi (server ham rad etadi)
+    const permissions = src ? Object.fromEntries(Object.entries(src.permissions).filter(([k]) => !opened.some((n) => n.key === k && locked(n)))) : {}
+    try {
+      const { data } = await api.post('/auth/roles/', { name: v.name.trim(), description: v.description, permissions })
+      onSaved(data)
+    } catch (err) { setError(errorText(err)); setBusy(false) }
+  }
+  return (
+    <Modal dialog title={t('Yangi rol')} onClose={onClose}>
+      {error && <div className="error" role="alert">{error}</div>}
+      <form className="form" onSubmit={submit}>
+        <Field label={t('Huquqlar')} full>
+          <select value={v.from} onChange={(e) => setV({ ...v, from: e.target.value })}>
+            <option value="">{t("Bo'sh — hammasini o'zim belgilayman")}</option>
+            {roles.map((r) => <option key={r.id} value={r.id}>{t('Nusxa: {n}', { n: r.name })}</option>)}
+          </select>
+        </Field>
+        <Field label={t('Nomi')} full><input autoFocus required maxLength={100} value={v.name} onFocus={(e) => e.target.select()} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+        <Field label={t('Tavsif')} full><input maxLength={300} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></Field>
+        {src && <p className="hint full" style={{ margin: 0 }}>{t("Huquqlar nusxalanadi, foydalanuvchilar eski rolida qoladi. Keyin kerakli joyini o'zgartirasiz.")}
+          {src.is_system && <> {t("Foydalanuvchi va rollarni boshqarish nusxaga o'tmaydi.")}</>}</p>}
+        {copied.length > 0 && <p className="full small amber" style={{ margin: 0 }}>{t("Diqqat: bu rolda foyda ochiq, nusxada ham ochiq bo'ladi")}: <b>{copied.map((n) => t(n.label)).join(', ')}</b>. {t("Kerak bo'lmasa, nusxa yaratilgach yoping.")}</p>}
+        <div className="full form-actions">
+          <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
+          <button className="btn primary" disabled={busy || !v.name.trim()}>{busy ? t('Saqlanmoqda…') : t('Rol yaratish')}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 export default function Roles({ onChanged }) {
   const { user, reloadMe } = useAuth()
   const [stamp, setStamp] = useState(0)
@@ -53,7 +97,7 @@ export default function Roles({ onChanged }) {
   const meta = useFetch('/auth/modules/')
   const [selId, setSelId] = useState(null)
   const [draft, setDraft] = useState(null)
-  const [newRole, setNewRole] = useState(false)
+  const [newRole, setNewRole] = useState(null)   // { from: nusxa olinadigan rol id si yoki '' }
   const [section, setSection] = useState('Buyurtmalar')
   const [busy, setBusy] = useState(false)
 
@@ -113,6 +157,11 @@ export default function Roles({ onChanged }) {
       onChanged()
     } catch (e) { toast(errorText(e), true) }
   }
+  const openNew = async (from) => {
+    if (dirty && !await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Saqlamasdan yangi rol ochilsinmi?"))) return
+    if (dirty) setDraft(JSON.parse(JSON.stringify(sel)))
+    setNewRole({ from })
+  }
   const pickRole = async (id) => {
     if (id === draft.id) return
     if (dirty && !await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Boshqa rolga o'tilsinmi?"))) return
@@ -131,7 +180,7 @@ export default function Roles({ onChanged }) {
       <div className="page-head">
         <div><h1>{t('Rollar va huquqlar')}</h1><div className="page-sub">{t("Har bir bo'lim, uning ichidagi sahifalar va qismlar bo'yicha nima ko'rinishi va nima qilish mumkinligini belgilang")}</div></div>
         <span className="grow" />
-        <button className="btn primary" onClick={() => setNewRole(true)}>{t('+ Rol')}</button>
+        <button className="btn primary" onClick={() => openNew('')}>{t('+ Rol')}</button>
       </div>
       <div className="role-chips">
         {roles.data.map((r) => (
@@ -189,6 +238,7 @@ export default function Roles({ onChanged }) {
         </div>
         <div className="form-actions perm-save">
           {!draft.is_system && <button className="btn danger" onClick={remove}>{t("Rolni o'chirish")}</button>}
+          <button type="button" className="btn" disabled={busy} onClick={() => openNew(String(sel.id))}><Icon name="plus" size={15} /> {t('Nusxa olish')}</button>
           <span className="grow" />
           {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}
           <button className="btn ghost" disabled={!dirty || busy} onClick={() => setDraft(JSON.parse(JSON.stringify(sel)))}>{t('Bekor')}</button>
@@ -197,14 +247,9 @@ export default function Roles({ onChanged }) {
       </div>
 
       {newRole && (
-        <EntityForm title={t('Yangi rol')} url="/auth/roles/" item={null}
-          fields={[
-            { name: 'name', label: t('Nomi'), required: true },
-            { name: 'description', label: t('Tavsif'), full: true },
-          ]}
-          defaults={{ permissions: {} }}
-          onClose={() => setNewRole(false)}
-          onSaved={(r) => { setNewRole(false); setStamp((s) => s + 1); setSelId(r.id); onChanged() }} />
+        <NewRole roles={roles.data} from={newRole.from} profit={rowsOf(sections.flatMap((s) => s.pages)).filter((n) => n.profit)} locked={locked}
+          onClose={() => setNewRole(null)}
+          onSaved={(r) => { setNewRole(null); setStamp((x) => x + 1); setSelId(r.id); onChanged(); toast(t('Rol yaratildi')) }} />
       )}
     </>
   )

@@ -1,7 +1,8 @@
 // MoySklad uslubidagi hujjat tahrirlovchisi: tepada amallar, rekvizitlar, pozitsiyalar, pastda jami.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api'
-import { money, qty as fmtQty } from '../format'
+import { money, price as fmtPrice, qty as fmtQty } from '../format'
+import { roundTo } from '../currency'
 import { t } from '../i18n'
 import Icon, { IconBtn } from './Icon'
 import { FullPage, Modal } from './ui'
@@ -15,7 +16,7 @@ export const cleanNum = (v) => (v === '' || v === null || v === undefined ? '' :
 
 export function lineAmount(l) {
   const a = Number(l.qty || 0) * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100)
-  return Math.round(a * 100) / 100
+  return roundTo(a, 2) // server bilan bir xil yaxlitlash
 }
 
 /** Hujjat sahifasi: to'liq kenglik, tepada asboblar paneli (Saqlash · Yopish · ...). */
@@ -195,8 +196,8 @@ export function ProductPicker({ onPick, onClose, params }) {
                         </div>
                       </td>
                       <td className={'num ' + (p.stock_qty !== null && Number(p.stock_qty) < 0 ? 'red' : '')}>{p.stock_qty !== null ? fmtQty(p.stock_qty) : '—'}</td>
-                      <td className="num small">{money(p.purchase_price, p.currency)}</td>
-                      <td className="num small">{sale ? money(sale, defPt.currency) : '—'}</td>
+                      <td className="num small">{fmtPrice(p.purchase_price, p.currency)}</td>
+                      <td className="num small">{sale ? fmtPrice(sale, defPt.currency) : '—'}</td>
                     </tr>
                   )
                 })}
@@ -219,7 +220,8 @@ export function ProductPicker({ onPick, onClose, params }) {
 
 /**
  * Pozitsiyalar jadvali (MoySklad: "Позиции").
- * lines: [{ key, product, name, code, unit, qty, price, discount_pct, stock }]
+ * lines: [{ key, product, name, code, unit, qty, price, discount_pct, stock, src, prices }]
+ * priceOf(p) → { price, src } (currency.jsx: priced) yoki oddiy son
  */
 export function Positions({ lines, setLines, currency, priceOf, readOnly, showStock = true, extraRows, searchParams,
   showPrice = true, showDiscount = true, qtyLabel = 'Miqdor', stockLabel = 'Qoldiq', stockOf, warnShort = true, extraCols }) {
@@ -229,9 +231,11 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
     setLines((ls) => {
       const same = ls.find((l) => l.product && String(l.product) === String(p.id))
       if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + n) } : l))
+      const auto = priceOf ? priceOf(p) : ''
       return [...ls, {
         key: newKey(), product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', qty: String(n),
-        price: cleanNum(priceOf ? priceOf(p) : ''), discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty,
+        discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices,
+        ...(auto && typeof auto === 'object' ? auto : { price: cleanNum(auto) }),
       }]
     })
   }
@@ -273,7 +277,9 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
                   <td className="muted small">{t(l.unit || '')}</td>
                   {showStock && <td className={'num small ' + (short ? 'red' : 'muted')}>{l.stock !== null && l.stock !== undefined ? fmtQty(l.stock) : '—'}</td>}
                   {extraCols?.cell(l)}
-                  {showPrice && <td className="num">{readOnly ? money(l.price, currency) : <NumInput className="cell num" value={num(l.price)} onChange={(e) => set(l.key, { price: e.target.value })} />}</td>}
+                  {showPrice && <td className="num">{readOnly ? fmtPrice(l.price, currency) : <NumInput className="cell num" value={num(l.price)} aria-label={`${l.name}: ${t('Narx')}`}
+                    title={l.src && l.src.cur !== currency ? `${t('Asl narx')}: ${fmtPrice(l.src.price, l.src.cur)}` : undefined}
+                    onChange={(e) => set(l.key, { price: e.target.value, src: null })} />}</td>}
                   {showPrice && showDiscount && <td className="num">{readOnly ? `${Number(l.discount_pct || 0)}%` : <NumInput className="cell num" value={num(l.discount_pct)} onChange={(e) => set(l.key, { discount_pct: e.target.value })} />}</td>}
                   {showPrice && <td className="num bold">{money(lineAmount(l), currency)}</td>}
                   {!readOnly && <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></td>}

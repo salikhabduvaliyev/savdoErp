@@ -13,7 +13,7 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { esc, openPrint } from '../../components/Print'
 import { Modal, toast, useFetch } from '../../components/ui'
 import { convertPrice, useCurrencies } from '../../currency'
-import { money, qty } from '../../format'
+import { money, price as unitPrice, qty } from '../../format'
 import { t } from '../../i18n'
 import { NumInput } from '../../components/Inputs'
 
@@ -226,7 +226,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
                     <td>{r.code && <b className="pos-code">{r.code}</b>} {r.name}</td>
                     <td className="num"><NumInput className="cell num" step="any" min="0" value={r.qty} disabled={!editable} onChange={(e) => setRow(r.key, { qty: e.target.value })} /></td>
                     <td className="muted">{t(r.unit)}</td>
-                    <td className="num small">{money(r.unit_cost, r.currency)}</td>
+                    <td className="num small">{unitPrice(r.unit_cost, r.currency)}</td>
                     <td className="num">{money(Number(r.qty || 0) * Number(r.unit_cost || 0), r.currency)}</td>
                     <td className="num">{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true) }} />}</td>
                   </tr>

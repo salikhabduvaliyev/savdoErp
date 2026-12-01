@@ -25,6 +25,17 @@ export function money(value, currency, { sign = false } = {}) {
   return `${prefix}${num(n)}${nbsp}${t("so'm")}`
 }
 
+/** Birlik narxi: kasri bo'lsa ko'rinadi (so'm — 2, boshqa valyuta — 4 xonagacha), aks holda oddiy summa kabi */
+export function price(value, currency) {
+  const n = Number(value || 0)
+  const uzs = !currency || currency === 'UZS'
+  const frac = Math.abs(n).toFixed(uzs ? 2 : 4).split('.')[1].replace(/0+$/, '')
+  const s = num(Math.abs(n), Math.max(uzs ? 0 : 2, frac.length))
+  const sign = n < 0 ? '− ' : ''
+  if (uzs) return `${sign}${s}${nbsp}${t("so'm")}`
+  return currency === 'USD' ? `${sign}$${nbsp}${s}` : `${sign}${s}${nbsp}${currency}`
+}
+
 export function qty(value) {
   const n = Number(value || 0)
   return Number.isInteger(n) ? num(n) : num(n, n * 10 === Math.round(n * 10) ? 1 : 2)

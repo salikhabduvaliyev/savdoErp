@@ -4,7 +4,7 @@ import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, canPost, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
 import { Badge, Field, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
-import { money, qty, todayISO, dateTime } from '../../format'
+import { money, price, qty, todayISO, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import SaleForm from './SaleForm'
 import Profitability from './Profitability'
@@ -179,7 +179,7 @@ function SaleCard({ id, onClose, onChanged }) {
                       <td className="muted">{n + 1}</td>
                       <td>{i.name}{i.order && <span className="small muted"> {tr('(buyurtma)')}</span>}</td>
                       <td className="num">{qty(i.qty)} {tr(i.unit || '')}</td>
-                      <td className="num">{money(i.price, s.currency)}</td>
+                      <td className="num">{price(i.price, s.currency)}</td>
                       <td className="num">{Number(i.discount_pct) ? `${qty(i.discount_pct)}%` : '—'}</td>
                       <td className="num bold">{money(i.amount, s.currency)}</td>
                       {posted && can(user, 'sales.profit') && <td className="num muted">{money(i.cost_amount, s.currency)}</td>}

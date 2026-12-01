@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from apps.accounts.permissions import allowed, module_perm, need
 from apps.accounts.scope import visible_orders
 from apps.core.models import parse_time
-from apps.core.money import q2
+from apps.core.money import price_str, q2
 from apps.core.tenancy import current_branch_id
 from apps.hr.models import Employee
 
@@ -230,7 +230,7 @@ class TechCardMaterialSerializer(serializers.ModelSerializer):
         fields = ["id", "material", "material_name", "code", "unit", "qty", "operation", "operation_name", "unit_cost", "currency"]
 
     def get_unit_cost(self, obj):
-        return str(q2(services.material_unit_cost(obj.material)))
+        return price_str(services.material_unit_cost(obj.material))
 
 
 class TechCardSerializer(serializers.ModelSerializer):

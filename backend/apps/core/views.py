@@ -163,6 +163,23 @@ class CurrencyDefViewSet(viewsets.ModelViewSet):
         return Response(update_rates(codes=codes, force=True))
 
     @action(detail=False, methods=["get"])
+    def rates(self, request):
+        """?date= sanadagi kurslar {kod: so'm} — hujjat formasi narxni server bilan bir xil kursda o'giradi."""
+        from django.utils.dateparse import parse_date
+
+        try:
+            day = parse_date(request.query_params.get("date") or "")
+        except ValueError:
+            day = None
+        out = {BASE_CURRENCY: "1"}
+        for code in CurrencyDef.objects.exclude(code=BASE_CURRENCY).values_list("code", flat=True):
+            try:
+                out[code] = str(get_rate(day, code))
+            except RateNotFound:
+                continue
+        return Response(out)
+
+    @action(detail=False, methods=["get"])
     def cbu(self, request):
         """CBU valyutalari ro'yxati — yangi valyuta qo'shishda tanlash uchun."""
         from .currency import cbu_currencies

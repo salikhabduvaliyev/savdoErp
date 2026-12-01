@@ -7,7 +7,7 @@ import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, us
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
-import { convertPrice, CurrencyOptions, curLabel, baseCurrency } from '../../currency'
+import { CurrencyOptions, curLabel, baseCurrency, missingRate, priced, toCurrency, useDocRates } from '../../currency'
 import { date, dateTime, money, qty, todayISO, isoDate } from '../../format'
 import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
@@ -48,6 +48,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
   const cfg = DOC_TYPES[type]
   const warehouses = useFetch('/warehouse/warehouses/')
   const parties = useFetch(cfg.party ? '/crm/counterparties/' : null, { is_active: true })
+  const priceTypes = useFetch(type === 'sales_return' ? '/warehouse/price-types/' : null)
   const [v, setV] = useState(null)
   const [lines, setLines] = useState([])
   const [error, setError] = useState(null)
@@ -107,21 +108,27 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
   }, [stockMap.data])
   const linesView = useMemo(() => lines.map((l) => ({ ...l, stock: l.product ? (stockBy[l.product] ?? 0) : null })), [lines, stockBy])
   const total = useLinesTotal(lines)
+  const rates = useDocRates(v?.date, (r) => setLines((ls) => ls.map((l) => (l.src ? toCurrency(l, v.currency, v.currency, r) : l))))
 
   if (!v || ((docId || fromId) && !doc)) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{t('Yopish')}</button>}><Loading error={loaded.error} /></DocPage>
 
   const set = (k, val) => { setV((s) => ({ ...s, [k]: val })); setDirty(true) }
   const setL = (fn) => { setLines(fn); setDirty(true) }
-  // tovar narxi o'z valyutasida → hujjat valyutasiga (joriy kurs bo'yicha)
+  // tovar narxi o'z valyutasida → hujjat valyutasiga (hujjat sanasidagi kurs bo'yicha)
   const priceOf = (p) => {
     if (type === 'sales_return') {
-      const pt = Object.keys(p.prices || {})[0]
-      return pt ? convertPrice(p.prices[pt], p.currency, v.currency) : ''
+      // sotuv narxi: mijozning narx turi → standart → narxi bor birinchi tur (har tur o'z valyutasida)
+      const pts = priceTypes.data || []
+      const own = (parties.data || []).find((c) => String(c.id) === String(v.counterparty))?.price_type
+      const pt = [pts.find((x) => x.id === own), pts.find((x) => x.is_default), ...pts].find((x) => x && Number(p.prices?.[x.id]))
+      return pt ? priced(p.prices[pt.id], pt.currency, v.currency, rates, pt.id) : { price: '', src: null }
     }
-    return convertPrice(p.purchase_price, p.currency, v.currency)
+    return priced(p.purchase_price, p.currency, v.currency, rates)
   }
   const changeCurrency = (to) => {
-    setLines((ls) => ls.map((l) => ({ ...l, price: l.price === '' ? '' : String(convertPrice(l.price, v.currency, to)) })))
+    const no = missingRate(lines, v.currency, to, rates)
+    if (no) { toast(t("{c} kursi kiritilmagan — Sozlamalar → Valyutalar bo'limida kiriting", { c: no }), true); return }
+    setLines((ls) => ls.map((l) => toCurrency(l, v.currency, to, rates)))
     set('currency', to)
   }
 
@@ -194,9 +201,10 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
         const out = [...ls]
         data.lines.forEach((x) => {
           const i = out.findIndex((l) => String(l.product) === String(x.material))
-          const price = x.price != null ? cleanNum(x.price) : (cfg.price ? String(priceOf({ purchase_price: x.purchase_price, currency: x.currency, prices: {} })) : '')
-          if (i >= 0) out[i] = { ...out[i], qty: cleanNum(Number(out[i].qty || 0) + Number(x.qty)), ...(x.price != null ? { price } : {}) }
-          else out.push({ key: newKey(), product: x.material, name: x.name, code: x.code || '', unit: x.unit, qty: cleanNum(x.qty), price, discount_pct: '0', stock: null })
+          const price = x.price != null ? { price: cleanNum(x.price), src: null }
+            : cfg.price ? priceOf({ purchase_price: x.purchase_price, currency: x.currency, prices: {} }) : { price: '' }
+          if (i >= 0) out[i] = { ...out[i], qty: cleanNum(Number(out[i].qty || 0) + Number(x.qty)), ...(x.price != null ? price : {}) }
+          else out.push({ key: newKey(), product: x.material, name: x.name, code: x.code || '', unit: x.unit, qty: cleanNum(x.qty), ...price, discount_pct: '0', stock: null })
         })
         return out
       })

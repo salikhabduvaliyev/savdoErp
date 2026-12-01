@@ -10,7 +10,7 @@ import { SearchSelect } from '../../components/Controls'
 import { Badge, toast, useFetch } from '../../components/ui'
 import { money, todayISO } from '../../format'
 import { t } from '../../i18n'
-import { convertPrice, baseCurrency } from '../../currency'
+import { baseCurrency, missingRate, priced, toCurrency, toPriceType, useDocRates } from '../../currency'
 import { CurrencyOptions } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
@@ -68,10 +68,19 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const pt = pts.find((p) => p.id === client?.price_type && p.currency === v.currency)
     || pts.find((p) => p.is_default && p.currency === v.currency) || pts.find((p) => p.currency === v.currency)
   const ptAny = pt || pts.find((p) => p.id === client?.price_type) || pts.find((p) => p.is_default) || pts[0]
-  const priceOf = (p) => {
-    const raw = ptAny ? p.prices?.[ptAny.id] : null
-    return raw === null || raw === undefined || raw === '' ? '' : convertPrice(raw, ptAny.currency, v.currency)
+  const rates = useDocRates(v.date, (r) => setLines((ls) => ls.map((l) => (l.src ? toCurrency(l, v.currency, v.currency, r) : l))))
+  const priceOf = (p) => (ptAny ? priced(p.prices?.[ptAny.id], ptAny.currency, v.currency, rates, ptAny.id) : { price: '', src: null })
+  const changeCurrency = (to) => {
+    const no = missingRate(lines, v.currency, to, rates)
+    if (no) { toast(t("{c} kursi kiritilmagan — Sozlamalar → Valyutalar bo'limida kiriting", { c: no }), true); return }
+    setLines((ls) => ls.map((l) => toCurrency(l, v.currency, to, rates)))
+    setV((s) => ({ ...s, currency: to }))
+    setDirty(true)
   }
+  // mijoz yoki valyuta almashib narx turi o'zgarsa — qo'lda o'zgartirilmagan narxlar ham shu turdan
+  useEffect(() => {
+    if (ptAny) setLines((ls) => ls.map((l) => (l.prices ? toPriceType(l, ptAny, v.currency, v.currency, rates) : l)))
+  }, [ptAny?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dirty) return undefined
@@ -196,7 +205,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         </div>
         <div>
           {seeMoney && <DocField label="Valyuta" required>
-            <select value={v.currency} onChange={(e) => { const to = e.target.value; setLines((ls) => ls.map((l) => ({ ...l, price: l.price === '' ? '' : String(convertPrice(l.price, v.currency, to)) }))); set('currency')(e) }} disabled={!!order}>
+            <select value={v.currency} onChange={(e) => changeCurrency(e.target.value)} disabled={!!order}>
               <CurrencyOptions withName value={v.currency} />
             </select>
           </DocField>}

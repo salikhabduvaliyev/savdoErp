@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from apps.core.money import MoneyBag, RateNotFound, convert, get_rate, q2
+from apps.core.money import MoneyBag, RateNotFound, convert, get_rate, price_str, q2
 
 from .costing_data import CostingData, iter_costings
 from .models import Estimate, EstimateMaterial, EstimateService, Order
@@ -62,10 +62,10 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
             real_bag.add(a_cost(m), m.currency)
             real_a += conv(a_cost(m), m.currency, order.date)
             a_rows.append({
-                "price_basis": m.price_basis, "cost_price": str(q2(material_unit_cost(m.material) or ZERO)),
+                "price_basis": m.price_basis, "cost_price": price_str(material_unit_cost(m.material)),
                 "id": m.id, "material": m.material_id, "material_name": m.material.name,
                 "unit": m.material.get_unit_display(), "qty": str(m.qty), "waste_pct": str(m.waste_pct),
-                "qty_with_waste": str(q2(m.qty_with_waste)), "price": str(q2(m.price)),
+                "qty_with_waste": str(q2(m.qty_with_waste)), "price": price_str(m.price),
                 "stock": str(sum((st.qty for st in m.material.stocks.all()), ZERO).normalize()),
                 "currency": m.currency, "amount": str(q2(amt)),
             })

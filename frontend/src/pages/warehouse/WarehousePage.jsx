@@ -11,7 +11,7 @@ import { downloadFile } from '../../components/Download'
 import { FormatDialog } from '../../components/Export'
 import { esc, openPrint } from '../../components/Print'
 import { curLabel } from '../../currency'
-import { date, money, qty, todayISO, dateTime } from '../../format'
+import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
@@ -27,7 +27,7 @@ function StockExport({ params, rows, totals, title, onClose }) {
       await downloadFile('/warehouse/stock/export/', { ...params, fmt }, `qoldiqlar.${fmt}`)
     } else {
       const body = rows.map((r, n) => `<tr><td>${n + 1}</td><td>${esc(r.code)}</td><td>${esc(r.material_name)}</td><td>${esc(r.warehouse_name)}</td><td>${esc(r.unit)}</td>
-        <td class="num">${qty(r.qty)}</td><td class="num">${money(r.avg_cost, r.currency)}</td><td class="num">${money(r.value, r.currency)}</td></tr>`).join('')
+        <td class="num">${qty(r.qty)}</td><td class="num">${unitPrice(r.avg_cost, r.currency)}</td><td class="num">${money(r.value, r.currency)}</td></tr>`).join('')
       const tot = Object.entries(totals || {}).filter(([, v]) => Number(v))
         .map(([c, v]) => `<tr class="tot"><td colspan="7">${esc(t('Jami'))} (${esc(curLabel(c))})</td><td class="num">${money(v, c)}</td></tr>`).join('')
       openPrint(title, `<h1>${esc(title)}</h1><div class="muted">${esc(t('Pozitsiyalar'))}: ${rows.length}</div>
@@ -130,7 +130,7 @@ function Stocks({ stamp }) {
                   <td className={'num' + (Number(s.qty) < 0 ? ' red' : '')}>{qty(s.qty)}</td>
                   {!historic && <><td className="num">{qty(s.reserved)}</td><td className="num bold">{qty(s.available)}</td></>}
                   <td className="num">{qty(s.min_qty)}</td>
-                  <td className="num">{money(s.avg_cost, s.currency)}</td>
+                  <td className="num">{unitPrice(s.avg_cost, s.currency)}</td>
                   <td className="num">{money(s.value, s.currency)}</td>
                   <td><Badge kind={s.state}>{t(s.state_display)}</Badge></td>
                 </tr>
@@ -166,7 +166,7 @@ function Moves({ type, stamp }) {
               <td>{m.material_name}</td>
               <td>{m.warehouse_name}{m.to_warehouse_name && ` → ${m.to_warehouse_name}`}</td>
               <td className="num">{qty(m.qty)} {m.unit}</td>
-              <td className="num">{money(m.price, m.currency)}</td>
+              <td className="num">{unitPrice(m.price, m.currency)}</td>
               <td className="num">{money(m.amount, m.currency)}</td>
               <td>{m.supplier_name}{m.order && <Link to={`/orders/${m.order}`}>#{m.order_number}</Link>}</td>
               <td className="small muted">{m.note}</td>

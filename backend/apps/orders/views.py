@@ -364,7 +364,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     def sale_preset(self, request, pk=None):
         """Ish tugagach sotuv: umumiy materiallar (ishlab chiqarishda sarflangani — qayta chiqimsiz; smetadan qolgani — ombordan)
         tannarx bo'yicha + bitta xizmat qatori shartnoma summasiga tenglashtiriladi (frontendda tanlanadi)."""
-        from apps.core.money import RateNotFound, convert
+        from apps.core.money import RateNotFound, convert, price_q, q2
         from apps.warehouse.models import Material, StockMove
 
         order = self.get_object()
@@ -420,10 +420,10 @@ class OrderViewSet(viewsets.ModelViewSet):
                         price = unit
                     else:
                         no_sale_price.append(m.name)
-            price = Decimal(price).quantize(Decimal("0.01"))
+            price = price_q(price, cur)
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
-            total += (price * q).quantize(Decimal("0.01"))
+            total += q2(price * q)
         from decimal import ROUND_UP
 
         from apps.warehouse.services import production_service
@@ -438,7 +438,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         sq = kv if kv > 0 else Decimal("1")
         price = (rest / sq).quantize(Decimal("0.01"), rounding=ROUND_UP)
         # yaxlitlash qoldig'i yoki shartnomadan ortiq qismi — chegirma: sotuv (va qarz) shartnomaga aniq teng
-        discount = max(Decimal("0"), total + goods + (price * sq).quantize(Decimal("0.01")) - Decimal(order.amount)) \
+        discount = max(Decimal("0"), total + goods + q2(price * sq) - Decimal(order.amount)) \
             if order.amount > 0 else Decimal("0")
         service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
                    "qty": str(sq.normalize()), "price": str(price), "kv": str(kv.normalize())}

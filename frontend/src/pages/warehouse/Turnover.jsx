@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Loading, MoneyBag, useFetch } from '../../components/ui'
 import { usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
-import { date, money, qty, todayISO, isoDate, dateTime } from '../../format'
+import { date, money, price as unitPrice, qty, todayISO, isoDate, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { StockDocForm } from './StockDocs'
 import { DateInput } from '../../components/Inputs'
@@ -190,7 +190,7 @@ function MovesPanel({ material, params, onClose }) {
                       <td className="small">{r.warehouse}</td>
                       <td className="num green">{Number(r.income) ? '+' + qty(r.income) : ''}</td>
                       <td className="num red">{Number(r.outcome) ? '−' + qty(r.outcome) : ''}</td>
-                      <td className="num small">{money(r.price, r.currency)}</td>
+                      <td className="num small">{unitPrice(r.price, r.currency)}</td>
                       <td className="num bold">{qty(r.balance)}</td>
                     </tr>
                   ))}

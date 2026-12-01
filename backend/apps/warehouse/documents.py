@@ -3,12 +3,12 @@
 O'tkazilganda har bir pozitsiya uchun StockMove yaratiladi (doc=hujjat), qoldiq va o'rtacha narx yangilanadi.
 O'tkazish bekor qilinsa — harakatlar teskari qo'llanib o'chiriladi. Hujjat tahrirlansa: bekor → yozish → o'tkazish.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from apps.core.money import convert
+from apps.core.money import PRICE, convert, price_q
 
 from .models import Stock, StockDoc, StockMove
 from .services import _stock, post_move
@@ -37,7 +37,16 @@ def validate_doc(doc):
 def _unit_price(item, doc):
     """Pozitsiya narxi (chegirma bilan) hujjat valyutasidan material valyutasiga — hujjat sanasidagi kurs bo'yicha."""
     price = Decimal(item.price) * (1 - Decimal(item.discount_pct) / 100)
-    return convert(price, doc.currency, item.material.currency, doc.date)
+    return convert(price, doc.currency, item.material.currency, doc.date).quantize(PRICE, rounding=ROUND_HALF_UP)
+
+
+def _same_price(item, doc):
+    """Hujjat narxi — tovar kartasidagi narxning shu valyutadagi o'zi (farq faqat yaxlitlashdan): karta narxi o'zgarmaydi.
+    Masalan 50 000 so'm → $4.1565 → 49 999.45 bo'lib siljib ketmaydi."""
+    m = item.material
+    if doc.currency == m.currency or item.discount_pct or not m.purchase_price:
+        return False
+    return price_q(convert(m.purchase_price, m.currency, doc.currency, doc.date), doc.currency) == Decimal(item.price)
 
 
 @transaction.atomic
@@ -61,7 +70,8 @@ def post_doc(doc: StockDoc):
         m = it.material
         if doc.type in (T.SUPPLY, T.ENTER):
             post_move(StockMove(type=StockMove.Type.IN, material=m, qty=it.qty, price=_unit_price(it, doc),
-                                supplier=doc.counterparty if doc.type == T.SUPPLY else None, **base))
+                                supplier=doc.counterparty if doc.type == T.SUPPLY else None, **base),
+                      keep_price=_same_price(it, doc))
         elif doc.type in (T.PURCHASE_RETURN, T.LOSS):
             post_move(StockMove(type=StockMove.Type.OUT, material=m, qty=it.qty,
                                 supplier=doc.counterparty if doc.type == T.PURCHASE_RETURN else None, **base),

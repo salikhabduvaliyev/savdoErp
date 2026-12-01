@@ -17,10 +17,23 @@ from .tenancy import current_company_id
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
+PRICE = Decimal("0.0001")
 
 
 def q2(value) -> Decimal:
     return Decimal(value or 0).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def price_q(value, currency) -> Decimal:
+    """Birlik narxi aniqligi: so'm — 2 xona, boshqa valyuta — 4 xona ($4.1564); frontend convertPrice bilan bir xil."""
+    return Decimal(value or 0).quantize(CENT if currency == BASE_CURRENCY else PRICE, rounding=ROUND_HALF_UP)
+
+
+def price_str(value) -> str:
+    """Birlik narxi matni: kamida 2, ko'pi bilan 4 xona — arzon detal narxi ($0.004) nolga aylanmaydi."""
+    v = Decimal(value or 0).quantize(PRICE, rounding=ROUND_HALF_UP)
+    short = v.quantize(CENT, rounding=ROUND_HALF_UP)
+    return str(short if short == v else v)
 
 
 class MoneyBag:

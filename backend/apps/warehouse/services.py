@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .models import Material, Reservation, Stock, StockCover, StockMove, Warehouse
@@ -69,9 +69,16 @@ def reprice_moves(move_ids):
         recost_stock_lines(moves)
 
 
+def _newer_receipt(move):
+    """Shu tovarning keyinroq (sana, soat) kirimi bormi — eski hujjat qayta saqlansa, xarid narxi ortga qaytmasin."""
+    later = Q(date__gt=move.date) | Q(date=move.date, time__gt=move.time) if move.time else Q(date__gt=move.date)
+    return StockMove.objects.filter(later, type=StockMove.Type.IN, material=move.material, price__gt=0, is_return=False,
+                                    sale__isnull=True).exclude(doc__type="sales_return").exists()
+
+
 @transaction.atomic
-def post_move(move: StockMove, allow_negative=False) -> StockMove:
-    """Harakatni saqlaydi va qoldiqlarni yangilaydi (atomar)."""
+def post_move(move: StockMove, allow_negative=False, keep_price=False) -> StockMove:
+    """Harakatni saqlaydi va qoldiqlarni yangilaydi (atomar). keep_price — tovar kartasidagi xarid narxi o'zgarmaydi."""
     material = move.material
     move.currency = material.currency
     qty = Decimal(move.qty)
@@ -84,7 +91,9 @@ def post_move(move: StockMove, allow_negative=False) -> StockMove:
         buys = not (move.is_return or move.sale_id or move.job_id) and not (move.doc_id and move.doc.type == "sales_return")
         shortage = -stock.qty if stock.qty < 0 and buys and Decimal(move.price) > 0 else ZERO
         _receive(stock, qty, move.price)
-        if Decimal(move.price) > 0 and material.purchase_price != Decimal(move.price):
+        # qaytgan tovar (o'rtacha tannarxda kiradi) va eski sanali kirim oxirgi xarid narxini almashtirmaydi
+        if not keep_price and (buys or move.job_id) and not move.is_return and not move.sale_id and Decimal(move.price) > 0 \
+                and material.purchase_price != Decimal(move.price) and not _newer_receipt(move):
             material.purchase_price = move.price
             material.save(update_fields=["purchase_price"])
 

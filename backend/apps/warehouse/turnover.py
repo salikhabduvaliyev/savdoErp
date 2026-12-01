@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 
-from apps.core.money import MoneyBag, q2
+from apps.core.money import MoneyBag, price_str, q2
 from apps.core.tenancy import current_branch_id
 
 from .models import Material, MaterialGroup, StockMove, Warehouse
@@ -196,7 +196,7 @@ def material_moves(p):
         wh = mv.warehouse.name + (f" → {mv.to_warehouse.name}" if mv.to_warehouse_id else "")
         rows.append({"id": mv.id, "date": mv.date, "time": mv.time, "type": mv.type, "type_display": mv.get_type_display(),
                      "ref": _doc_ref(mv), "counterparty": party, "warehouse": wh,
-                     "income": _n(inc), "outcome": _n(out), "price": str(q2(mv.price)), "currency": mv.currency,
+                     "income": _n(inc), "outcome": _n(out), "price": price_str(mv.price), "currency": mv.currency,
                      "balance": _n(bal), "note": mv.note})
     return {"material": mid, "name": m.name, "code": m.code or m.sku, "unit": m.get_unit_display(),
             "date_from": d1, "date_to": d2, "opening": _n(opening), "closing": _n(bal), "rows": rows}

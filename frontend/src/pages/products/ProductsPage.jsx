@@ -10,7 +10,7 @@ import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
 import { curLabel, CurrencyOptions, currencyOptions, baseCurrency } from '../../currency'
-import { money, qty, dateTime } from '../../format'
+import { money, price as unitPrice, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import GroupTree, { flatTree } from '../../components/GroupTree'
 import { confirmDialog } from '../../components/Confirm'
@@ -181,7 +181,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
                 <NumInput step="any" min="0" value={cleanNum(v.purchase_price)} onChange={set('purchase_price')} disabled={!editable} />
                 <select value={v.currency} onChange={set('currency')} disabled={!editable}><CurrencyOptions withName value={v.currency} /></select>
               </div>
-              {v.avg_cost && <div className="hint" style={{ margin: '0 0 8px 170px' }}>{t("O'rtacha tannarx (ombor bo'yicha)")}: <b>{money(v.avg_cost, v.currency)}</b></div>}
+              {v.avg_cost && <div className="hint" style={{ margin: '0 0 8px 170px' }}>{t("O'rtacha tannarx (ombor bo'yicha)")}: <b>{unitPrice(v.avg_cost, v.currency)}</b></div>}
               <h3 className="price-sub">{t('Sotuv narxlari')}</h3>
               {priceTypes.map((p) => (
                 <div key={p.id} className="price-row">
@@ -202,7 +202,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
                   <tbody>
                     {(stocks.data.results || []).map((s) => (
                       <tr key={s.id}><td>{s.warehouse_name}</td><td className="num">{qty(s.qty)}</td><td className="num">{qty(s.reserved)}</td><td className="num bold">{qty(s.available)}</td>
-                        <td className="num">{money(s.avg_cost, s.currency)}</td><td className="num">{money(s.value, s.currency)}</td></tr>
+                        <td className="num">{unitPrice(s.avg_cost, s.currency)}</td><td className="num">{money(s.value, s.currency)}</td></tr>
                     ))}
                     {!(stocks.data.results || []).length && <tr><td colSpan={6} className="empty">{t('Omborda yo\'q')}</td></tr>}
                   </tbody>
@@ -219,7 +219,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
                     {(moves.data.results || moves.data).map((m) => (
                       <tr key={m.id}><td className="dt-cell">{dateTime(m.date, m.time)}</td><td>{t(m.type_display)}</td><td>{m.warehouse_name}{m.to_warehouse_name && ` → ${m.to_warehouse_name}`}</td>
                         <td className={'num ' + (m.type === 'out' ? 'red' : 'green')}>{m.type === 'out' ? '−' : '+'}{qty(Math.abs(m.qty))}</td>
-                        <td className="num">{money(m.price, m.currency)}</td><td className="small muted">{m.note}</td></tr>
+                        <td className="num">{unitPrice(m.price, m.currency)}</td><td className="small muted">{m.note}</td></tr>
                     ))}
                     {!(moves.data.results || moves.data).length && <tr><td colSpan={6} className="empty">{t("Harakatlar yo'q")}</td></tr>}
                   </tbody>
@@ -328,8 +328,8 @@ function Products({ user }) {
                       <td className="muted">{p.sku}</td>
                       <td>{t(p.unit_display)}</td>
                       <td>{p.supplier_name || ''}</td>
-                      <td className="num">{money(p.purchase_price, p.currency)}</td>
-                      <td className="num bold">{defPt && p.prices[defPt.id] ? money(p.prices[defPt.id], defPt.currency) : <span className="muted">—</span>}</td>
+                      <td className="num">{unitPrice(p.purchase_price, p.currency)}</td>
+                      <td className="num bold">{defPt && p.prices[defPt.id] ? unitPrice(p.prices[defPt.id], defPt.currency) : <span className="muted">—</span>}</td>
                       <td className="num">{p.stock_qty === null ? <span className="muted">—</span> : qty(p.stock_qty)}</td>
                     </tr>
                   ))}

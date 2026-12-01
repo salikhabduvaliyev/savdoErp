@@ -1,6 +1,6 @@
 // Chop etish shakllari (MoySklad "Печать"): yuk xati (nakladnoy), tovar cheki — alohida oynada, brauzer orqali chop etiladi
 import api from '../api'
-import { money, qty, dateTime } from '../format'
+import { money, price, qty, dateTime } from '../format'
 import { t } from '../i18n'
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -31,7 +31,7 @@ async function company() {
 export async function printWaybill(s) {
   const c = await company()
   const rows = s.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td>${esc(t(i.unit || ''))}</td>
-    <td class="num">${money(i.price, s.currency)}</td><td class="num">${Number(i.discount_pct) ? qty(i.discount_pct) + '%' : '—'}</td><td class="num">${money(i.amount, s.currency)}</td></tr>`).join('')
+    <td class="num">${price(i.price, s.currency)}</td><td class="num">${Number(i.discount_pct) ? qty(i.discount_pct) + '%' : '—'}</td><td class="num">${money(i.amount, s.currency)}</td></tr>`).join('')
   openPrint(`${t('Yuk xati')} №${s.number}`, `
     <h1>${esc(t('Yuk xati (nakladnoy)'))} №${s.number} ${esc(t('dan'))} ${dateTime(s.date, s.time)}</h1>
     <div class="row">
@@ -49,7 +49,7 @@ export async function printWaybill(s) {
 /** Tovar cheki — tor (80 mm) chek */
 export async function printReceipt(s) {
   const c = await company()
-  const rows = s.items.map((i) => `<div class="it"><div>${esc(i.name)}</div><div class="r"><span>${qty(i.qty)} × ${money(i.price, s.currency)}</span><b>${money(i.amount, s.currency)}</b></div></div>`).join('')
+  const rows = s.items.map((i) => `<div class="it"><div>${esc(i.name)}</div><div class="r"><span>${qty(i.qty)} × ${price(i.price, s.currency)}</span><b>${money(i.amount, s.currency)}</b></div></div>`).join('')
   openPrint(`${t('Tovar cheki')} №${s.number}`, `
     <div class="c"><b>${esc(c.name || '')}</b><br>${esc(c.address || '')}<br>${esc(c.phone || '')}</div><hr>
     <div>${esc(t('Chek'))} №${s.number} · ${dateTime(s.date, s.time)}<br>${esc(t('Mijoz'))}: ${esc(s.client_name)}</div><hr>${rows}<hr>
@@ -95,7 +95,7 @@ export async function printStockDoc(doc, cfg, variant = 'full') {
       <tbody>${items.map((i, n) => {
         const amount = Number(i.qty || 0) * Number(i.price || 0) * (1 - Number(i.discount_pct || 0) / 100)
         sum += amount
-        return `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td>${esc(t(i.unit || ''))}</td>${withPrice ? `<td class="num">${money(i.price, doc.currency)}</td><td class="num">${money(amount, doc.currency)}</td>` : ''}</tr>`
+        return `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td>${esc(t(i.unit || ''))}</td>${withPrice ? `<td class="num">${price(i.price, doc.currency)}</td><td class="num">${money(amount, doc.currency)}</td>` : ''}</tr>`
       }).join('')}</tbody>
       ${withPrice ? `<tfoot><tr class="tot"><td colspan="5">${esc(t('Jami'))}</td><td class="num">${money(sum, doc.currency)}</td></tr></tfoot>` : ''}</table>`
   }

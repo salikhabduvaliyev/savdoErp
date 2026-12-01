@@ -6,7 +6,7 @@ import { usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
-import { date, money, qty, todayISO } from '../../format'
+import { date, money, price as unitPrice, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import { DateInput } from '../../components/Inputs'
 
@@ -115,10 +115,10 @@ export default function Profitability() {
                   <td className="prof-name">{r.name}{r.code && <span className="small muted"> · {r.code}</span>}</td>
                   <td className="num">{r.docs}</td>
                   {isProduct && <td className="num">{qty(r.qty)} {tr(r.unit || '')}</td>}
-                  {isProduct && <td className="num">{money(r.price, cur)}</td>}
+                  {isProduct && <td className="num">{unitPrice(r.price, cur)}</td>}
                   <td className="num">{money(r.revenue, cur)}</td>
                   <td className="num muted">{money(r.cost, cur)}
-                    {isProduct && Number(r.cost) > 0 && <div className="small">{money(r.cost_unit, cur)} / {tr(r.unit || '')}</div>}</td>
+                    {isProduct && Number(r.cost) > 0 && <div className="small">{unitPrice(r.cost_unit, cur)} / {tr(r.unit || '')}</div>}</td>
                   <td className="num">{r.ret_docs || '—'}</td>
                   <td className="num">{Number(r.ret_amount) ? money(r.ret_amount, cur) : '—'}</td>
                   <td className="num muted">{Number(r.ret_cost) ? money(r.ret_cost, cur) : '—'}</td>

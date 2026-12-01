@@ -4,7 +4,7 @@
 * Buyurtmadan sotuv — tayyor buyurtma sotuvga aylantiriladi: bitta qator "Buyurtma №",
   buyurtmaga oldin to'langan avanslar sotuv to'loviga qo'shiladi, qarz ikki marta hisoblanmaydi.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import models
@@ -104,7 +104,7 @@ class SaleItem(TenantModel):
     name = models.CharField(max_length=250)
     unit = models.CharField(max_length=20, blank=True)
     qty = qty_field()
-    price = money_field()
+    price = money_field(max_digits=18, decimal_places=4)
     discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
     amount = money_field(editable=False)
     cost_amount = money_field(editable=False, help_text="Tannarx (sotuv valyutasida) — yakunlanganda yoziladi")
@@ -118,7 +118,7 @@ class SaleItem(TenantModel):
 
     def save(self, *args, **kwargs):
         gross = Decimal(self.qty) * Decimal(self.price)
-        self.amount = (gross * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"))
+        self.amount = (gross * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if not self.name:
             self.name = self.product.name if self.product_id else (f"Buyurtma №{self.order.number}" if self.order_id else "—")
         if self.product_id and not self.unit:

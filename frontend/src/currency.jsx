@@ -1,5 +1,5 @@
 // Valyutalar ma'lumotnomasi (Sozlamalar → Valyutalar). Kurslar so'mga nisbatan; asosiy (hisob) valyutani kompaniya tanlaydi.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from './api'
 import { t } from './i18n'
 
@@ -53,22 +53,75 @@ export function CurrencyOptions({ withName = false, value }) {
 /** EntityForm uchun: [[code, label], ...] */
 export const currencyOptions = () => list.filter((c) => c.is_active).map((c) => [c.code, curLabel(c.code)])
 
-/** 1 birlik valyuta necha so'm (ma'lumotnomadagi oxirgi kurs). Topilmasa — null. */
-export function rateOf(code) {
+/** 1 birlik valyuta necha so'm: rates — hujjat sanasidagi kurslar (useDocRates), bo'lmasa oxirgi kurs. Topilmasa — null. */
+export function rateOf(code, rates) {
   if (!code || code === 'UZS') return 1
+  if (rates?.[code]) return Number(rates[code])
   const c = findCurrency(code)
   return c?.rate ? Number(c.rate) : null
 }
 
-/** Narxni bir valyutadan boshqasiga joriy kurs bo'yicha aylantirish (so'm orqali). Kurs bo'lmasa — o'zgarmaydi. */
-export function convertPrice(amount, from, to) {
+/** Yaxlitlash: 4.15645 → 4.1565 (ikkilik kasr xatosisiz) */
+export function roundTo(n, digits) {
+  const k = 10 ** digits
+  return (Math.sign(n) * Math.round(Number((Math.abs(n) * k).toPrecision(15)))) / k
+}
+
+/** Narxni boshqa valyutaga o'girish (so'm orqali): so'm — 2 xona, boshqasi — 4 xona. Kurs kiritilmagan bo'lsa — null. */
+export function convertPrice(amount, from, to, rates) {
   if (amount === '' || amount === null || amount === undefined) return amount
   const n = Number(amount)
   if (!from || !to || from === to || !n) return n
-  const a = rateOf(from)
-  const b = rateOf(to)
-  if (!a || !b) return n
-  const v = (n * a) / b
-  const k = to === 'UZS' ? 100 : 10000
-  return Math.round(v * k) / k
+  const a = rateOf(from, rates)
+  const b = rateOf(to, rates)
+  if (!a || !b) return null
+  return roundTo((n * a) / b, to === 'UZS' ? 2 : 4)
+}
+
+/* ---- Hujjat qatoridagi narx.
+ * src — asl narx: { price, cur, pt } (tovar kartasidan olingan yoki qo'lda kiritilgan; pt — narx turi).
+ * Valyuta yoki sana almashsa narx har doim shu asl narxdan hisoblanadi — necha marta almashtirilsa ham siljimaydi. */
+
+/** Asl narxdan qator narxi: { price, src } */
+export function priced(amount, from, to, rates, pt) {
+  if (amount === '' || amount === null || amount === undefined) return { price: '', src: null }
+  const p = convertPrice(amount, from, to, rates)
+  return { price: p === null ? '' : String(p), src: { price: String(Number(amount)), cur: from, pt } }
+}
+
+/** Qatorni hujjat valyutasiga o'tkazish (from — hozirgi valyuta) */
+export function toCurrency(line, from, to, rates) {
+  if (!line.src && (line.price === '' || line.price === null || line.price === undefined)) return line
+  const src = line.src || { price: line.price, cur: from }
+  return { ...line, ...priced(src.price, src.cur, to, rates, src.pt) }
+}
+
+/** Boshqa narx turi: qo'lda o'zgartirilmagan narxlar shu turdan olinadi, qolganlari faqat valyutaga o'tadi */
+export function toPriceType(line, pt, from, to, rates) {
+  const own = pt && line.prices?.[pt.id]
+  const auto = line.src?.pt || (line.prices && line.price === '')
+  return own && auto ? { ...line, ...priced(own, pt.currency, to, rates, pt.id) } : toCurrency(line, from, to, rates)
+}
+
+/** O'tkazib bo'lmaydigan (kursi yo'q) valyuta kodi yoki null */
+export function missingRate(lines, from, to, rates) {
+  const used = new Set(lines.filter((l) => l.price !== '').map((l) => l.src?.cur || from).filter((c) => c !== to))
+  if (!used.size) return null
+  return [...used, to].find((c) => !rateOf(c, rates)) || null
+}
+
+/** Hujjat sanasidagi kurslar (server ham shu kursda hisoblaydi). Sana o'zgarsa, o'girilgan narxlar yangilanadi: onRates(rates) */
+export function useDocRates(day, onRates) {
+  const [rates, setRates] = useState(null)
+  const apply = useRef(onRates)
+  useEffect(() => { apply.current = onRates })
+  useEffect(() => {
+    if (!day) return undefined
+    let alive = true
+    api.get('/core/currencies/rates/', { params: { date: day } })
+      .then(({ data }) => { if (alive) { setRates(data); apply.current?.(data) } })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [day])
+  return rates
 }

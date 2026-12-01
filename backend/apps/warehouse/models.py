@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import models
@@ -309,5 +309,5 @@ class StockDocItem(TenantModel):
         q = Decimal(self.qty)
         if self.doc.type == StockDoc.Type.INVENTORY and self.book_qty is not None:
             q = Decimal(self.qty) - Decimal(self.book_qty)  # farq summasi
-        self.amount = (q * Decimal(self.price) * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"))
+        self.amount = (q * Decimal(self.price) * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)

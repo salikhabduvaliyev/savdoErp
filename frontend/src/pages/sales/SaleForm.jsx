@@ -1,12 +1,12 @@
 // Sotuv hujjati — MoySklad "Отгрузка" uslubida
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, useLinesTotal } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
-import { Badge, useFetch } from '../../components/ui'
-import { money, qty, todayISO } from '../../format'
+import { Badge, toast, useFetch } from '../../components/ui'
+import { money, price, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
-import { convertPrice, curLabel, CurrencyOptions, baseCurrency } from '../../currency'
+import { curLabel, CurrencyOptions, baseCurrency, missingRate, priced, roundTo, toCurrency, toPriceType, useDocRates } from '../../currency'
 import { SearchSelect } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
@@ -62,8 +62,8 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     const p = (services.data?.results || services.data || []).find((x) => String(x.id) === String(svc))
     if (!p || !preset) return
     const others = lines.filter((l) => !l.service).reduce((a, l) => a + Number(l.qty || 0) * Number(l.price || 0) * (1 - Number(l.discount_pct || 0) / 100), 0)
-    const price = Math.max(0, Number(preset.contract) + Number(v.discount || 0) - others)
-    setL((ls) => [...ls, { key: newKey(), product: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1', price: String(Math.round(price * 100) / 100), discount_pct: '0', stock: null }])
+    const rest = Math.max(0, Number(preset.contract) + Number(v.discount || 0) - others)
+    setL((ls) => [...ls, { key: newKey(), product: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1', price: String(roundTo(rest, 2)), discount_pct: '0', stock: null }])
     setSvc('')
   }
   const setF = (k, val) => { setV((s) => ({ ...s, [k]: val })); setDirty(true) }
@@ -80,22 +80,38 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     if (!sale && warehouses.data?.length && !v.warehouse) setV((s) => ({ ...s, warehouse: warehouses.data[0].id }))
   }, [warehouses.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // narx turi valyutasidagi narx → hujjat valyutasiga (joriy kurs)
-  const ptCur = (id) => (priceTypes.data || []).find((p) => String(p.id) === String(id))?.currency
+  // chegirma summasi ham asl qiymatidan o'giriladi (qo'lda o'zgartirilsa — yangi asl qiymat)
+  const discSrc = useRef(null)
+  const discountTo = (x, to, r) => {
+    const d = toCurrency({ price: x.discount ?? '', src: discSrc.current }, x.currency, to, r)
+    discSrc.current = d.src || null
+    return d.price === '' ? x.discount : String(roundTo(d.price, 2))
+  }
+  const rates = useDocRates(v.date, (r) => {
+    setLines((ls) => ls.map((l) => (l.src ? toCurrency(l, v.currency, v.currency, r) : l)))
+    if (discSrc.current) setV({ ...v, discount: discountTo(v, v.currency, r) })
+  })
+  // narx turi valyutasidagi narx → hujjat valyutasiga (hujjat sanasidagi kurs)
+  const ptOf = (id) => (priceTypes.data || []).find((p) => String(p.id) === String(id))
   const priceOf = (p) => {
-    const raw = v.price_type ? p.prices?.[v.price_type] : null
-    return raw === null || raw === undefined || raw === '' ? '' : convertPrice(raw, ptCur(v.price_type), v.currency)
+    const pt = ptOf(v.price_type)
+    return pt ? priced(p.prices?.[pt.id], pt.currency, v.currency, rates, pt.id) : { price: '', src: null }
   }
-  const changeCurrency = (to) => {
-    setLines((ls) => ls.map((l) => ({ ...l, price: l.price === '' ? '' : String(convertPrice(l.price, v.currency, to)) })))
-    setF('currency', to)
-  }
-  const changePriceType = (ptId) => {
-    const pt = (priceTypes.data || []).find((p) => String(p.id) === String(ptId))
-    const to = fromOrder ? v.currency : pt?.currency || v.currency
-    if (to !== v.currency) setLines((ls) => ls.map((l) => ({ ...l, price: l.price === '' ? '' : String(convertPrice(l.price, v.currency, to)) })))
-    setV((s) => ({ ...s, price_type: ptId, currency: to }))
+  // valyuta va narx turi birga almashadi; kursi yo'q valyutaga o'tib bo'lmaydi
+  const switchTo = (to, patch, fn) => {
+    const amounts = [...lines, ...(Number(v.discount) ? [{ price: v.discount, src: discSrc.current }] : [])]
+    const no = to !== v.currency && missingRate(amounts, v.currency, to, rates)
+    if (no) { toast(tr("{c} kursi kiritilmagan — Sozlamalar → Valyutalar bo'limida kiriting", { c: no }), true); return }
+    setLines((ls) => ls.map(fn))
+    const discount = to !== v.currency && Number(v.discount) ? discountTo(v, to, rates) : v.discount
+    setV((x) => ({ ...x, ...patch, currency: to, discount }))
     setDirty(true)
+  }
+  const changeCurrency = (to) => switchTo(to, {}, (l) => toCurrency(l, v.currency, to, rates))
+  const changePriceType = (ptId) => {
+    const pt = ptOf(ptId)
+    const to = fromOrder ? v.currency : pt?.currency || v.currency
+    switchTo(to, { price_type: ptId }, (l) => toPriceType(l, pt, v.currency, to, rates))
   }
   const pickClient = (id) => {
     const c = (clients.data || []).find((x) => String(x.id) === String(id))
@@ -189,7 +205,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
             <span className="small">{tr('Shartnoma summasi')}: <b>{money(preset.contract, preset.currency)}</b></span>
             {Number(preset.positions_total) > 0 && <span className="small muted">· {tr('pozitsiyalar')}: {money(preset.positions_total, preset.currency)}</span>}
             <span className="small muted">· {tr('materiallar')}: {money(preset.materials_total, preset.currency)}</span>
-            {preset.service && <span className="small muted">· {preset.service.name}: {qty(preset.service.qty)} {tr(preset.service.unit || '')} × {money(preset.service.price, preset.currency)}</span>}
+            {preset.service && <span className="small muted">· {preset.service.name}: {qty(preset.service.qty)} {tr(preset.service.unit || '')} × {price(preset.service.price, preset.currency)}</span>}
             <span className="grow" />
             {!lines.some((l) => l.service) && <>
               <SearchSelect value={svc} onChange={setSvc} placeholder={tr('Xizmat tanlang…')}
@@ -212,7 +228,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
             <td className="muted">—</td>
             <td><b>{l.name}</b> <span className="small muted">{tr('(buyurtmadan)')}</span></td>
             <td className="num">{qty(l.qty)}</td><td className="muted small">{tr(l.unit)}</td><td />
-            <td className="num">{money(l.price, v.currency)}</td><td />
+            <td className="num">{price(l.price, v.currency)}</td><td />
             <td className="num bold">{money(l.amount, v.currency)}</td><td />
           </tr>
         )) : null}
@@ -223,7 +239,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
         onComment={(note) => setF('note', note)}
         rows={[
           ['Oraliq jami', money(subtotal, v.currency)],
-          !fc.hidden('discount') && [fc.label('discount', 'Chegirma'), <NumInput key="d" className="cell num" style={{ width: 140 }} value={v.discount} onChange={(e) => setF('discount', e.target.value)} />],
+          !fc.hidden('discount') && [fc.label('discount', 'Chegirma'), <NumInput key="d" className="cell num" style={{ width: 140 }} value={v.discount} onChange={(e) => { discSrc.current = null; setF('discount', e.target.value) }} />],
           ["To'lanadi", money(total, v.currency), true],
         ].filter(Boolean)}
       />

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import api, { errorText } from '../../api'
 import { canEdit, useAuth } from '../../auth'
 import { Loading, MoneyBag, toast, useFetch } from '../../components/ui'
-import { date, money, qty, dateTime } from '../../format'
+import { date, money, price, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { SearchSelect } from '../../components/Controls'
 import { ProductPicker, ProductSearch } from '../../components/DocEditor'
@@ -168,9 +168,9 @@ export default function Estimate({ order }) {
                 <td className={'num ' + (Number(r.stock) < Number(r.qty_with_waste) ? 'red' : 'muted')} title={t('Ombordagi qoldiq')}>{qty(r.stock || 0)} {t(r.unit)}</td>
                 <td className="num">{editing ? <><CellNum value={r.qty} width={90} draft={dv('materials', r.id, 'qty')} onChange={(x) => setD('materials', r.id, 'qty', x)} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
                 <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setD('materials', r.id, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
-                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : money(r.price, r.currency)}
+                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : price(r.price, r.currency)}
                   {!Number(r.price) ? <div className="small amber">{t('narx 0')}</div>
-                    : r.price_basis === 'sale' ? full && <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${money(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
+                    : r.price_basis === 'sale' ? full && <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${price(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
                       : saleMode && <div className="small amber" title={t("Tovarga sotuv narxini kiriting va «Narxlarni yangilash»ni bosing")}>{t('hozircha tannarxda')}</div>}</td>
                 <td>{cur(r.currency)}</td>
                 <td className="num">{money(r.amount, r.currency)}</td>
@@ -256,7 +256,7 @@ export default function Estimate({ order }) {
               {data.blocks.P.rows.map((r) => (
                 <tr key={r.id}><td>{r.name}</td><td className="num">{qty(r.qty)} {t(r.unit)}</td><td className="num">{qty(r.shipped)}</td>
                   <td className={'small ' + (r.basis === 'tannarx topilmadi' ? 'red' : 'muted')}>{t(r.basis)}</td>
-                  <td className="num">{money(r.unit_cost, r.currency)}</td>
+                  <td className="num">{price(r.unit_cost, r.currency)}</td>
                   <td className="num">{r.in_total === false ? <span className="muted" title={t("Smeta bloklarida hisoblangan — jamiga qayta qo'shilmaydi")}>({money(r.amount, r.currency)})</span> : money(r.amount, r.currency)}</td></tr>
               ))}
             </tbody>

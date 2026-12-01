@@ -4067,3 +4067,77 @@ class AccessTreeTests(Base):
         self.assertEqual(g.post("/api/core/custom-fields/", {"entity": "order", "name": "X", "type": "text"}, format="json").status_code, 403)
         self.assertEqual(api.post("/api/core/custom-fields/", {"entity": "order", "name": "X", "type": "text"}, format="json").status_code, 201)
         self.assertEqual(api.post("/api/finance/categories/", {"name": "Z"}, format="json").status_code, 403)
+
+
+class PricePrecisionTests(Base):
+    """Narxlar: valyuta almashganda siljimaydi, hujjat sanasidagi kurs, oxirgi xarid narxi buzilmaydi."""
+
+    def setUp(self):
+        super().setUp()
+        ExchangeRate.objects.create(currency="USD", date=T, usd_uzs=D("12029.22"))
+        self.p = Material.objects.create(name="Termo 70", type="goods", unit="pcs", currency="UZS", purchase_price=50000)
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def _supply(self, price, currency="USD", day=T, qty="100", **item):
+        r = self.api.post("/api/warehouse/docs/?type=supply", {
+            "type": "supply", "warehouse": self.wh.id, "counterparty": self.client_obj.id, "currency": currency, "date": str(day),
+            "posted": True, "items": [{"material": self.p.id, "qty": qty, "price": price, **item}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def _card(self):
+        with tenant_context(self.company):
+            return Material.objects.get(pk=self.p.pk).purchase_price
+
+    def test_rates_follow_document_date(self):
+        get = lambda d: self.api.get("/api/core/currencies/rates/", {"date": d}).json()  # noqa: E731
+        self.assertEqual(D(get(str(T))["USD"]), D("12029.22"))
+        self.assertEqual(D(get(str(T - timedelta(days=5)))["USD"]), D("12500"))
+        self.assertEqual(get("xato")["UZS"], "1")
+
+    def test_card_price_does_not_drift(self):
+        d = self._supply("4.1565")  # 50 000 so'm ning o'zi
+        self.assertEqual(D(d["items"][0]["amount"]), D("415.65"))
+        self.assertEqual(self._card(), D("50000"))
+        r = self.api.patch(f"/api/warehouse/docs/{d['id']}/?type=supply", {
+            "type": "supply", "items": [{"material": self.p.id, "qty": "100", "price": "4.1565"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self._card(), D("50000"))  # qayta saqlansa ham
+        with tenant_context(self.company):
+            self.assertEqual(StockMove.objects.get(material=self.p).price, D("49999.4529"))  # qarz bilan teng tannarx
+        self._supply("4.20")  # narx chindan o'zgardi
+        self.assertEqual(self._card(), D("50522.7240"))
+
+    def test_old_document_keeps_last_price(self):
+        old = self._supply("48000", "UZS", T - timedelta(days=5))
+        self.assertEqual(self._card(), D("48000"))
+        self._supply("52000", "UZS")
+        r = self.api.patch(f"/api/warehouse/docs/{old['id']}/?type=supply", {
+            "type": "supply", "items": [{"material": self.p.id, "qty": "100", "price": "47000"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self._card(), D("52000"))
+        # mijoz qaytargan tovar o'rtacha tannarxda kiradi — xarid narxini almashtirmaydi
+        r = self.api.post("/api/warehouse/docs/?type=sales_return", {
+            "type": "sales_return", "warehouse": self.wh.id, "counterparty": self.client_obj.id, "currency": "UZS", "date": str(T),
+            "posted": True, "items": [{"material": self.p.id, "qty": "1", "price": "90000"}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self._card(), D("52000"))
+
+    def test_sale_and_order_accept_four_decimals(self):
+        item = {"product": self.p.id, "qty": "100", "price": "4.1565"}
+        r = self.api.post("/api/sales/", {"client": self.client_obj.id, "currency": "USD", "date": str(T),
+                                          "warehouse": self.wh.id, "items": [item]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(D(r.json()["total"]), D("415.65"))
+        r = self.api.post("/api/orders/", {"client": self.client_obj.id, "currency": "USD", "date": str(T),
+                                           "plan_date": str(T), "items": [{**item, "name": "Termo"}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(D(r.json()["items"][0]["price"]), D("4.1565"))
+
+    def test_price_helpers(self):
+        from apps.core.money import price_q, price_str
+
+        self.assertEqual([price_str(x) for x in (D("18"), D("4.1565"), D("0.004"), None)], ["18.00", "4.1565", "0.0040", "0.00"])
+        self.assertEqual((price_q("49999.455", "UZS"), price_q("4.15645", "USD")), (D("49999.46"), D("4.1565")))

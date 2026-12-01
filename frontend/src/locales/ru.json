@@ -1944,5 +1944,7 @@
   "Kerak bo'lmasa, nusxa yaratilgach yoping.": "Если не нужно, закройте после создания копии.",
   "Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi.": "Запускаются только отмеченные работы, остальное — позже.",
   "Hammasi berilgan": "Всё передано",
-  "Xodimni tanlang…": "Выберите сотрудника…"
+  "Xodimni tanlang…": "Выберите сотрудника…",
+  "{c} kursi kiritilmagan — Sozlamalar → Valyutalar bo'limida kiriting": "Курс {c} не введён — укажите его в «Настройки → Валюты»",
+  "Asl narx": "Исходная цена"
 }

@@ -1288,3 +1288,14 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
   .filter-grid > label:has(.period-field) { grid-column: auto; }
   .pnl-filter > label, .turn-filter > label { flex: 1 1 100%; }
 }
+/* Asosiy maydon uslubi (ustunligi 0): alohida bezalmagan hamma maydon bir xil ko'rinadi; sinfli qoidalar ustun turadi */
+:where(input:not([type=checkbox], [type=radio], [type=color], [type=file], [type=range], [type=hidden]), select, textarea) {
+  box-sizing: border-box; min-height: 38px; padding: 7px 11px; border: 1px solid var(--border-strong); border-radius: 9px;
+  background: var(--input-bg); color: var(--text); font: inherit; font-size: 14px; transition: border-color .12s, box-shadow .12s;
+}
+:where(select) { padding-right: 30px; cursor: pointer; }
+:where(textarea) { min-height: 72px; resize: vertical; }
+:where(input:not([type=checkbox], [type=radio], [type=color], [type=file], [type=range]), select, textarea):focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+:where(input, select, textarea):disabled { background: var(--surface-2); color: var(--muted); cursor: default; }
+/* asboblar qatoridagi davr (foyda sahifalari) — boshqa maydonlar bilan bir balandlikda */
+.period-field > .dinput > input { height: 38px; }

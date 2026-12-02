@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
+import { Badge, Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
 import { ChipPicker, DropMenu } from '../../components/Controls'
 import { can, canCreate, canDelete, canEdit, useAuth, canDo } from '../../auth'
 import { ExportButton } from '../../components/Export'
@@ -313,6 +313,7 @@ function Payroll({ month, onMonth }) {
         {filtered && <button type="button" className="link-btn small" onClick={() => setF({ search: '', department: '', system: '', due: false })}>{tr('Tozalash')}</button>}
         <span className="grow" />{canDo(user, 'hr.payroll', 'export') && <ExportButton build={report} />}
       </div>
+      {data.closed && <div className="ok-box mclose-banner"><Icon name="check" size={16} /> {tr("Oy yopilgan — vedomost {d} holatida qotirilgan; to'langan summa kassadan yangilanadi", { d: dateTime(data.closed.at) })}</div>}
       <div className="stats">
         <Stat label={tr("Jami hisoblangan")} value={money(t.accrued, 'UZS')} sub={`${tr('{n} xodim', { n: rows.length })} · ${tr('oklad')} ${num(t.salary)} + ${tr('bajarilgan ish')} ${num(t.piece)}`} />
         <Stat label={tr("KPI bonus")} value={money(t.bonus, 'UZS')} />
@@ -424,18 +425,118 @@ function Timesheets({ month }) {
   )
 }
 
+/* Oyni yopish: tekshiruv → yopish (vedomost va KPI qotiriladi) → kerak bo'lsa qayta ochish (ega yoki Direktor, sababi bilan) */
+function MonthClose({ onOpenPayroll }) {
+  const { user } = useAuth()
+  const [stamp, setStamp] = useState(0)
+  const list = useFetch('/hr/month-close/list/', { stamp })
+  const months = list.data || []
+  const [sel, setSel] = useState(null)
+  const month = sel || months.find((m) => !m.current && !m.closed)?.month || months[0]?.month
+  const { data, error } = useFetch(month ? '/hr/month-close/' : null, { month, stamp })
+  const [reopen, setReopen] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const act = async (body) => {
+    setBusy(true)
+    try {
+      await api.post('/hr/month-close/action/', { month, ...body })
+      toast(body.action === 'close' ? tr('{m} yopildi', { m: monthLabel(month.slice(0, 7)) }) : tr('{m} qayta ochildi', { m: monthLabel(month.slice(0, 7)) }))
+      setReopen(null)
+      setStamp((s) => s + 1)
+    } catch (e) { toast(errorText(e), true) } finally { setBusy(false) }
+  }
+  const close = async () => {
+    const warn = (data.checks || []).filter((c) => c.level === 'warn').length
+    if (!await confirmDialog(tr("{m} yopilsinmi? Shu oy uchun tabel, KPI, avans, ushlanma va bajarilgan ish o'zgartirilmaydi; vedomost shu holatda qotiriladi. Kassadan to'lov qilish mumkin.", { m: monthLabel(month.slice(0, 7)) })
+      + (warn ? `\n\n${tr('Diqqat: {n} ta ogohlantirish bor', { n: warn })}` : ''))) return
+    act({ action: 'close' })
+  }
+  if (!list.data) return <Loading error={list.error} />
+  const st = data?.state
+  const t = data?.totals || {}
+  return (
+    <div className="mclose">
+      <nav className="mclose-list" aria-label={tr('Oylar')}>
+        {months.map((m) => (
+          <button key={m.month} type="button" className={'mclose-m' + (m.month === month ? ' active' : '')} aria-current={m.month === month ? 'true' : undefined}
+            onClick={() => setSel(m.month)}>
+            <span>{monthLabel(m.month.slice(0, 7))}</span>
+            {m.closed ? <Badge kind="ok">{tr('Yopilgan')}</Badge> : m.current ? <Badge kind="draft">{tr('Joriy')}</Badge> : <Badge kind="neutral">{tr('Ochiq')}</Badge>}
+          </button>
+        ))}
+      </nav>
+      <section className="mclose-main card">
+        {!data ? <Loading error={error} /> : <>
+          <div className="mclose-head">
+            <h2>{monthLabel(month.slice(0, 7))}</h2>
+            {st?.closed ? <Badge kind="ok">{tr('Yopilgan')}</Badge> : <Badge kind="neutral">{tr('Ochiq')}</Badge>}
+            <span className="grow" />
+            <button type="button" className="btn" onClick={() => onOpenPayroll(month)}>{tr('Vedomostni ochish')}</button>
+            {!st?.closed && canEdit(user, 'hr.close') && (
+              <button type="button" className="btn primary" disabled={busy || !data.can_close} title={data.why ? tr(data.why) : ''} onClick={close}>
+                <Icon name="check" size={16} /> {tr('Oyni yopish')}</button>
+            )}
+            {st?.closed && user.is_company_admin && <button type="button" className="btn" disabled={busy} onClick={() => setReopen('')}>{tr('Qayta ochish')}</button>}
+          </div>
+          {st?.closed && <p className="muted small">{tr('Yopgan')}: <b>{st.closed_by || '—'}</b> · {dateTime(st.closed_at)}. {tr("Vedomost shu holatda qotirilgan; to'langan summa kassadan yangilanib turadi.")}</p>}
+          {!st?.closed && data.why && <p className="small amber">{tr(data.why)}</p>}
+          <div className="stats mclose-stats">
+            <Stat label={tr('Hisoblangan')} value={money(t.accrued, 'UZS')} sub={tr('{n} xodim', { n: data.employees })} />
+            <Stat label={tr('KPI bonus')} value={money(t.bonus, 'UZS')} />
+            <Stat label={tr("Avans va ushlanma")} value={money(Number(t.advance || 0) + Number(t.deduction || 0), 'UZS')} />
+            <Stat label={tr("To'langan")} value={money(t.paid, 'UZS')} />
+            <Stat label={tr("To'lanadi")} value={money(t.net, 'UZS')} valueClass={Number(t.net) < 0 ? 'red' : ''} />
+          </div>
+          {!st?.closed && (
+            <div className="mclose-checks">
+              <h3>{tr('Yopishdan oldin tekshiring')}</h3>
+              {!data.checks.length && <div className="ok-box">✓ {tr("Hammasi joyida — oyni yopish mumkin")}</div>}
+              {data.checks.map((c) => (
+                <details key={c.key} className={'mclose-check ' + c.level} open={c.level === 'warn' && c.items.length <= 6}>
+                  <summary><Icon name={c.level === 'warn' ? 'alert' : 'info'} size={15} /> {tr(c.title)}{c.items.length > 0 && <b> · {c.items.length}</b>}</summary>
+                  {c.items.length > 0 && <ul>{c.items.map((x) => <li key={x}>{x}</li>)}</ul>}
+                </details>
+              ))}
+              <p className="hint">{tr("Ogohlantirishlar yopishga to'sqinlik qilmaydi. Yopilgan oyga keyin tabel, KPI, avans/ushlanma va bajarilgan ish yozib bo'lmaydi; xodimga qarz kassadan to'lanaveradi.")}</p>
+            </div>
+          )}
+          {st?.history?.length > 0 && (
+            <div className="mclose-hist">
+              <h3>{tr('Tarix')}</h3>
+              {st.history.slice().reverse().map((h, i) => (
+                <div key={i} className="small"><b>{h.action === 'close' ? tr('Yopildi') : tr('Qayta ochildi')}</b> · {h.by} · {dateTime(h.at)}{h.reason && <span className="muted"> — {h.reason}</span>}</div>
+              ))}
+            </div>
+          )}
+        </>}
+      </section>
+      {reopen !== null && (
+        <Modal title={tr('{m}: qayta ochish', { m: monthLabel(month.slice(0, 7)) })} onClose={() => setReopen(null)} dialog>
+          <label className="kpi-lbl">{tr('Sababi (tarixda qoladi)')}
+            <textarea rows={3} value={reopen} onChange={(e) => setReopen(e.target.value)} autoFocus placeholder={tr('Masalan: tabel xato kiritilgan')} />
+          </label>
+          <div className="form-actions">
+            <button className="btn ghost" onClick={() => setReopen(null)}>{tr('Bekor')}</button>
+            <button className="btn primary" disabled={busy || reopen.trim().length < 3} onClick={() => act({ action: 'reopen', reason: reopen.trim() })}>{tr('Qayta ochish')}</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 export default function HrPage() {
   const { user } = useAuth()
   const tabs = [['kpi', tr("KPI natijalar"), 'hr.kpi'], ['give', tr("KPI berish"), 'hr.give'], ['payroll', tr("Oylik vedomost"), 'hr.payroll'],
-    ['tabel', tr("Davomat (tabel)"), 'hr.timesheet']].filter(([, , key]) => can(user, key))
+    ['tabel', tr("Davomat (tabel)"), 'hr.timesheet'], ['close', tr('Oyni yopish'), 'hr.close']].filter(([, , key]) => can(user, key))
   const [tab, setTab] = useState(tabs[0]?.[0])
   const [month, setMonth] = useState(monthStartISO())
   return (
     <>
       <div className="page-head">
-        <h1>{tab === 'payroll' || tab === 'tabel' ? 'Oylik (maosh)' : 'KPI'}</h1>
+        <h1>{tab === 'payroll' || tab === 'tabel' || tab === 'close' ? tr('Oylik (maosh)') : 'KPI'}</h1>
         <span className="grow" />
-        {tab !== 'payroll' && <MonthPicker value={month} onChange={setMonth} />}
+        {tab !== 'payroll' && tab !== 'close' && <MonthPicker value={month} onChange={setMonth} />}
       </div>
       <div className="tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
@@ -444,6 +545,7 @@ export default function HrPage() {
       {tab === 'give' && <KpiResults month={month} give />}
       {tab === 'payroll' && <Payroll month={month} onMonth={setMonth} />}
       {tab === 'tabel' && <Timesheets month={month} />}
+      {tab === 'close' && <MonthClose onOpenPayroll={(m) => { setMonth(m); setTab('payroll') }} />}
     </>
   )
 }

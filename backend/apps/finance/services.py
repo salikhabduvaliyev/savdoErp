@@ -316,7 +316,7 @@ def pnl_report(date_from, date_to, currency="UZS"):
     net = operating + other_total - taxes
 
     rows = [
-        {"key": "revenue", "label": "Tushum", "amount": q(revenue), "level": 0},
+        {"key": "revenue", "label": "Savdo", "amount": q(revenue), "level": 0},
         {"key": "cogs", "label": "Tannarx", "amount": q(cogs), "level": 0},
         {"key": "gross", "label": "Yalpi foyda", "amount": q(gross), "level": 0, "total": True},
         {"key": "opex", "label": "Operatsion xarajatlar", "amount": q(opex_total), "level": 0},

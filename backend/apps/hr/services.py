@@ -116,6 +116,29 @@ def auto_days(emp, start, end, week_days, holidays):
 
 
 def payroll(month):
+    """Oylik vedomost. Yopilgan oy — yopilgandagi holati (to'langan summa kassadan jonli olinadi)."""
+    from apps.finance.models import Transaction
+
+    from .models import MonthClose
+
+    start, end = month_range(month)
+    mc = MonthClose.objects.filter(month=start, closed=True).select_related("closed_by").first()
+    if mc is None or not mc.snapshot.get("rows"):
+        return payroll_live(month)
+    paid = dict(Transaction.objects.filter(kind=Transaction.Kind.SALARY, date__gte=start, date__lt=end).order_by()
+                .values_list("employee_id").annotate(s=Sum("amount")))
+    rows, totals = [], dict.fromkeys(mc.snapshot["totals"], ZERO)
+    for r in mc.snapshot["rows"]:
+        live = q2(paid.get(r["employee"]) or ZERO)
+        r = {**r, "net": str(q2(Decimal(r["net"]) + Decimal(r["paid"]) - live)), "paid": str(live)}
+        for k in totals:
+            totals[k] += Decimal(r[k])
+        rows.append(r)
+    return {**mc.snapshot, "rows": rows, "totals": {k: str(q2(v)) for k, v in totals.items()},
+            "closed": {"at": mc.closed_at, "by": mc.closed_by.full_name if mc.closed_by else None}}
+
+
+def payroll_live(month):
     """Hisoblangan = oklad qismi + bajarilgan ish.
       * Oklad / Oklad+plan: oklad × ishlangan kun / norma. Kun — tabeldan, kiritilmagan bo'lsa ish kunlari kalendaridan.
       * Ishbay: oklad ham, ish kuni ham hisobga olinmaydi.

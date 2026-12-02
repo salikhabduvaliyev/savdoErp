@@ -38,7 +38,63 @@ class Employee(TenantModel, TimeStamped):
         return self.full_name
 
 
-class Timesheet(TenantModel):
+MONTHS_UZ = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"]
+
+
+def month_name(day):
+    return f"{MONTHS_UZ[day.month - 1]} {day.year}"
+
+
+def ensure_month_open(day, what="ish haqi ma'lumotlarini"):
+    """Yopilgan oyga tabel, KPI, avans/ushlanma va bajarilgan ish yozilmaydi (kassadan to'lov — mumkin)."""
+    from django.core.exceptions import ValidationError
+
+    if day and MonthClose.objects.filter(month=day.replace(day=1), closed=True).exists():
+        raise ValidationError(f"{month_name(day)} yopilgan — {what} o'zgartirib bo'lmaydi. "
+                              "Qayta ochish: KPI va oylik → Oyni yopish (ega yoki Direktor).")
+
+
+class MonthLocked(models.Model):
+    """Saqlash va o'chirishda oy yopilganini tekshiradi (month yoki date maydoni bo'yicha)."""
+
+    LOCK_WHAT = "ish haqi ma'lumotlarini"
+
+    class Meta:
+        abstract = True
+
+    def _lock_day(self):
+        return getattr(self, "month", None) or getattr(self, "date", None)
+
+    def save(self, *args, **kwargs):
+        ensure_month_open(self._lock_day(), self.LOCK_WHAT)
+        if self.pk:  # boshqa oyga ko'chirilsa — eski oy ham ochiq bo'lishi kerak
+            old = type(self)._base_manager.filter(pk=self.pk).first()
+            if old is not None:
+                ensure_month_open(old._lock_day(), self.LOCK_WHAT)
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        ensure_month_open(self._lock_day(), self.LOCK_WHAT)
+        return super().delete(*args, **kwargs)
+
+
+class MonthClose(TenantModel):
+    """Oyni yopish: vedomost va KPI shu holatda qotiriladi; qayta ochish — ega yoki Direktor, sababi bilan."""
+
+    month = models.DateField(help_text="Oyning 1-sanasi")
+    closed = models.BooleanField(default=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    snapshot = models.JSONField(default=dict, blank=True, help_text="Yopilgandagi oylik vedomost (payroll)")
+    kpi = models.JSONField(default=list, blank=True, help_text="Yopilgandagi KPI natijalari")
+    history = models.JSONField(default=list, blank=True, help_text="[{action, at, by, reason}] — yopish va qayta ochishlar")
+
+    class Meta:
+        ordering = ["-month"]
+        constraints = [models.UniqueConstraint(fields=["company", "month"], name="uniq_month_close")]
+
+
+class Timesheet(MonthLocked, TenantModel):
     """Davomat (tabel): oy bo'yicha ishlangan kunlar."""
 
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="timesheets")
@@ -50,7 +106,7 @@ class Timesheet(TenantModel):
         unique_together = [("employee", "month")]
 
 
-class PieceworkEntry(TenantModel, TimeStamped):
+class PieceworkEntry(MonthLocked, TenantModel, TimeStamped):
     """Ishbay topshiriq bajarilishi. Summa buyurtma smetasining D blokiga tushadi."""
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="piecework")
@@ -72,6 +128,8 @@ class PieceworkEntry(TenantModel, TimeStamped):
     class Meta:
         ordering = ["-date", "-time", "-id"]
 
+    LOCK_WHAT = "bajarilgan ish (ish haqi) yozib"
+
     def save(self, *args, **kwargs):
         if not self.rate:
             op = self.task.operation if self.task_id else (self.estimate_service.operation if self.estimate_service_id else None)
@@ -80,7 +138,7 @@ class PieceworkEntry(TenantModel, TimeStamped):
         super().save(*args, **kwargs)
 
 
-class PayrollAdjustment(TenantModel, TimeStamped):
+class PayrollAdjustment(MonthLocked, TenantModel, TimeStamped):
     class Kind(models.TextChoices):
         ADVANCE = "advance", "Avans"
         DEDUCTION = "deduction", "Ushlanma"
@@ -131,7 +189,7 @@ class KpiScale(TenantModel):
         ordering = ["-min_pct"]
 
 
-class KpiResult(TenantModel, TimeStamped):
+class KpiResult(MonthLocked, TenantModel, TimeStamped):
     """KPI: shablon bo'yicha (koeffitsiyent) yoki shablonsiz — kind bo'yicha:
       * seller     — sotuvchi: buyurtmalar hajmi (menejer) × bajarilishga mos foiz; pastki chegaradan kam bo'lsa — 0;
       * operator   — operator: o'z buyurtmalari (shartnoma summasi) × koeffitsiyent %;

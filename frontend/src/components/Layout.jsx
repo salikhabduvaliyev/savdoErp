@@ -40,7 +40,7 @@ export const NAV = [
     group: t("Moliya va xodimlar"),
     items: [
       { to: '/finance', label: t("Moliya"), icon: 'finance', module: ['finance.payments', 'finance.settlements', 'finance.adjustments', 'finance.pnl', 'finance.cashflow'] },
-      { to: '/hr', label: t("KPI va oylik"), icon: 'hr', module: ['hr.kpi', 'hr.give', 'hr.payroll', 'hr.timesheet'] },
+      { to: '/hr', label: t("KPI va oylik"), icon: 'hr', module: ['hr.kpi', 'hr.give', 'hr.payroll', 'hr.timesheet', 'hr.close'] },
     ],
   },
   {

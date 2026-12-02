@@ -93,7 +93,8 @@ class Command(BaseCommand):
         admin = self.owner
 
         def user(username, first, role, dep=None, pw="demo12345", position="", branch=None):
-            u = User.objects.create_user(username=username, password=pw, first_name=first, role=roles[role],
+            u = User.objects.create_user(username=f"{username}@{self.company.login_suffix}", password=pw,  # xodim logini ism@firma
+                                         first_name=first, role=roles[role],
                                          department=dep, company=self.company)
             if branch:
                 u.branches.set([branch])

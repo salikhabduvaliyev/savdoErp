@@ -158,6 +158,7 @@ MENU = [
             node("hr.give", "KPI berish", "vced", hint="Sotuvchi, operator va ishlab chiqarish KPI'si va ularning qoidalari"),
             node("hr.payroll", "Oylik vedomost", "vx"),
             node("hr.timesheet", "Davomat (tabel)", "ve", whole=True),
+            node("hr.close", "Oyni yopish", "ve", hint="Tahrirlash — oyni yopish; qayta ochish faqat ega va Direktor"),
         ]),
     ]),
     ("Tizim", [

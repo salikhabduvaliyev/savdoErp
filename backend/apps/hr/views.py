@@ -1,12 +1,13 @@
 import re
 from decimal import Decimal
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, viewsets
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
@@ -20,6 +21,8 @@ from apps.finance.models import Account
 from .models import (
     Employee,
     KpiResult,
+    MonthClose,
+    month_name,
     KpiScale,
     KpiTemplate,
     PayrollAdjustment,
@@ -504,6 +507,135 @@ def payroll_view(request):
         keep = ("employee", "name", "department", "pay_system", "pay_system_display", "is_active", "timesheet", "days", "norm")
         data = {**{k: data[k] for k in ("month", "employees", "currency")}, "totals": None, "rows": [{k: r[k] for k in keep} for r in data["rows"]]}
     return Response(data)
+
+
+def _month_arg(raw):
+    try:
+        return date.fromisoformat(str(raw or "")).replace(day=1)
+    except ValueError:
+        raise serializers.ValidationError({"month": "Oyni tanlang"})
+
+
+def month_checks(month):
+    """Yopishdan oldingi tekshiruv: [{key, level, title, items}] — level: warn (e'tibor bering) | info."""
+    from .kpi_auto import refresh_month
+    from .services import month_range, payroll_live
+
+    start, end = month_range(month)
+    refresh_month(start)
+    pay = payroll_live(start)
+    sheets = set(Timesheet.objects.filter(month=start).values_list("employee_id", flat=True))
+    no_tabel = [r["name"] for r in pay["rows"] if r["pay_system"] != Employee.PaySystem.PIECE and r["is_active"] and r["employee"] not in sheets]
+    zero_kpi = [f"{r.employee.full_name if r.employee_id else r.department} — {r.title}"
+                for r in KpiResult.objects.filter(month=start, fact=0).select_related("employee", "department", "template")]
+    som = lambda v: f"{'−' if Decimal(v) < 0 else ''}{abs(Decimal(v)):,.0f} so'm".replace(",", " ")  # noqa: E731
+    over = [f"{r['name']}: {som(r['net'])}" for r in pay["rows"] if Decimal(r["net"]) < 0]
+    unpaid = [f"{r['name']}: {som(r['net'])}" for r in pay["rows"] if Decimal(r["net"]) > 0]
+    from apps.production.models import ProductionTask
+
+    open_tasks = ProductionTask.objects.filter(created_at__date__lt=end).exclude(status__in=["done", "cancelled"]).count()
+    checks = [
+        ("tabel", "warn", "Tabel kiritilmagan (kunlar ish kalendaridan olinadi)", no_tabel),
+        ("kpi", "warn", "KPI fakti 0", zero_kpi),
+        ("over", "warn", "Ortiqcha to'langan (manfiy qoldiq)", over),
+        ("unpaid", "info", "To'lanmagan qoldiq — yopilgandan keyin ham kassadan to'lanadi", unpaid),
+        ("tasks", "info", f"Tugallanmagan bosqichlar: {open_tasks} ta — keyin bajarilsa, bajarilgan kuni oyiga yoziladi", []),
+    ]
+    return [{"key": k, "level": lvl, "title": t, "items": items} for k, lvl, t, items in checks if items or (k == "tasks" and open_tasks)], pay
+
+
+def _close_info(mc):
+    if mc is None:
+        return None
+    return {"closed": mc.closed, "closed_at": mc.closed_at, "closed_by": mc.closed_by.full_name if mc.closed_by else None,
+            "history": mc.history}
+
+
+@api_view(["GET"])
+@permission_classes([module_perm("hr.close")])
+def month_close_list(request):
+    """Oxirgi 12 oy holati."""
+    from .services import wages_start
+
+    today = timezone.localdate().replace(day=1)
+    by = {m.month: m for m in MonthClose.objects.select_related("closed_by")}
+    first = min([wages_start(), *by]) if by else wages_start()
+    rows, m = [], today
+    while m >= first and len(rows) < 12:
+        rows.append({"month": m, "current": m == today, **(_close_info(by.get(m)) or {"closed": False})})
+        m = (m - timedelta(days=1)).replace(day=1)
+    return Response(rows)
+
+
+@api_view(["GET"])
+@permission_classes([module_perm("hr.close")])
+def month_close_view(request):
+    """?month= — holati, tekshiruv va vedomost jami."""
+    month = _month_arg(request.query_params.get("month"))
+    mc = MonthClose.objects.filter(month=month).select_related("closed_by").first()
+    if mc and mc.closed:
+        from .services import payroll
+
+        pay = payroll(month)
+        return Response({"month": month, "state": _close_info(mc), "checks": [], "totals": pay["totals"], "employees": pay["employees"],
+                         "kpi": mc.kpi, "can_close": False})
+    checks, pay = month_checks(month)
+    today = timezone.localdate().replace(day=1)
+    return Response({"month": month, "state": _close_info(mc), "checks": checks, "totals": pay["totals"], "employees": pay["employees"],
+                     "can_close": month < today, "why": None if month < today else "Faqat tugagan oy yopiladi"})
+
+
+@api_view(["POST"])
+@permission_classes([module_perm("hr.close")])
+def month_close_action(request):
+    """{month, action: close|reopen, reason} — yopish (hr.close tahrirlash), qayta ochish (faqat ega yoki Direktor)."""
+    from django.db import transaction
+
+    from apps.core.models import AuditLog
+
+    from .services import payroll_live
+
+    d = request.data
+    month = _month_arg(d.get("month"))
+    act = d.get("action")
+    if act == "close":
+        if not request.user.can("hr.close", "edit"):
+            raise PermissionDenied("Oyni yopish huquqi yo'q")
+        if month >= timezone.localdate().replace(day=1):
+            raise serializers.ValidationError({"detail": "Faqat tugagan oy yopiladi"})
+    elif act == "reopen":
+        if not request.user.is_company_admin:
+            raise PermissionDenied("Oyni faqat kompaniya egasi yoki Direktor qayta ochadi")
+        reason = str(d.get("reason") or "").strip()
+        if len(reason) < 3:
+            raise serializers.ValidationError({"reason": "Qayta ochish sababini yozing"})
+    else:
+        raise serializers.ValidationError({"action": "Noma'lum amal"})
+    with transaction.atomic():
+        mc = MonthClose.objects.select_for_update().filter(month=month).first() or MonthClose(month=month, closed=False)
+        now = timezone.now()
+        if act == "close":
+            if mc.closed:
+                raise serializers.ValidationError({"detail": "Bu oy allaqachon yopilgan"})
+            from .kpi_auto import refresh_month
+
+            refresh_month(month)
+            snap = payroll_live(month)
+            mc.snapshot = {k: v for k, v in snap.items() if k != "closed"}
+            mc.kpi = KpiResultSerializer(KpiResult.objects.filter(month=month).select_related("template", "employee", "department"),
+                                         many=True).data
+            mc.closed, mc.closed_at, mc.closed_by = True, now, request.user
+            mc.history = [*mc.history, {"action": "close", "at": now.isoformat(), "by": request.user.full_name}]
+        else:
+            if not mc.closed:
+                raise serializers.ValidationError({"detail": "Bu oy yopilmagan"})
+            mc.closed = False
+            mc.history = [*mc.history, {"action": "reopen", "at": now.isoformat(), "by": request.user.full_name, "reason": reason}]
+        mc.save()
+        AuditLog.objects.create(company_id=request.user.company_id, user=request.user, action=AuditLog.Action.STATUS, entity="month_close",
+                                entity_id=mc.pk, title=f"{month_name(month)}: {'yopildi' if act == 'close' else 'qayta ochildi'}"[:250],
+                                changes={"reason": d.get("reason")} if act == "reopen" else {})
+    return Response({"month": month, "state": _close_info(mc)})
 
 
 @api_view(["GET"])

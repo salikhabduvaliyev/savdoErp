@@ -48,8 +48,10 @@ Vite `/api` va `/admin` so'rovlarini `127.0.0.1:8000` ga proksi qiladi.
 |---|---|---|
 | platform | platform12345 | **Platforma admini** — kompaniyalar, obuna muddatlari (biznes ma'lumotlarini ko'rmaydi) |
 | admin | admin12345 | "Akfa Demo" kompaniyasi egasi (barcha huquqlar) |
-| menejer, operator1, ishlab, omborchi, hisobchi, kesish | demo12345 | Bosh ofis xodimlari |
-| operator2, kassir | demo12345 | Samarqand filiali (faqat shu filial) |
+| menejer@akfademo, operator1@akfademo, ishlab@akfademo, omborchi@akfademo, hisobchi@akfademo, kesish@akfademo | demo12345 | Bosh ofis xodimlari |
+| operator2@akfademo, kassir@akfademo | demo12345 | Samarqand filiali (faqat shu filial) |
+
+Xodim logini doim `ism@firma` ko'rinishida (firma qo'shimchasi nomidan avtomatik, o'zgarmaydi); kompaniya egasining logini — ro'yxatdan o'tgandagi.
 
 Yangi kompaniya: login sahifasida **"14 kun bepul sinab ko'ring"** → ro'yxatdan o'tish.
 

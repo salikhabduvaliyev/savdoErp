@@ -103,9 +103,11 @@ def compute_fact(template, month, employee=None, department=None):
 
 def refresh_month(month):
     """Oy natijalarining avtomatik faktlarini yangilash."""
-    from .models import KpiResult
+    from .models import KpiResult, MonthClose
 
     n = 0
+    if MonthClose.objects.filter(month=month, closed=True).exists():
+        return 0  # yopilgan oy — faktlar qotirilgan
     for r in KpiResult.objects.filter(month=month).select_related("template", "employee"):
         fact = compute_fact(r.template or r, month, employee=r.employee, department=r.department_id if not r.employee_id else None)
         if fact is not None and fact != r.fact:

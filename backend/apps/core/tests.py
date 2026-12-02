@@ -4276,3 +4276,65 @@ class LoginSuffixPnlBalanceTests(Base):
         self.assertEqual(r.status_code, 200, r.content)
         b = r.json()
         self.assertEqual((D(b["accrued"]), D(b["paid"]), D(b["balance"])), (D("500000"), D("200000"), D("300000")))
+
+
+class MonthCloseTests(Base):
+    """Oyni yopish: vedomost qotiriladi, ish haqi ma'lumotlari yozilmaydi, to'lov ochiq; qayta ochish — ega/Direktor, sababi bilan."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.hr.models import Employee, PieceworkEntry
+
+        self.prev = (T.replace(day=1) - timedelta(days=1)).replace(day=1)
+        self.emp = Employee.objects.create(full_name="Ali", pay_system="piece")
+        PieceworkEntry.objects.create(employee=self.emp, date=self.prev, qty=10, rate=50000)
+        self.acc = Account.objects.create(name="Kassa", currency="UZS")
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def act(self, action, month=None, **kw):
+        return self.api.post("/api/hr/month-close/action/", {"month": str(month or self.prev), "action": action, **kw}, format="json")
+
+    def row(self):
+        r = self.api.get("/api/hr/payroll/", {"month": str(self.prev)}).json()
+        return next(x for x in r["rows"] if x["employee"] == self.emp.id), r
+
+    def test_close_freeze_and_reopen(self):
+        from apps.hr.models import PayrollAdjustment, PieceworkEntry
+
+        info = self.api.get("/api/hr/month-close/", {"month": str(self.prev)}).json()
+        self.assertTrue(info["can_close"])
+        self.assertFalse(self.api.get("/api/hr/month-close/", {"month": str(T)}).json()["can_close"])  # joriy oy yopilmaydi
+        self.assertEqual(self.act("close", T).status_code, 400)
+        self.assertEqual(self.act("close").status_code, 200)
+        self.assertEqual(self.act("close").status_code, 400)  # ikkinchi marta
+        row, data = self.row()
+        self.assertEqual((D(row["accrued"]), D(row["net"]), bool(data.get("closed"))), (D("500000"), D("500000"), True))
+        with tenant_context(self.company):
+            with self.assertRaises(Exception):
+                PieceworkEntry.objects.create(employee=self.emp, date=self.prev, qty=1, rate=1000)
+            Transaction.objects.create(account=self.acc, direction="out", kind="salary", employee=self.emp, amount=200000, currency="UZS",
+                                       date=self.prev + timedelta(days=3))  # to'lov — mumkin
+        r = self.api.post("/api/hr/adjustments/", {"employee": self.emp.id, "month": str(self.prev), "kind": "advance", "amount": "1"}, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        row, _ = self.row()
+        self.assertEqual((D(row["paid"]), D(row["net"])), (D("200000"), D("300000")))  # to'lov jonli
+        self.assertEqual(self.act("reopen").status_code, 400)  # sababsiz
+        self.assertEqual(self.act("reopen", reason="Tabel xato").status_code, 200)
+        with tenant_context(self.company):
+            PayrollAdjustment.objects.create(employee=self.emp, month=self.prev, kind="advance", amount=1000)
+        lst = self.api.get("/api/hr/month-close/list/").json()
+        st = next(x for x in lst if x["month"] == str(self.prev))
+        self.assertEqual((st["closed"], [h["action"] for h in st["history"]]), (False, ["close", "reopen"]))
+
+    def test_reopen_only_admin(self):
+        from apps.accounts.models import Role, User
+
+        self.assertEqual(self.act("close").status_code, 200)
+        with tenant_context(self.company):
+            role = Role.objects.create(name="Hisobchi X", permissions={"hr.close": {"view": True, "edit": True}})
+            u = User.objects.create_user(username="hisob@x", password="Parol12345!", company=self.company, role=role)
+        api = APIClient()
+        api.force_authenticate(u)
+        self.assertEqual(api.post("/api/hr/month-close/action/", {"month": str(self.prev), "action": "reopen", "reason": "xato"}, format="json").status_code, 403)

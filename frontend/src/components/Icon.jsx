@@ -1,9 +1,9 @@
 // Zamonaviy chiziqli ikonlar (lucide). Nom bo'yicha: <Icon name="edit" />
 import {
   ArrowLeft, BadgeDollarSign, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Eye, Factory,
-  Filter, Gauge, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
+  Filter, Gauge, Info, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
   Plus, Printer, ReceiptText, RefreshCw, Save, Search, Server, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal,
-  Trash2, TrendingUp, Truck, Upload, User, Users, Wallet, Warehouse, X,
+  Trash2, TrendingUp, TriangleAlert, Truck, Upload, User, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { t } from '../i18n'
 
@@ -55,6 +55,8 @@ const ICONS = {
   more: MoreHorizontal,
   download: Download,
   upload: Upload,
+  alert: TriangleAlert,
+  info: Info,
 }
 
 export default function Icon({ name, size = 18, strokeWidth = 1.9, className }) {

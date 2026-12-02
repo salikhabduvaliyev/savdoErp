@@ -1241,3 +1241,28 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 /* Foyda va zarar (MoySklad): jami qatorlar ajralib turadi */
 .pnl-t .pnl-total td { background: var(--primary-soft); font-weight: 600; }
 .pnl-margins { margin: 8px 0 0; }
+/* Oyni yopish */
+.mclose { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+.mclose-list { display: flex; flex-direction: column; gap: 4px; }
+.mclose-m { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mclose-m:hover { border-color: var(--primary); }
+.mclose-m.active { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.mclose-m:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.mclose-main { padding: 18px 20px; min-width: 0; }
+.mclose-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+.mclose-head h2 { margin: 0; font-size: 20px; }
+.mclose-stats { margin: 12px 0; }
+.mclose-checks h3, .mclose-hist h3 { margin: 14px 0 8px; font-size: 15px; }
+.mclose-check { margin-bottom: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.mclose-check.warn { border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-soft); }
+.mclose-check summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+.mclose-check.warn summary svg { color: var(--amber); }
+.mclose-check ul { margin: 6px 0 0; padding-left: 26px; font-size: 13px; color: var(--text-2); columns: 2 220px; }
+.mclose-hist { display: flex; flex-direction: column; gap: 4px; }
+.mclose-banner { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .mclose { grid-template-columns: minmax(0, 1fr); }
+  .mclose-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .mclose-m { flex: none; }
+}

@@ -182,13 +182,17 @@ class KpiResultSerializer(serializers.ModelSerializer):
     bonus_rate_pct = serializers.DecimalField(max_digits=6, decimal_places=2, read_only=True, allow_null=True)
     bonus_amount = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
 
+    wage_coefficient = serializers.DecimalField(max_digits=6, decimal_places=2, read_only=True, allow_null=True)
+
     def get_unit(self, obj):
-        return obj.template.unit if obj.template_id else "so'm"
+        return obj.unit
 
     class Meta:
         model = KpiResult
         fields = ["id", "template", "template_name", "name", "unit", "source", "source_code", "month", "employee", "department",
-                  "subject", "plan", "fact", "achievement_pct", "coefficient", "rate_scale", "bonus_rate_pct", "bonus_amount"]
+                  "subject", "plan", "fact", "achievement_pct", "coefficient", "rate_scale", "bonus_rate_pct", "bonus_amount",
+                  "kind", "floor_pct", "wage_coefficient"]
+        read_only_fields = ["kind", "floor_pct"]
         extra_kwargs = {"fact": {"required": False}, "template": {"required": False}}
 
     def get_subject(self, obj):
@@ -367,7 +371,7 @@ class KpiResultViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return KpiResult.objects.select_related("template", "employee", "department").prefetch_related("template__scale")
 
-    action_perms = {"assign": "create"}
+    action_perms = {"assign": "create", "rules": "view"}
 
     def list(self, request, *args, **kwargs):
         # avtomatik faktlar (sotuv, ishbay, bajarilgan ish...) har ochilganda yangilanadi
@@ -393,10 +397,22 @@ class KpiResultViewSet(viewsets.ModelViewSet):
             r.fact = fact
             r.save(update_fields=["fact", "updated_at"])
 
+    # KPI turlari: nomi va fakt manbai (turi tanlanadi — manba o'zi belgilanadi)
+    KINDS = {"seller": ("Sotuv rejasi", "orders_amount"), "operator": ("Operator rejasi", "operator_orders"),
+             "production": ("Ishlab chiqarish rejasi", "done_qty")}
+
+    @action(detail=False, methods=["get"])
+    def rules(self, request):
+        """Har bir KPI turining oxirgi qoidalari (keyingi oyda o'zi to'ldiriladi): {kind: {scale, floor_pct}}."""
+        out = {}
+        for r in KpiResult.objects.filter(kind__in=self.KINDS, template__isnull=True).order_by("-month", "-id").only("kind", "rate_scale", "floor_pct"):
+            out.setdefault(r.kind, {"scale": r.rate_scale, "floor_pct": str(r.floor_pct)})
+        return Response(out)
+
     @action(detail=False, methods=["post"])
     def assign(self, request):
-        """KPI berish (shablonsiz): {month, name, source, rows: [{employee, plan}], scale: [{min_pct, rate_pct}]}.
-        Bonus = fakt (sotuv summasi) × bajarilishga mos foiz; oklad alohida."""
+        """KPI berish (shablonsiz): {month, kind, rows: [{employee, plan}], scale: [{min_pct, rate_pct}], floor_pct}.
+        Sotuvchi/operator: bonus = fakt × bajarilishga mos foiz; ishlab chiqarish: ish haqi × koeffitsiyent."""
         from django.db import transaction
 
         d = request.data
@@ -405,8 +421,11 @@ class KpiResultViewSet(viewsets.ModelViewSet):
         except ValueError:
             raise serializers.ValidationError({"month": "Oyni tanlang"})
         month = month.replace(day=1)
-        name = (d.get("name") or "Sotuv rejasi").strip()[:100]
-        source = d.get("source") or "sales_amount"
+        kind = d.get("kind") or ""
+        if kind and kind not in self.KINDS:
+            raise serializers.ValidationError({"kind": "Noma'lum KPI turi"})
+        name = (d.get("name") or (self.KINDS[kind][0] if kind else "Sotuv rejasi")).strip()[:100]
+        source = self.KINDS[kind][1] if kind else (d.get("source") or "sales_amount")
         from .kpi_auto import SOURCES
 
         if source not in dict(SOURCES):
@@ -414,11 +433,20 @@ class KpiResultViewSet(viewsets.ModelViewSet):
         scale = []
         for r in d.get("scale") or []:
             try:
-                scale.append({"min_pct": float(r.get("min_pct") or 0), "rate_pct": float(r.get("rate_pct") or 0)})
+                row = {"min_pct": float(r.get("min_pct") or 0), "rate_pct": float(r.get("rate_pct") or 0)}
             except (TypeError, ValueError):
                 raise serializers.ValidationError({"scale": "Shkala qiymatlari son bo'lsin"})
+            if row["min_pct"] < 0 or row["rate_pct"] < 0:
+                raise serializers.ValidationError({"scale": "Shkala qiymatlari manfiy bo'lmaydi"})
+            scale.append(row)
         if not scale:
-            raise serializers.ValidationError({"scale": "Kamida bitta shkala qatori kiriting (bajarilish % → bonus %)"})
+            raise serializers.ValidationError({"scale": "Kamida bitta qator kiriting (reja bajarilishi % → bonus)"})
+        if len({r["min_pct"] for r in scale}) != len(scale):
+            raise serializers.ValidationError({"scale": "Bir xil «reja ≥ %» qiymati ikki marta yozilgan"})
+        try:
+            floor = Decimal(str(d.get("floor_pct") or 0)) if kind == "seller" else Decimal("0")
+        except Exception:
+            raise serializers.ValidationError({"floor_pct": "Pastki chegara son bo'lsin"})
         rows = d.get("rows") or []
         if not rows:
             raise serializers.ValidationError({"rows": "Xodimlarni tanlang"})
@@ -434,9 +462,12 @@ class KpiResultViewSet(viewsets.ModelViewSet):
                     raise serializers.ValidationError({"rows": f"{emp.full_name}: reja noto'g'ri"})
                 obj = KpiResult.objects.filter(pk=r.get("id")).first() if r.get("id") else None
                 if obj is None:
-                    obj = KpiResult.objects.filter(month=month, employee=emp, template__isnull=True, name=name).first() \
+                    obj = KpiResult.objects.filter(month=month, employee=emp, template__isnull=True, name=name, kind=kind).first() \
                         or KpiResult(month=month, employee=emp, template=None)
+                if plan <= 0:
+                    raise serializers.ValidationError({"rows": f"{emp.full_name}: reja kiritilmagan"})
                 obj.name, obj.source, obj.plan, obj.rate_scale, obj.month = name, source, plan, scale, month
+                obj.kind, obj.floor_pct = kind, floor
                 obj.save()
                 self._fill(obj)
                 out.append(obj.pk)

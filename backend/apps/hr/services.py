@@ -164,12 +164,17 @@ def payroll(month):
 
         res = own_kpi.get(emp.id, [])
         coef = kpi_coefficient(res, dep_kpi.get(emp.department_id, []), common_scale)
-        kpis = [{"name": r.title, "plan": str(r.plan), "fact": str(r.fact), "unit": r.template.unit if r.template_id else "so'm",
+        kpis = [{"name": r.title, "plan": str(r.plan), "fact": str(r.fact), "unit": r.unit, "kind": r.kind,
                  "pct": str(r.achievement_pct),
                  "bonus_rate_pct": str(r.bonus_rate_pct) if r.bonus_rate_pct is not None else None,
                  "bonus": str(r.bonus_amount)} for r in res]
         bonus = emp.kpi_bonus_base * coef if coef is not None else ZERO
         bonus += sum((r.bonus_amount for r in res if r.rate_scale), ZERO)  # sotuv × foiz (shablonsiz KPI)
+        for r, k in zip(res, kpis):  # ishlab chiqarish: ish haqi × (koeffitsiyent − 1); 1.1 → +10%, 0.9 → −10%
+            if r.wage_coefficient is not None:
+                part = q2(accrued * (r.wage_coefficient - 1))
+                bonus += part
+                k.update(coefficient=str(r.wage_coefficient), bonus=str(part))
         adj = {k: adjustments.get((emp.id, k), ZERO) for k in PayrollAdjustment.Kind.values}
         bonus += adj["bonus"]
         paid = payments.get(emp.id, ZERO)

@@ -4141,3 +4141,68 @@ class PricePrecisionTests(Base):
 
         self.assertEqual([price_str(x) for x in (D("18"), D("4.1565"), D("0.004"), None)], ["18.00", "4.1565", "0.0040", "0.00"])
         self.assertEqual((price_q("49999.455", "UZS"), price_q("4.15645", "USD")), (D("49999.46"), D("4.1565")))
+
+
+class KpiKindsTests(Base):
+    """KPI turlari: sotuvchi (pastki chegara + foiz), operator (koeffitsiyent %), ishlab chiqarish (oylikka koeffitsiyent)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.hr.models import Employee
+
+        self.emp = Employee.objects.get(user=self.owner)
+        ExchangeRate.objects.create(currency="USD", date=T, usd_uzs=D("12000"))
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def _order(self, amount, **who):
+        with tenant_context(self.company):
+            return Order.objects.create(client=self.client_obj, currency="UZS", amount=amount, plan_date=T, date=T, **who)
+
+    def _give(self, kind, plan, scale, **kw):
+        r = self.api.post("/api/hr/kpi-results/assign/", {"month": str(T.replace(day=1)), "kind": kind,
+                                                         "rows": [{"employee": self.emp.id, "plan": str(plan)}], "scale": scale, **kw}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()[0]
+
+    def test_operator_coefficient_from_own_orders(self):
+        self._order(90_000_000, operator=self.owner)
+        self._order(50_000_000)  # boshqa operatorniki — hisobga kirmaydi
+        scale = [{"min_pct": 50, "rate_pct": 0.8}, {"min_pct": 80, "rate_pct": 1}, {"min_pct": 100, "rate_pct": 1.1}]
+        row = self._give("operator", 100_000_000, scale)
+        self.assertEqual((row["name"], row["source_code"], D(row["fact"]), D(row["bonus_rate_pct"]), D(row["bonus_amount"])),
+                         ("Operator rejasi", "operator_orders", D("90000000"), D("1"), D("900000")))
+
+    def test_seller_floor(self):
+        self._order(40_000_000, manager=self.owner)
+        scale = [{"min_pct": 0, "rate_pct": 1}, {"min_pct": 80, "rate_pct": 2}]
+        row = self._give("seller", 100_000_000, scale, floor_pct=50)
+        self.assertEqual((D(row["achievement_pct"]), D(row["bonus_amount"])), (D("40.0"), D("0")))  # 40% < 50% — bonus yo'q
+        self._order(20_000_000, manager=self.owner)
+        r = self.api.get("/api/hr/kpi-results/", {"month": str(T.replace(day=1))}).json()
+        row = r[0]
+        self.assertEqual((D(row["achievement_pct"]), D(row["bonus_amount"])), (D("60.0"), D("600000")))  # ≥50% → 1%
+        rules = self.api.get("/api/hr/kpi-results/rules/").json()
+        self.assertEqual((rules["seller"]["floor_pct"], len(rules["seller"]["scale"])), ("50.00", 2))
+
+    def test_production_coefficient_on_wage(self):
+        from apps.hr.models import KpiResult, PieceworkEntry
+        from apps.hr.services import payroll
+
+        with tenant_context(self.company):
+            self.emp.pay_system = "piece"
+            self.emp.save()
+            PieceworkEntry.objects.create(employee=self.emp, date=T, qty=100, rate=10000)
+            KpiResult.objects.create(kind="production", month=T.replace(day=1), employee=self.emp, plan=100, fact=110, source="manual",
+                                     name="Ishlab chiqarish rejasi", rate_scale=[{"min_pct": 80, "rate_pct": 1}, {"min_pct": 100, "rate_pct": 1.1}])
+            row = next(r for r in payroll(T.replace(day=1))["rows"] if r["employee"] == self.emp.id)
+        self.assertEqual((D(row["accrued"]), D(row["bonus"]), row["kpi"][0]["coefficient"]), (D("1000000.00"), D("100000.00"), "1.1"))
+
+    def test_bad_input(self):
+        bad = self.api.post("/api/hr/kpi-results/assign/", {"month": str(T), "kind": "seller", "rows": [{"employee": self.emp.id, "plan": "0"}],
+                                                           "scale": [{"min_pct": 80, "rate_pct": 2}]}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        dup = self.api.post("/api/hr/kpi-results/assign/", {"month": str(T), "kind": "seller", "rows": [{"employee": self.emp.id, "plan": "5"}],
+                                                           "scale": [{"min_pct": 80, "rate_pct": 2}, {"min_pct": 80, "rate_pct": 3}]}, format="json")
+        self.assertEqual(dup.status_code, 400)

@@ -1199,3 +1199,33 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
   .pw-calc { grid-column: 2; grid-row: 2; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .pw-btn svg { transition: none; } }
+/* KPI berish: chapda reja va xodimlar, o'ngda turning qoidalari */
+.kpi-give { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 20px; align-items: start; }
+.kpi-give-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kpi-lbl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+.kpi-plans { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.kpi-plans-head, .kpi-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; align-items: center; gap: 10px; padding: 7px 12px; }
+.kpi-plans-head { background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.kpi-plans-head span:last-child, .kpi-plan-row.total b { text-align: right; }
+.kpi-plan-row + .kpi-plan-row { border-top: 1px solid var(--border); }
+.kpi-plan-row > span { min-width: 0; overflow-wrap: anywhere; }
+.kpi-plan-row .cell { width: 100%; }
+.kpi-plan-row.total { background: var(--surface-2); }
+.kpi-rules { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.kpi-rules h3 { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.kpi-rule { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.kpi-total { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 15px; text-align: right; }
+.kpi-total:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.kpi-rule { margin-bottom: 10px; }
+.kpi-tier { display: grid; grid-template-columns: 14px minmax(0, 1fr) 32px minmax(0, 1fr) 16px 32px; align-items: center; gap: 6px; margin-bottom: 8px; }
+.kpi-tier-head { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.kpi-tier-head span:first-child { grid-column: 1 / 4; }
+.kpi-tier-head span:last-child { grid-column: 4 / 7; }
+.kpi-ge, .kpi-unit { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.kpi-rules .cell { width: 100%; }
+.kpi-rules .hint { margin-top: 8px; }
+.form-actions > .grow { flex: 1; align-self: center; }
+@media (max-width: 760px) {
+  .kpi-give { grid-template-columns: minmax(0, 1fr); }
+  .kpi-plans-head, .kpi-plan-row { grid-template-columns: minmax(0, 1fr) 130px; }
+}

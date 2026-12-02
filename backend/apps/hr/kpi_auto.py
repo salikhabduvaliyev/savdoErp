@@ -20,6 +20,7 @@ SOURCES = [
     ("sales_amount", "Sotuvlar summasi (sotuvchi)"),
     ("operator_sales", "Sotuvlar summasi (operator)"),
     ("orders_amount", "Buyurtmalar summasi (menejer)"),
+    ("operator_orders", "Buyurtmalar summasi (operator)"),
     ("piece_amount", "Ishbay haq summasi"),
     ("done_qty", "Bajarilgan ish hajmi (bosqichlar)"),
     ("on_time_pct", "Muddatida topshirish, %"),
@@ -71,6 +72,9 @@ def compute_fact(template, month, employee=None, department=None):
     elif src == "orders_amount":
         for o in Order.objects.filter(date__gte=start, date__lt=end, manager_id__in=users).exclude(status=Order.Status.CANCELLED):
             val += _to_uzs(o.amount, o.currency, o.date)
+    elif src == "operator_orders":  # operatorning oy ichidagi buyurtmalari, shartnoma summasi
+        for o in Order.objects.filter(date__gte=start, date__lt=end, operator_id__in=users).exclude(status=Order.Status.CANCELLED):
+            val += _to_uzs(o.amount, o.currency, o.date)
     elif src == "piece_amount":
         val = PieceworkEntry.objects.filter(employee_id__in=emp_ids, date__gte=start, date__lt=end).aggregate(s=Sum("amount"))["s"] or ZERO
     elif src == "done_qty":
@@ -91,7 +95,7 @@ def compute_fact(template, month, employee=None, department=None):
         agg = qs.aggregate(d=Sum("defect_qty"), q=Sum("qty"))
         val = (Decimal(agg["d"] or 0) * 100 / Decimal(agg["q"])) if agg["q"] else ZERO
 
-    if src in ("sales_amount", "operator_sales", "orders_amount", "piece_amount") and \
+    if src in ("sales_amount", "operator_sales", "orders_amount", "operator_orders", "piece_amount") and \
             (getattr(template, "unit", "") or "").lower().startswith("mln"):
         val = val / Decimal("1000000")
     return Decimal(val).quantize(Decimal("0.001"))

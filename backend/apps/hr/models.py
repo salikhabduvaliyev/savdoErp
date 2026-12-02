@@ -132,13 +132,24 @@ class KpiScale(TenantModel):
 
 
 class KpiResult(TenantModel, TimeStamped):
-    """KPI: shablon bo'yicha (koeffitsiyent) yoki shablonsiz — sotuv summasi × bajarilishga qarab foiz (rate_scale)."""
+    """KPI: shablon bo'yicha (koeffitsiyent) yoki shablonsiz — kind bo'yicha:
+      * seller     — sotuvchi: buyurtmalar hajmi (menejer) × bajarilishga mos foiz; pastki chegaradan kam bo'lsa — 0;
+      * operator   — operator: o'z buyurtmalari (shartnoma summasi) × koeffitsiyent %;
+      * production — ishlab chiqarish: bajarilgan hajm (kv); koeffitsiyent xodimning oy ish haqiga (oklad + ish) qo'llanadi.
+    rate_scale: [{min_pct, rate_pct}] — rate_pct: sotuvchi/operatorda foiz, ishlab chiqarishda koeffitsiyent."""
+
+    class Kind(models.TextChoices):
+        SELLER = "seller", "Sotuvchi"
+        OPERATOR = "operator", "Operator"
+        PRODUCTION = "production", "Ishlab chiqarish"
 
     template = models.ForeignKey(KpiTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="results")
     name = models.CharField(max_length=100, blank=True, help_text="Shablonsiz KPI nomi (Sotuv rejasi ...)")
     source = models.CharField(max_length=16, blank=True, help_text="Shablonsiz KPI fakt manbai (kpi_auto.SOURCES)")
     rate_scale = models.JSONField(default=list, blank=True,
                                   help_text="[{min_pct, rate_pct}] — bajarilish ≥ min_pct bo'lsa bonus = fakt × rate_pct%")
+    kind = models.CharField(max_length=12, choices=Kind.choices, blank=True, help_text="KPI turi (bo'sh — eski yozuv)")
+    floor_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0, help_text="Pastki chegara: bajarilish undan kam bo'lsa bonus yo'q")
     month = models.DateField()
     employee = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.CASCADE, related_name="kpi_results")
     department = models.ForeignKey("production.Department", null=True, blank=True, on_delete=models.CASCADE)
@@ -151,6 +162,12 @@ class KpiResult(TenantModel, TimeStamped):
     @property
     def title(self):
         return self.template.name if self.template_id else (self.name or "KPI")
+
+    @property
+    def unit(self):
+        if self.template_id:
+            return self.template.unit
+        return "kv" if self.kind == self.Kind.PRODUCTION else "so'm"
 
     @property
     def fact_source(self):
@@ -168,10 +185,12 @@ class KpiResult(TenantModel, TimeStamped):
 
     @property
     def bonus_rate_pct(self):
-        """Shablonsiz KPI: bajarilishga mos bonus foizi (shkala bo'yicha)."""
-        if not self.rate_scale:
+        """Shablonsiz KPI: bajarilishga mos bonus foizi (shkala bo'yicha). Ishlab chiqarishda — None (koeffitsiyent)."""
+        if not self.rate_scale or self.kind == self.Kind.PRODUCTION:
             return None
         pct = self.achievement_pct
+        if pct < Decimal(str(self.floor_pct or 0)):
+            return ZERO
         for row in sorted(self.rate_scale, key=lambda r: Decimal(str(r.get("min_pct") or 0)), reverse=True):
             if pct >= Decimal(str(row.get("min_pct") or 0)):
                 return Decimal(str(row.get("rate_pct") or 0))
@@ -183,6 +202,17 @@ class KpiResult(TenantModel, TimeStamped):
         if rate is None:
             return ZERO
         return (Decimal(self.fact) * rate / 100).quantize(Decimal("0.01"))
+
+    @property
+    def wage_coefficient(self):
+        """Ishlab chiqarish KPI: ish haqiga koeffitsiyent (eng past pog'onadan kam bo'lsa — 1, ya'ni o'zgarmaydi)."""
+        if self.kind != self.Kind.PRODUCTION:
+            return None
+        pct = self.achievement_pct
+        for row in sorted(self.rate_scale or [], key=lambda r: Decimal(str(r.get("min_pct") or 0)), reverse=True):
+            if pct >= Decimal(str(row.get("min_pct") or 0)):
+                return Decimal(str(row.get("rate_pct") or 1))
+        return Decimal("1")
 
     @property
     def coefficient(self) -> Decimal:

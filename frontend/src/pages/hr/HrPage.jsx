@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
-import { ChipPicker } from '../../components/Controls'
+import { ChipPicker, DropMenu } from '../../components/Controls'
 import { can, canCreate, canDelete, canEdit, useAuth, canDo } from '../../auth'
 import EntityForm from '../../components/EntityForm'
 import { ExportButton } from '../../components/Export'
@@ -32,87 +32,130 @@ const SOURCES = [
   ['defect_pct', 'Brak ulushi, %'],
 ]
 
-const KPI_SOURCES = [['sales_amount', tr('Sotuvlar summasi (sotuvchi)')], ['operator_sales', tr('Sotuvlar summasi (operator)')],
-  ['orders_amount', tr('Buyurtmalar summasi (menejer)')], ['manual', tr("Qo'lda kiritiladi")]]
-const DEFAULT_SCALE = [{ min_pct: '0', rate_pct: '0' }, { min_pct: '80', rate_pct: '1' }, { min_pct: '100', rate_pct: '2' }, { min_pct: '120', rate_pct: '2.5' }]
+/* KPI turlari: qoidalar o'ng tomonda (rasmdagi kabi). rate_pct — sotuvchi/operatorda foiz, ishlab chiqarishda koeffitsiyent */
+const KINDS = {
+  seller: {
+    title: tr('Sotuvchi'), unit: "so'm", plan: tr("Jami reja summasi, so'm"), rules: tr("Hajm bo'yicha %"), value: tr('Buyurtmalardan'), suffix: '%',
+    floor: true, scale: [{ min_pct: '80', rate_pct: '2' }, { min_pct: '100', rate_pct: '2' }], floorPct: '50',
+    hint: tr("Reja bajarilishi % bo'yicha stavka aniqlanadi va xodim buyurtmalari (shartnoma summasi) hajmidan olinadi. Pastki chegaradan kam bo'lsa — bonus yo'q."),
+  },
+  operator: {
+    title: tr('Operator'), unit: "so'm", plan: tr("Jami reja summasi, so'm"), rules: tr('Koeffitsiyent tizimi'), value: tr('Koeffitsiyent, %'), suffix: '%',
+    scale: [{ min_pct: '50', rate_pct: '0.8' }, { min_pct: '80', rate_pct: '1' }, { min_pct: '100', rate_pct: '1.1' }, { min_pct: '120', rate_pct: '1.2' }],
+    hint: tr("Operatorning oy ichidagi buyurtmalari (shartnoma summasi) dan koeffitsiyent % olinadi. Eng past pog'onadan kam bo'lsa — bonus yo'q."),
+  },
+  production: {
+    title: tr('Ishlab chiqarish'), unit: 'kv', plan: tr('Jami reja, kv'), rules: tr('Koeffitsiyent'), value: tr('Oylikka koeffitsiyent'), suffix: '×',
+    scale: [{ min_pct: '80', rate_pct: '1' }, { min_pct: '100', rate_pct: '1.1' }, { min_pct: '120', rate_pct: '1.2' }],
+    hint: tr("Xodim bajargan hajm (kv) reja bilan solishtiriladi. Oylik (oklad + bajarilgan ish) koeffitsiyentga ko'paytiriladi: 1.1 → +10%, 0.9 → −10%. Eng past pog'onadan kam bo'lsa — o'zgarmaydi."),
+  },
+}
+const KIND_LIST = Object.entries(KINDS)
 
-/* KPI berish: bir nechta xodim, umumiy reja (teng bo'linadi), bajarilish % → bonus % shkalasi. Bonus = fakt × foiz; oklad alohida. */
-function KpiAssignForm({ month, item, onClose, onSaved }) {
+/* KPI berish: turi (sotuvchi / operator / ishlab chiqarish), jami reja xodimlarga teng bo'linadi, o'ngda shu turning qoidalari */
+function KpiAssignForm({ month, kind, item, onClose, onSaved }) {
+  const k = KINDS[kind]
   const emps = useFetch('/hr/employees/', { is_active: true })
   const empList = emps.data?.results || emps.data || []
-  const [name, setName] = useState(item?.name || item?.template_name || tr('Sotuv rejasi'))
-  const [source, setSource] = useState(item?.source_code || 'sales_amount')
+  const saved = useFetch(item ? null : '/hr/kpi-results/rules/')
   const [rows, setRows] = useState(item ? [{ id: item.id, employee: item.employee, plan: String(Number(item.plan)) }] : [])
   const [total, setTotal] = useState('')
-  const [scale, setScale] = useState(item?.rate_scale?.length ? item.rate_scale.map((r) => ({ min_pct: String(r.min_pct), rate_pct: String(r.rate_pct) })) : DEFAULT_SCALE)
+  const [rules, setRules] = useState(item?.rate_scale?.length
+    ? { scale: item.rate_scale.map((r) => ({ min_pct: String(r.min_pct), rate_pct: String(r.rate_pct) })), floor: String(Number(item.floor_pct || 0)) }
+    : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  // qoidalar: oxirgi berilgani (keyingi oyda o'zi to'ldiriladi), bo'lmasa — namunaviy
+  useEffect(() => {
+    if (rules || !(saved.data || saved.error)) return
+    const last = saved.data?.[kind]
+    setRules(last?.scale?.length
+      ? { scale: last.scale.map((r) => ({ min_pct: String(r.min_pct), rate_pct: String(r.rate_pct) })), floor: String(Number(last.floor_pct || 0)) }
+      : { scale: k.scale, floor: k.floorPct || '0' })
+  }, [saved.data, saved.error]) // eslint-disable-line react-hooks/exhaustive-deps
+  const split = (rs, sum) => rs.map((r) => ({ ...r, plan: rs.length && Number(sum) ? String(Math.round((Number(sum) / rs.length) * 100) / 100) : r.plan }))
   const setEmployees = (ids) => {
     const keep = rows.filter((r) => ids.includes(Number(r.employee)))
     const added = ids.filter((id) => !rows.some((r) => Number(r.employee) === id)).map((id) => ({ employee: id, plan: '' }))
-    const next = [...keep, ...added]
-    setRows(total ? split(next, total) : next)
+    setRows(split([...keep, ...added], total))
   }
-  const split = (rs, sum) => rs.map((r) => ({ ...r, plan: rs.length ? String(Math.round((Number(sum || 0) / rs.length) * 100) / 100) : '' }))
+  const setTotalPlan = (v) => { setTotal(v); setRows((rs) => split(rs, v)) }
   const name0 = (id) => empList.find((e) => e.id === Number(id))?.full_name || '…'
+  const scale = rules?.scale || []
+  const setScale = (fn) => setRules((r) => ({ ...r, scale: fn(r.scale) }))
+  const filled = scale.filter((r) => r.min_pct !== '' && r.rate_pct !== '')
+  const sum = rows.reduce((a, r) => a + Number(r.plan || 0), 0)
+  const noPlan = rows.filter((r) => !(Number(r.plan) > 0)).map((r) => name0(r.employee))
+  const dup = new Set(filled.map((r) => Number(r.min_pct))).size !== filled.length
+  const why = !rows.length ? tr('Xodimlarni tanlang') : noPlan.length ? `${tr('Reja kiritilmagan')}: ${noPlan.join(', ')}`
+    : !filled.length ? tr("Kamida bitta qoida qatorini to'ldiring") : dup ? tr('Bir xil «reja ≥ %» ikki marta yozilgan') : ''
   const submit = async () => {
     setBusy(true)
     setError(null)
     try {
-      await api.post('/hr/kpi-results/assign/', { month, name, source, rows, scale: scale.filter((r) => r.min_pct !== '' && r.rate_pct !== '') })
+      await api.post('/hr/kpi-results/assign/', { month, kind, rows, scale: filled, floor_pct: k.floor ? rules.floor || 0 : 0 })
       onSaved()
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
-  const sorted = [...scale].sort((a, b) => Number(a.min_pct) - Number(b.min_pct))
+  const unit = k.unit === 'kv' ? tr('kv') : tr("so'm")
   return (
-    <Modal title={item ? tr('KPI') : tr('KPI berish')} onClose={onClose} dialog wide>
+    <Modal title={`${item ? tr('KPI') : tr('KPI berish')} — ${k.title}`} onClose={onClose} dialog wide>
       {error && <div className="error">{error}</div>}
-      <div className="form">
-        <Field label={tr("Ko'rsatkich nomi")}><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label={tr('Fakt manbai')}>
-          <select value={source} onChange={(e) => setSource(e.target.value)}>{KPI_SOURCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        </Field>
-        {!item && <Field label={tr('Xodimlar')} full>
-          <ChipPicker value={rows.map((r) => Number(r.employee))} options={empList.map((e) => [e.id, e.full_name, e.position])} onChange={setEmployees} placeholder={tr("+ xodim qo'shish")} />
-        </Field>}
-        {!item && <Field label={tr("Umumiy reja summasi, so'm (xodimlarga teng bo'linadi)")}>
-          <div className="qty-quick">
-            <NumInput value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0" />
-            <button type="button" className="btn small ghost" disabled={!rows.length || !Number(total)} onClick={() => setRows(split(rows, total))}>{tr("Teng bo'lish")}</button>
-          </div>
-        </Field>}
-      </div>
-      {rows.length > 0 && (
-        <div className="table-wrap" style={{ marginTop: 6 }}>
-          <table className="t">
-            <thead><tr><th>{tr('Xodim')}</th><th className="num">{tr("Reja, so'm")}</th></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={r.employee}><td className="bold">{name0(r.employee)}</td>
-                <td className="num"><NumInput className="cell num" style={{ width: 180 }} value={r.plan} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, plan: e.target.value } : x)))} /></td></tr>
-            ))}</tbody>
-          </table>
+      <div className="kpi-give">
+        <div className="kpi-give-main">
+          {!item && <>
+            <label className="kpi-lbl">{k.plan}
+              <NumInput className="kpi-total" value={total} onChange={(e) => setTotalPlan(e.target.value)} placeholder="0" />
+            </label>
+            <label className="kpi-lbl">{tr('Xodimlar')}
+              <ChipPicker value={rows.map((r) => Number(r.employee))} options={empList.map((e) => [e.id, e.full_name, e.position])} onChange={setEmployees}
+                placeholder={tr("+ xodim qo'shish")} label={tr('Xodimlar')} />
+            </label>
+          </>}
+          {rows.length > 0 && (
+            <div className="kpi-plans">
+              <div className="kpi-plans-head"><span>{tr('Xodim')}</span><span>{tr('Reja')}, {unit}</span></div>
+              {rows.map((r, i) => (
+                <div key={r.employee} className="kpi-plan-row">
+                  <span className="bold">{name0(r.employee)}</span>
+                  <NumInput className="cell num" value={r.plan} aria-label={`${name0(r.employee)}: ${tr('Reja')}`}
+                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, plan: e.target.value } : x)))} />
+                </div>
+              ))}
+              {rows.length > 1 && <div className="kpi-plan-row total"><span>{tr('Jami')}</span><b>{qty(sum)} {unit}</b></div>}
+            </div>
+          )}
+          {!item && !rows.length && <p className="muted small">{tr("Jami reja tanlangan xodimlarga teng bo'linadi — keyin har biriniki alohida o'zgartiriladi.")}</p>}
         </div>
-      )}
-      <h3 style={{ margin: '14px 0 6px' }}>{tr('Bonus shkalasi')}</h3>
-      <div className="table-wrap">
-        <table className="t">
-          <thead><tr><th>{tr('Reja bajarilishi, ≥ %')}</th><th>{tr('Bonus, sotuvdan %')}</th><th /></tr></thead>
-          <tbody>
+        <section className="kpi-rules" aria-label={k.rules}>
+          <h3>{k.title} — {k.rules}</h3>
+          {!rules ? <Loading /> : <>
+            {k.floor && (
+              <label className="kpi-rule"><span>{tr("Pastki chegara, reja ≥ %")}</span>
+                <NumInput className="cell num" value={rules.floor} onChange={(e) => setRules({ ...rules, floor: e.target.value })} /></label>
+            )}
+            <div className="kpi-tier kpi-tier-head" aria-hidden="true"><span>{tr('Reja bajarilishi')}</span><span>{k.value}</span></div>
             {scale.map((r, i) => (
-              <tr key={i}>
-                <td><NumInput className="cell num" style={{ width: 120 }} value={r.min_pct} onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, min_pct: e.target.value } : x)))} /></td>
-                <td><NumInput className="cell num" style={{ width: 120 }} value={r.rate_pct} onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, rate_pct: e.target.value } : x)))} /></td>
-                <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => setScale(scale.filter((_, j) => j !== i))} /></td>
-              </tr>
+              <div key={i} className="kpi-tier">
+                <span className="kpi-ge">≥</span>
+                <NumInput className="cell num" value={r.min_pct} aria-label={`${i + 1}: ${tr('Reja ≥ %')}`}
+                  onChange={(e) => setScale((sc) => sc.map((x, j) => (j === i ? { ...x, min_pct: e.target.value } : x)))} />
+                <span className="kpi-unit">% →</span>
+                <NumInput className="cell num" value={r.rate_pct} aria-label={`${i + 1}: ${k.value}`}
+                  onChange={(e) => setScale((sc) => sc.map((x, j) => (j === i ? { ...x, rate_pct: e.target.value } : x)))} />
+                <span className="kpi-unit">{k.suffix}</span>
+                <IconBtn icon="delete" danger title={tr("Qatorni o'chirish")} onClick={() => setScale((sc) => sc.filter((_, j) => j !== i))} />
+              </div>
             ))}
-          </tbody>
-        </table>
+            <button type="button" className="link-btn small" onClick={() => setScale((sc) => [...sc, { min_pct: '', rate_pct: '' }])}>{tr("+ qator qo'shish")}</button>
+            <p className="hint">{k.hint}</p>
+          </>}
+        </section>
       </div>
-      <button type="button" className="link-btn small" style={{ marginTop: 6 }} onClick={() => setScale([...scale, { min_pct: '', rate_pct: '' }])}>{tr("+ qator qo'shish")}</button>
-      <p className="hint">{tr('Masalan')}: {sorted.filter((r) => r.min_pct !== '').map((r) => `≥${r.min_pct}% → ${r.rate_pct}%`).join(' · ')}. {tr("Bonus = fakt (sotuv summasi) × shkaladagi foiz; oklad alohida to'lanadi. Bonus oylik vedomostga qo'shiladi.")}</p>
       <div className="form-actions">
+        {why && <span className="small amber grow" role="status">{why}</span>}
         <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
-        <button className="btn primary" disabled={busy || !rows.length} onClick={submit}>{busy ? tr('Saqlanmoqda…') : tr('Saqlash')}</button>
+        <button className="btn primary" disabled={busy || !!why || !rules} onClick={submit}>{busy ? tr('Saqlanmoqda…') : tr('Saqlash')}</button>
       </div>
     </Modal>
   )
@@ -140,7 +183,7 @@ function KpiResults({ month, give = false }) {
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {give && canCreate(user, 'hr.give') && <button className="btn primary small" onClick={() => setForm({ item: null, assign: true })}>{tr('+ KPI berish')}</button>}
+          {give && canCreate(user, 'hr.give') && <DropMenu label={tr('+ KPI berish')} items={KIND_LIST.map(([kk, x]) => [x.title, () => setForm({ item: null, kind: kk })])} />}
           <select value={f.employee} onChange={(e) => setF({ ...f, employee: e.target.value })}>
             <option value="">{tr('Xodim: hammasi')}</option>
             {empList.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
@@ -159,29 +202,31 @@ function KpiResults({ month, give = false }) {
           <thead><tr><th>{tr("Xodim / bo'lim")}</th><th>{tr("Ko'rsatkich")}</th><th className="num">{tr("Reja")}</th><th className="num">{tr("Fakt")}</th><th className="num">{tr("Bajarilish")}</th><th className="num">{tr("Bonus")}</th><th /></tr></thead>
           <tbody>
             {list.map((r) => (
-              <tr key={r.id} className={canEdit(user, KEYS) ? 'clickable' : ''} onClick={() => canEdit(user, KEYS) && setForm({ item: r, assign: !r.template })}>
+              <tr key={r.id} className={canEdit(user, KEYS) ? 'clickable' : ''} onClick={() => canEdit(user, KEYS) && setForm({ item: r, kind: r.template ? null : r.kind || 'seller' })}>
                 <td>{r.subject}</td>
-                <td>{r.template_name}</td>
+                <td>{r.template_name}{KINDS[r.kind] && <div className="small muted">{KINDS[r.kind].title}</div>}</td>
                 <td className="num">{qty(r.plan)} {r.unit}</td>
                 <td className="num">{qty(r.fact)} {r.unit}{r.source_code !== 'manual' && <span className="kpi-auto" title={tr('Avtomatik hisoblanadi')}>{tr('avto')}</span>}</td>
                 <td className={'num ' + (Number(r.achievement_pct) < 90 ? 'red' : Number(r.achievement_pct) >= 110 ? 'green' : '')}>{num(r.achievement_pct, 1)}%</td>
-                <td className="num bold">{r.template ? `×${num(r.coefficient, 1)}` : <>{money(r.bonus_amount, 'UZS')}<div className="small muted">{num(r.bonus_rate_pct ?? 0, 2)}%</div></>}</td>
+                <td className="num bold">{r.template ? `×${num(r.coefficient, 1)}` : r.wage_coefficient !== null && r.wage_coefficient !== undefined
+                  ? <>×{num(r.wage_coefficient, 2)}<div className="small muted">{tr('oylikka')}</div></> : <>{money(r.bonus_amount, 'UZS')}<div className="small muted">{num(r.bonus_rate_pct ?? 0, 2)}%</div></>}</td>
                 <td className="num" onClick={(e) => e.stopPropagation()}>{canDelete(user, KEYS) && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(r)} />}</td>
               </tr>
             ))}
             {!list.length && (
               <tr><td colSpan={7} className="empty">
                 {tr("Bu oy uchun KPI kiritilmagan")}
-                {canCreate(user, 'hr.give') && give && <> · <button className="link-btn" onClick={() => setForm({ item: null })}>{tr('KPI berish')}</button></>}
+                {canCreate(user, 'hr.give') && give && <> · {tr('KPI berish')}: {KIND_LIST.map(([kk, x], n) => (
+                  <Fragment key={kk}>{n > 0 && ' · '}<button className="link-btn" onClick={() => setForm({ item: null, kind: kk })}>{x.title}</button></Fragment>))}</>}
                 {!give && <> · {tr("«KPI berish» bo'limida reja bering")}</>}
               </td></tr>
             )}
           </tbody>
         </table>
       </div>
-      <div className="legend"><span>{tr("Fakt «avto» belgilida sotuvlardan o'zi hisoblanadi. Bonus = fakt × reja bajarilishiga mos foiz (KPI berishdagi shkala); oklad alohida. Bonus oylik vedomostga qo'shiladi.")}</span></div>
-      {form?.assign && <KpiAssignForm month={month} item={form.item} onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((x) => x + 1); toast(tr('Saqlandi')) }} />}
-      {form && !form.assign && (
+      <div className="legend"><span>{tr("Fakt «avto» belgilida o'zi hisoblanadi: sotuvchi va operator — buyurtmalar (shartnoma summasi), ishlab chiqarish — bajarilgan hajm. Sotuvchi va operator bonusi = fakt × foiz; ishlab chiqarishda oylik koeffitsiyentga ko'paytiriladi. Hammasi oylik vedomostga qo'shiladi.")}</span></div>
+      {form?.kind && <KpiAssignForm month={month} kind={form.kind} item={form.item} onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((x) => x + 1); toast(tr('Saqlandi')) }} />}
+      {form && !form.kind && form.item && (
         <EntityForm deletable={canDelete(user, KEYS)} title={form.item ? tr('KPI') : tr('KPI berish')} url="/hr/kpi-results/" item={form.item}
           fields={[
             { name: 'template', label: tr("Ko'rsatkich (shablon)"), type: 'select', required: true, options: (tpls.data || []).map((x) => [x.id, `${x.name}${x.unit ? ` (${x.unit})` : ''}${x.source !== 'manual' ? ' · ' + tr('avto') : ''}`]) },

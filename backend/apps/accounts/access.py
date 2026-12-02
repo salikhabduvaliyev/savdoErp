@@ -155,7 +155,7 @@ MENU = [
         ]),
         ("KPI va oylik", [
             node("hr.kpi", "KPI natijalar", "ved"),
-            node("hr.give", "KPI berish", "vced", hint="Ko'rsatkichlar (shablonlar) va koeffitsiyentlar ham shu yerda"),
+            node("hr.give", "KPI berish", "vced", hint="Sotuvchi, operator va ishlab chiqarish KPI'si va ularning qoidalari"),
             node("hr.payroll", "Oylik vedomost", "vx"),
             node("hr.timesheet", "Davomat (tabel)", "ve", whole=True),
         ]),

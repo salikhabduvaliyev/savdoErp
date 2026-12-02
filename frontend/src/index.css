@@ -623,6 +623,7 @@ td.ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white
 .bulk-item.danger { color: var(--red); }
 .bulk-item:disabled { color: var(--muted); cursor: default; }
 .bulk-sub { top: 0; left: calc(100% + 4px); }
+.bulk-menu.fixed { position: fixed; z-index: 70; max-width: calc(100vw - 16px); }
 
 /* ---------------- filtr paneli (umumiy) ---------------- */
 .filter-actions { align-items: center; flex-wrap: wrap; }

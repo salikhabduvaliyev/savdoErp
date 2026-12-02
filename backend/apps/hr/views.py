@@ -475,7 +475,7 @@ class KpiResultViewSet(viewsets.ModelViewSet):
         return Response(KpiResultSerializer(qs, many=True).data)
 
     serializer_class = KpiResultSerializer
-    filterset_fields = ["month", "employee", "department", "template"]
+    filterset_fields = ["month", "employee", "department", "template", "kind"]
 
 
 @api_view(["GET"])

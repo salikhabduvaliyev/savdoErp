@@ -1969,5 +1969,8 @@
   "Xodimlarni tanlang": "Выберите сотрудников",
   "Buyurtmalardan": "От заказов",
   "Koeffitsiyent, %": "Коэффициент, %",
-  "Oylikka koeffitsiyent": "Коэффициент к зарплате"
+  "Oylikka koeffitsiyent": "Коэффициент к зарплате",
+  "KPI turi: hammasi": "Тип KPI: все",
+  "KPI turi": "Тип KPI",
+  "Sotuvchi, operator va ishlab chiqarish KPI'si va ularning qoidalari": "KPI продавцов, операторов и производства и их правила"
 }

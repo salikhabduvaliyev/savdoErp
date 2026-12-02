@@ -1,5 +1,6 @@
 // Umumiy boshqaruv elementlari: qidiruvli tanlash, sahifalash, ommaviy amallar menyusi
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import Icon from './Icon'
 
@@ -188,24 +189,54 @@ export function BulkMenu({ count, items, label }) {
 /** Tugma + ochiladigan menyu (MoySklad "Создать документ ▾", "Печать ▾", "Импорт ▾").
  *  items: [[label, onClick, disabled?], ...] — false/null elementlar tashlab yuboriladi */
 export function DropMenu({ label, icon, items, align = 'left' }) {
-  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null) // ochiq bo'lsa — tugma joyi
   const ref = useRef(null)
+  const btn = useRef(null)
+  const menu = useRef(null)
+  const open = !!pos
+  const close = (focus) => { setPos(null); if (focus) btn.current?.focus() }
   useEffect(() => {
     if (!open) return undefined
-    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    const h = (e) => { if (!ref.current?.contains(e.target) && !menu.current?.contains(e.target)) setPos(null) }
+    const off = () => setPos(null) // aylantirilsa yoki oyna o'lchami o'zgarsa — yopiladi (tugmadan ajralib qolmasin)
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true) } }
     document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
+    document.addEventListener('keydown', key, true)
+    window.addEventListener('scroll', off, true)
+    window.addEventListener('resize', off)
+    menu.current?.querySelector('.bulk-item:not(:disabled)')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', h)
+      document.removeEventListener('keydown', key, true)
+      window.removeEventListener('scroll', off, true)
+      window.removeEventListener('resize', off)
+    }
   }, [open])
   const list = items.filter(Boolean)
+  const toggle = () => {
+    if (open) { close(); return }
+    const r = btn.current.getBoundingClientRect()
+    setPos({ top: r.bottom + 4, left: r.left, right: window.innerWidth - r.right })
+  }
+  // ro'yxat sahifa ustida chiziladi — jadval yoki karta ramkasi ichida qirqilmaydi
   return (
     <div className="bulk" ref={ref}>
-      <button type="button" className="btn" onClick={() => setOpen((o) => !o)} disabled={!list.length}>
+      <button type="button" ref={btn} className="btn" onClick={toggle} disabled={!list.length} aria-haspopup="menu" aria-expanded={open}>
         {icon && <Icon name={icon} size={16} />} {label} <Icon name="chevron-down" size={14} />
       </button>
-      {open && (
-        <div className="bulk-menu" style={align === 'right' ? { left: 'auto', right: 0 } : undefined}>
-          {list.map(([l, fn, dis]) => <button type="button" key={l} className="bulk-item" disabled={dis} onClick={() => { setOpen(false); fn() }}>{l}</button>)}
-        </div>
+      {open && createPortal(
+        <div ref={menu} className="bulk-menu fixed" role="menu"
+          style={{ top: pos.top, ...(align === 'right' ? { right: pos.right, left: 'auto' } : { left: pos.left }) }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+            e.preventDefault()
+            const bs = [...menu.current.querySelectorAll('.bulk-item:not(:disabled)')]
+            const i = bs.indexOf(document.activeElement)
+            bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus()
+          }}>
+          {list.map(([l, fn, dis]) => <button type="button" role="menuitem" key={l} className="bulk-item" disabled={dis} onClick={() => { close(); fn() }}>{l}</button>)}
+        </div>,
+        document.body,
       )}
     </div>
   )

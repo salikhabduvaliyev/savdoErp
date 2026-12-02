@@ -2012,5 +2012,13 @@
   "Sababi (tarixda qoladi)": "Причина (сохранится в истории)",
   "Masalan: tabel xato kiritilgan": "Например: табель заполнен с ошибкой",
   "Oy yopilgan — vedomost {d} holatida qotirilgan; to'langan summa kassadan yangilanadi": "Месяц закрыт — ведомость зафиксирована на {d}; выплаты обновляются из кассы",
-  "Oylik (maosh)": "Зарплата"
+  "Oylik (maosh)": "Зарплата",
+  "Kecha": "Вчера",
+  "Shu hafta": "Эта неделя",
+  "O'tgan oy": "Прошлый месяц",
+  "Shu chorak": "Этот квартал",
+  "Shu yil": "Этот год",
+  "Tez tanlash": "Быстрый выбор",
+  "Davrsiz (hammasi)": "Без периода (все)",
+  "gacha": "по"
 }

@@ -3,10 +3,9 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { can, canDo, useAuth } from '../../auth'
 import { Badge, Loading, Stat, useFetch } from '../../components/ui'
-import { usePager } from '../../components/Controls'
+import { PeriodField, usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
-import { DateInput } from '../../components/Inputs'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
 import { date, dateTime, money, todayISO } from '../../format'
 import { t } from '../../i18n'
@@ -66,10 +65,7 @@ export default function OrdersProfit() {
         <div className="segmented" role="group" aria-label={t('Holat')}>
           {STATES.map(([k, l]) => <button type="button" key={k} aria-pressed={f.state === k} className={f.state === k ? 'active' : ''} onClick={() => setF({ ...f, state: k })}>{l}</button>)}
         </div>
-        <div className="prof-dates">
-          <DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—
-          <DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} />
-        </div>
+        <PeriodField from={f.date_from} to={f.date_to} onChange={(p) => setF({ ...f, ...p })} />
         <select className="prof-cur" aria-label={t('Valyuta')} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><CurrencyOptions /></select>
         <div className="psearch" style={{ maxWidth: 280, minWidth: 200 }}>
           <Icon name="search" size={16} className="psearch-ic" />

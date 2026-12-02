@@ -1,10 +1,9 @@
 // Kompaniya tarixi: kim, qachon, nimani yaratdi / o'zgartirdi / o'chirdi
 import { useMemo, useState } from 'react'
-import { SearchSelect, usePager } from '../../components/Controls'
+import { PeriodField, SearchSelect, usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
 import { Badge, Loading, useFetch } from '../../components/ui'
 import { t } from '../../i18n'
-import { DateInput } from '../../components/Inputs'
 
 const ENTITIES = [
   ['order', t('Buyurtma')], ['sale', t('Sotuv')], ['production_order', t('Ishlab chiqarish buyurtmasi')],
@@ -36,7 +35,7 @@ export default function History() {
           <label>{t('Foydalanuvchi')}
             <SearchSelect value={f.user} onChange={(id) => setF({ ...f, user: id })} empty={t('hammasi')} options={(users.data || []).map((u) => ({ value: u.id, label: u.full_name }))} />
           </label>
-          <label>{t('Davr')}<div className="inline-pick"><DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—<DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></div></label>
+          <label>{t('Davr')}<PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF({ ...f, ...p })} clearable /></label>
         </div>
       </div>
       {!data ? <Loading error={error} /> : (

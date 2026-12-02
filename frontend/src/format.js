@@ -79,6 +79,28 @@ export function pct(v) {
 export const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const todayISO = () => isoDate(new Date())
 
+/** Tez tanlanadigan davrlar (hamma filtrlarda bir xil): bugun … shu yil */
+export const PERIODS = [['today', 'Bugun'], ['yesterday', 'Kecha'], ['week', 'Shu hafta'], ['month', 'Shu oy'], ['prev_month', "O'tgan oy"],
+  ['quarter', 'Shu chorak'], ['year', 'Shu yil']]
+
+/** Davr chegaralari: { date_from, date_to } (mahalliy sana; hafta dushanbadan) */
+export function periodRange(kind, now = new Date()) {
+  const d = (y, m, day) => isoDate(new Date(y, m, day))
+  const y = now.getFullYear()
+  const m = now.getMonth()
+  const today = isoDate(now)
+  if (kind === 'yesterday') { const x = d(y, m, now.getDate() - 1); return { date_from: x, date_to: x } }
+  if (kind === 'week') return { date_from: d(y, m, now.getDate() - ((now.getDay() + 6) % 7)), date_to: today }
+  if (kind === 'month') return { date_from: d(y, m, 1), date_to: today }
+  if (kind === 'prev_month') return { date_from: d(y, m - 1, 1), date_to: d(y, m, 0) }
+  if (kind === 'quarter') return { date_from: d(y, Math.floor(m / 3) * 3, 1), date_to: today }
+  if (kind === 'year') return { date_from: d(y, 0, 1), date_to: today }
+  return { date_from: today, date_to: today }
+}
+
+/** Tanlangan oraliq qaysi tez davrga to'g'ri keladi (bo'lmasa null) */
+export const periodKind = (from, to) => (PERIODS.find(([k]) => { const r = periodRange(k); return r.date_from === from && r.date_to === to }) || [null])[0]
+
 export function monthStartISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
 }

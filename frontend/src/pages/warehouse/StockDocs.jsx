@@ -8,10 +8,10 @@ import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
 import { CurrencyOptions, curLabel, baseCurrency, missingRate, priced, toCurrency, useDocRates } from '../../currency'
-import { date, dateTime, money, qty, todayISO, isoDate } from '../../format'
+import { date, dateTime, money, qty, todayISO } from '../../format'
 import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
-import { DropMenu, SearchSelect, usePager } from '../../components/Controls'
+import { DropMenu, PeriodField, SearchSelect, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
@@ -388,11 +388,6 @@ export function DocList({ type }) {
     setParams(p)
   }
   const reload = () => setStamp((s) => s + 1)
-  const period = (days) => {
-    const to = todayISO()
-    const from = isoDate(new Date(Date.now() - days * 86400000))
-    setF({ ...f, date_from: days === 0 ? to : from, date_to: to })
-  }
 
   return (
     <>
@@ -412,12 +407,7 @@ export function DocList({ type }) {
         <div className="filter-panel card">
           <div className="filter-grid">
             <label>{t('Davr')}
-              <div className="period-links">
-                <button type="button" className="link-btn" onClick={() => period(0)}>{t('bugun')}</button>·
-                <button type="button" className="link-btn" onClick={() => period(7)}>{t('hafta')}</button>·
-                <button type="button" className="link-btn" onClick={() => period(30)}>{t('oy')}</button>
-              </div>
-              <div className="inline-pick"><DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—<DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></div>
+<PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF({ ...f, ...p })} clearable />
             </label>
             <label>{t('Ombor')}
               <select value={f.warehouse} onChange={(e) => setF({ ...f, warehouse: e.target.value })}>

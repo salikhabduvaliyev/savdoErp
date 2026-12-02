@@ -7,7 +7,7 @@ import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { curLabel, CurrencyOptions } from '../../currency'
-import { BulkMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { StateBadge, useOrderStates } from './OrderStates'
 import { DateInput } from '../../components/Inputs'
@@ -103,7 +103,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
               <input placeholder={t('Raqam, mijoz yoki izoh')} value={f.search || ''} onChange={set('search')} />
             </label>
             <label>{t('Sana (davr)')}
-              <div className="inline-pick"><DateInput value={f.date_from || ''} onChange={set('date_from')} />—<DateInput value={f.date_to || ''} onChange={set('date_to')} /></div>
+              <PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF((s0) => ({ ...s0, ...p }))} clearable />
             </label>
             <label>{t('Reja sana')}
               <div className="inline-pick"><DateInput value={f.plan_from || ''} onChange={set('plan_from')} />—<DateInput value={f.plan_to || ''} onChange={set('plan_to')} /></div>

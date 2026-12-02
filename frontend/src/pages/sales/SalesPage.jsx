@@ -10,12 +10,12 @@ import SaleForm from './SaleForm'
 import Profitability from './Profitability'
 import { PaymentDoc } from '../finance/Payments'
 import { printReceipt, printWaybill } from '../../components/Print'
-import { BulkMenu, DropMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
-import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
+import { NumInput, DateTimeInput } from '../../components/Inputs'
 
 const STATUSES = [['draft', tr("Qoralama")], ['completed', tr("Yakunlangan")], ['cancelled', tr("Bekor qilingan")]]
 const cur = curLabel
@@ -271,7 +271,7 @@ function SalesList() {
         <div className="filter-panel card">
           <div className="filter-grid">
             <label>{tr('Davr')}
-              <div className="inline-pick"><DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—<DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></div>
+              <PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF({ ...f, ...p })} clearable />
             </label>
             <label>{tr('Mijoz')}
               <SearchSelect value={f.client} onChange={(v) => setF({ ...f, client: v })} empty={tr('hammasi')}

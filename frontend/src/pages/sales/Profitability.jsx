@@ -2,13 +2,12 @@
 import { useMemo, useState } from 'react'
 import { canDo, useAuth } from '../../auth'
 import { Loading, Stat, useFetch } from '../../components/ui'
-import { usePager } from '../../components/Controls'
+import { PeriodField, usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
 import { date, money, price as unitPrice, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
-import { DateInput } from '../../components/Inputs'
 
 const BY = [['product', tr('Tovarlar')], ['client', tr('Mijozlar')], ['seller', tr('Sotuvchilar')]]
 const monthStart = () => todayISO().slice(0, 8) + '01'
@@ -61,10 +60,7 @@ export default function Profitability() {
         <div className="tabs">
           {BY.map(([k, l]) => <button key={k} className={'btn' + (f.by === k ? ' active' : '')} onClick={() => setF({ ...f, by: k })}>{l}</button>)}
         </div>
-        <div className="prof-dates">
-          <DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—
-          <DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} />
-        </div>
+        <PeriodField from={f.date_from} to={f.date_to} onChange={(p) => setF({ ...f, ...p })} />
         <select className="prof-cur" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><CurrencyOptions /></select>
         <div className="psearch" style={{ maxWidth: 300, minWidth: 200 }}>
           <Icon name="search" size={16} className="psearch-ic" />

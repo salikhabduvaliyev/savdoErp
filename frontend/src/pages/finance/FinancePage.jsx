@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { can, useAuth, canDo } from '../../auth'
 import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
-import { date, money, monthLabel, isoDate } from '../../format'
+import { date, money, monthLabel, periodRange } from '../../format'
 import TransactionForm from './TransactionForm'
 import Payments from './Payments'
 import { Adjustments, Settlements } from './Settlements'
@@ -10,23 +10,14 @@ import { t as tr } from '../../i18n'
 import { CurrencyOptions, curLabel, baseCurrency } from '../../currency'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
-import { DateInput } from '../../components/Inputs'
+import { PeriodField } from '../../components/Controls'
 
 /* MoySklad "Прибыли и убытки": bitta hisobot valyutasida, moddalar bo'yicha */
-const iso = isoDate
-function periodOf(kind) {
-  const now = new Date()
-  const to = iso(now)
-  if (kind === 'day') return { date_from: to, date_to: to }
-  if (kind === 'week') { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return { date_from: iso(d), date_to: to } }
-  if (kind === 'month') return { date_from: to.slice(0, 8) + '01', date_to: to }
-  if (kind === 'quarter') { const m = Math.floor(now.getMonth() / 3) * 3; return { date_from: `${now.getFullYear()}-${String(m + 1).padStart(2, '0')}-01`, date_to: to } }
-  return { date_from: `${now.getFullYear()}-01-01`, date_to: to }
-}
+
 
 function Pnl() {
   const { user } = useAuth()
-  const [period, setPeriod] = useState(() => periodOf('month'))
+  const [period, setPeriod] = useState(() => periodRange('month'))
   const [currency, setCurrency] = useState(baseCurrency)
   const [open, setOpen] = useState({ opex: true, other: true })
   const { data, error } = useFetch('/finance/pnl/', { ...period, currency })
@@ -43,15 +34,7 @@ function Pnl() {
       <div className="filter-panel card">
         <div className="pnl-filter">
           <label>{tr('Davr')}
-            <div className="period-links">
-              {[['day', tr('bugun')], ['week', tr('hafta')], ['month', tr('oy')], ['quarter', tr('chorak')], ['year', tr('yil')]].map(([k, l], i) => (
-                <span key={k}>{i > 0 && '·'}<button type="button" className="link-btn" onClick={() => setPeriod(periodOf(k))}>{l}</button></span>
-              ))}
-            </div>
-            <div className="inline-pick">
-              <DateInput value={period.date_from} onChange={(e) => setPeriod({ ...period, date_from: e.target.value })} />—
-              <DateInput value={period.date_to} onChange={(e) => setPeriod({ ...period, date_to: e.target.value })} />
-            </div>
+            <PeriodField from={period.date_from} to={period.date_to} onChange={setPeriod} />
           </label>
           <label>{tr('Hisobot valyutasi')}
             <select value={currency} onChange={(e) => setCurrency(e.target.value)}><CurrencyOptions withName value={currency} /></select>
@@ -97,7 +80,7 @@ function Pnl() {
 
 /* MoySklad "Движение денежных средств": tanlangan davr ichida kunlik (yoki oylik) */
 function CashFlow() {
-  const [period, setPeriod] = useState(() => periodOf('month'))
+  const [period, setPeriod] = useState(() => periodRange('month'))
   const [group, setGroup] = useState('day')
   const [account, setAccount] = useState('')
   const accounts = useFetch('/finance/accounts/')
@@ -108,15 +91,7 @@ function CashFlow() {
       <div className="filter-panel card">
         <div className="pnl-filter">
           <label>{tr('Davr')}
-            <div className="period-links">
-              {[['day', tr('bugun')], ['week', tr('hafta')], ['month', tr('oy')], ['quarter', tr('chorak')], ['year', tr('yil')]].map(([k, l], i) => (
-                <span key={k}>{i > 0 && '·'}<button type="button" className="link-btn" onClick={() => setPeriod(periodOf(k))}>{l}</button></span>
-              ))}
-            </div>
-            <div className="inline-pick">
-              <DateInput value={period.date_from} onChange={(e) => setPeriod({ ...period, date_from: e.target.value })} />—
-              <DateInput value={period.date_to} onChange={(e) => setPeriod({ ...period, date_to: e.target.value })} />
-            </div>
+            <PeriodField from={period.date_from} to={period.date_to} onChange={setPeriod} />
           </label>
           <label>{tr('Hisob (kassa/bank)')}
             <select value={account} onChange={(e) => setAccount(e.target.value)}>

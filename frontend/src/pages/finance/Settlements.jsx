@@ -2,25 +2,18 @@
 import { useEffect, useState } from 'react'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { DropMenu, usePager } from '../../components/Controls'
+import { DropMenu, PeriodField, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import Icon, { IconBtn } from '../../components/Icon'
-import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
+import { NumInput, DateTimeInput } from '../../components/Inputs'
 import PartyPicker from '../../components/PartyPicker'
 import { Field, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
-import { date, money, dateTime, isoDate } from '../../format'
+import { date, money, dateTime, periodRange, todayISO } from '../../format'
 import { t } from '../../i18n'
 
-const iso = isoDate
-function periodOf(kind) {
-  const now = new Date()
-  const to = iso(now)
-  if (kind === 'day') return { date_from: to, date_to: to }
-  if (kind === 'week') { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return { date_from: iso(d), date_to: to } }
-  if (kind === 'month') return { date_from: to.slice(0, 8) + '01', date_to: to }
-  return { date_from: `${now.getFullYear()}-01-01`, date_to: to }
-}
+
+
 const Sum = ({ v, c }) => {
   const n = Number(v)
   return n ? <span className={n < 0 ? 'red' : ''}>{money(n, c)}</span> : <span className="muted">0</span>
@@ -28,7 +21,7 @@ const Sum = ({ v, c }) => {
 
 /* ------------------------------------------------------------ Vzaimoraschyotlar */
 export function Settlements() {
-  const [f, setF] = useState(() => ({ ...periodOf('month'), group: '', currency: '', search: '', show_zero: false }))
+  const [f, setF] = useState(() => ({ ...periodRange('month'), group: '', currency: '', search: '', show_zero: false }))
   const [sel, setSel] = useState(null)
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const groups = useFetch('/crm/groups/')
@@ -40,15 +33,7 @@ export function Settlements() {
       <div className="filter-panel card">
         <div className="turn-filter">
           <label>{t('Davr')}
-            <div className="period-links">
-              {[['day', t('bugun')], ['week', t('hafta')], ['month', t('oy')], ['year', t('yil')]].map(([k, l], i) => (
-                <span key={k}>{i > 0 && '·'}<button type="button" className="link-btn" onClick={() => setF((x) => ({ ...x, ...periodOf(k) }))}>{l}</button></span>
-              ))}
-            </div>
-            <div className="inline-pick">
-              <DateInput value={f.date_from} onChange={(e) => set('date_from', e.target.value)} />—
-              <DateInput value={f.date_to} onChange={(e) => set('date_to', e.target.value)} />
-            </div>
+            <PeriodField from={f.date_from} to={f.date_to} onChange={(p) => setF((x) => ({ ...x, ...p }))} />
           </label>
           <label>{t('Kontragent guruhi')}
             <select value={f.group} onChange={(e) => set('group', e.target.value)}>
@@ -149,7 +134,7 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
   const groups = useFetch('/crm/groups/')
   const k = item?.kind || kind
   const [v, setV] = useState(() => ({
-    date: item?.date || iso(new Date()), time: item?.time, account: item?.account || '', counterparty: item?.counterparty ? String(item.counterparty) : '',
+    date: item?.date || todayISO(), time: item?.time, account: item?.account || '', counterparty: item?.counterparty ? String(item.counterparty) : '',
     currency: item?.currency || baseCurrency(), amount: item ? String(Number(item.amount)) : '', note: item?.note || '',
   }))
   const [target, setTarget] = useState('')

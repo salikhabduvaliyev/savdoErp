@@ -1266,3 +1266,25 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
   .mclose-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
   .mclose-m { flex: none; }
 }
+/* Filtrlar: hisobot sahifalarida bir xil qator — yorliq tepada, maydonlar 38px, amallar pastki chiziqda */
+.filter-panel { padding: 12px 16px; }
+.pnl-filter, .turn-filter { gap: 12px 16px; align-items: flex-end; }
+.pnl-filter > label, .turn-filter > label, .filter-grid > label { gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.turn-filter > label.turn-moved { padding-bottom: 0; min-height: 38px; font-weight: 400; }
+.pnl-filter .export-btn, .pnl-filter > .bulk:last-child { margin-left: auto; }
+/* Davr maydoni: sana — sana [Tez tanlash ▾] */
+.period-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.period-field > .dinput { flex: 0 1 150px; min-width: 120px; }
+.period-field > .dinput > input { padding-left: 9px; }
+.period-dash { color: var(--muted); }
+.period-field > .bulk { flex: none; }
+.period-field > .bulk > .btn { height: 38px; padding: 0 10px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.filter-grid > label:has(.period-field) { grid-column: span 2; }
+@media (max-width: 640px) {
+  .period-field { flex-wrap: wrap; }
+  .period-field > .dinput { flex: 1 1 0; }
+  .period-field > .bulk { flex: 1 0 100%; }
+  .period-field > .bulk > .btn { width: 100%; justify-content: center; }
+  .filter-grid > label:has(.period-field) { grid-column: auto; }
+  .pnl-filter > label, .turn-filter > label { flex: 1 1 100%; }
+}

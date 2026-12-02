@@ -3,12 +3,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loading, MoneyBag, useFetch } from '../../components/ui'
-import { usePager } from '../../components/Controls'
+import { PeriodField, usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
-import { date, money, price as unitPrice, qty, todayISO, isoDate, dateTime } from '../../format'
+import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { StockDocForm } from './StockDocs'
-import { DateInput } from '../../components/Inputs'
 
 /** Guruhlar daraxti → chekinishli ro'yxat */
 export function groupOptions(groups) {
@@ -24,16 +23,6 @@ export function groupOptions(groups) {
 }
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== '' && x != null && x !== false))
-const iso = isoDate
-function periodOf(kind) {
-  const now = new Date()
-  const to = iso(now)
-  if (kind === 'day') return { date_from: to, date_to: to }
-  if (kind === 'week') { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return { date_from: iso(d), date_to: to } }
-  if (kind === 'month') return { date_from: to.slice(0, 8) + '01', date_to: to }
-  if (kind === 'quarter') { const m = Math.floor(now.getMonth() / 3) * 3; return { date_from: `${now.getFullYear()}-${String(m + 1).padStart(2, '0')}-01`, date_to: to } }
-  return { date_from: `${now.getFullYear()}-01-01`, date_to: to }
-}
 
 const Q = ({ v, sign }) => (Number(v) ? (sign || '') + qty(v) : <span className="muted">—</span>)
 const S = ({ v, c }) => (Number(v) ? money(v, c) : <span className="muted">—</span>)
@@ -53,15 +42,7 @@ export function Turnover() {
       <div className="filter-panel card">
         <div className="turn-filter">
           <label>{t('Davr')}
-            <div className="period-links">
-              {[['day', t('bugun')], ['week', t('hafta')], ['month', t('oy')], ['quarter', t('chorak')], ['year', t('yil')]].map(([k, l], i) => (
-                <span key={k}>{i > 0 && '·'}<button type="button" className="link-btn" onClick={() => setF((x) => ({ ...x, ...periodOf(k) }))}>{l}</button></span>
-              ))}
-            </div>
-            <div className="inline-pick">
-              <DateInput value={f.date_from} onChange={(e) => set('date_from', e.target.value)} />—
-              <DateInput value={f.date_to} onChange={(e) => set('date_to', e.target.value)} />
-            </div>
+            <PeriodField from={f.date_from} to={f.date_to} onChange={(p) => setF((x) => ({ ...x, ...p }))} />
           </label>
           <label>{t('Ombor')}
             <select value={f.warehouse} onChange={(e) => set('warehouse', e.target.value)}>

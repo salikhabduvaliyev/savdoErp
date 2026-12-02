@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { BulkMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
@@ -373,7 +373,7 @@ export default function Payments({ onChanged }) {
       {showFilter && (
         <div className="filter-panel card">
           <div className="filter-grid">
-            <label>{t('Davr')}<div className="inline-pick"><DateInput value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />—<DateInput value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></div></label>
+            <label>{t('Davr')}<PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF({ ...f, ...p })} clearable /></label>
             <label>{t('Yo\'nalish')}
               <select value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })}><option value="">{t('hammasi')}</option><option value="in">{t('Kirim')}</option><option value="out">{t('Chiqim')}</option></select>
             </label>

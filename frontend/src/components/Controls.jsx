@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import Icon from './Icon'
+import { DateInput } from './Inputs'
+import { PERIODS, periodKind, periodRange } from '../format'
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[ʻʼ‘’`']/g, "'")
 
@@ -334,6 +336,22 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
           </div>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Davr: ikki sana va tez tanlash ("Shu oy", "O'tgan oy" ...) — hamma filtrlarda bir xil.
+ *  onChange({ date_from, date_to }); tanlangan tez davr tugmada ko'rinadi. */
+export function PeriodField({ from = '', to = '', onChange, label = t('Davr'), clearable = false }) {
+  const kind = periodKind(from, to)
+  const items = PERIODS.map(([k, l]) => [`${k === kind ? '✓ ' : ''}${t(l)}`, () => onChange(periodRange(k))])
+  if (clearable && (from || to)) items.push([t('Davrsiz (hammasi)'), () => onChange({ date_from: '', date_to: '' })])
+  return (
+    <div className="period-field" role="group" aria-label={label}>
+      <DateInput value={from} onChange={(e) => onChange({ date_from: e.target.value, date_to: to })} title={t('dan')} />
+      <span className="period-dash" aria-hidden="true">—</span>
+      <DateInput value={to} onChange={(e) => onChange({ date_from: from, date_to: e.target.value })} title={t('gacha')} />
+      <DropMenu label={kind ? t(PERIODS.find(([k]) => k === kind)[1]) : t('Tez tanlash')} icon="calendar" items={items} align="right" />
     </div>
   )
 }

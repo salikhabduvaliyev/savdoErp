@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from datetime import date
 
@@ -83,6 +84,20 @@ class EmployeeSerializer(serializers.ModelSerializer):
         if no_access and data["access"]:
             data["access"] = {k: data["access"][k] for k in ("username", "role_name", "extra_role_names", "is_active", "is_owner")}
         return data
+
+
+def staff_login(raw, company, user=None):
+    """Xodim logini firmaning qo'shimchasi bilan: "work1" → "work1@romax" (boshqa firmaniki bilan chalkashmaydi).
+    Login o'zgartirilmasa — eskisi qoladi (qo'shimchasiz eski loginlar ham ishlayveradi); ega o'z loginini saqlaydi."""
+    raw = (raw or "").strip()
+    if user is not None and (raw.lower() == user.username.lower() or user.is_owner):
+        return user.username
+    local = raw.split("@", 1)[0].lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,40}", local):
+        raise serializers.ValidationError({"username": "Login: kamida 2 ta belgi — lotin harflari, raqam, nuqta, chiziqcha (masalan: work1)"})
+    if not company.login_suffix:
+        company.save(update_fields=["login_suffix"])
+    return f"{local}@{company.login_suffix}"
 
 
 class AccessSerializer(serializers.Serializer):
@@ -259,7 +274,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         d = s.validated_data
         with transaction.atomic():
             user = emp.user
-            if User.objects.filter(username=d["username"]).exclude(pk=user.pk if user else None).exists():
+            d["username"] = staff_login(d["username"], request.user.company, user)
+            if User.objects.filter(username__iexact=d["username"]).exclude(pk=user.pk if user else None).exists():
                 raise serializers.ValidationError({"username": "Bu login band"})
             if user is None:
                 if not d.get("password"):
@@ -488,6 +504,23 @@ def payroll_view(request):
         keep = ("employee", "name", "department", "pay_system", "pay_system_display", "is_active", "timesheet", "days", "norm")
         data = {**{k: data[k] for k in ("month", "employees", "currency")}, "totals": None, "rows": [{k: r[k] for k in keep} for r in data["rows"]]}
     return Response(data)
+
+
+@api_view(["GET"])
+@permission_classes([module_perm(("hr.payroll", "finance.payments"))])
+def employee_balance_view(request):
+    """Xodim bilan hisob: ?employee=&date= (kassadan pul berishda — oylik vedomost bilan bir xil hisob)."""
+    from .services import employee_balance
+
+    raw = request.query_params.get("employee") or ""
+    emp = Employee.objects.filter(pk=raw).first() if raw.isdecimal() and len(raw) < 12 else None
+    if emp is None:
+        raise serializers.ValidationError({"employee": "Xodim topilmadi"})
+    try:
+        day = date.fromisoformat(request.query_params.get("date") or "")
+    except ValueError:
+        day = timezone.localdate()
+    return Response(employee_balance(emp, day))
 
 
 @api_view(["GET"])

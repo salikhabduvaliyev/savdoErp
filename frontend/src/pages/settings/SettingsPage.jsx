@@ -22,11 +22,23 @@ const SECTIONS = [
 
 /** Login / parol / rol / filiallar — Kompaniya → Xodim formasida ham ishlatiladi */
 // eslint-disable-next-line react-refresh/only-export-components
-export function AccessFields({ access, setAccess, roles, isNew, branches = [] }) {
+export function AccessFields({ access, setAccess, roles, isNew, branches = [], current = '' }) {
+  const { user } = useAuth()
+  const sfx = user?.company?.login_suffix
+  // login firmaning qo'shimchasi bilan: work1 → work1@romax (firmalar orasida chalkashmaydi); eski login o'zgartirilmasa — qoladi
+  const legacy = !!current && !current.toLowerCase().endsWith(`@${sfx}`) && access.username === current
+  const local = legacy ? access.username : access.username.replace(new RegExp(`@${sfx}$`, 'i'), '')
   return (
     <>
       <Field label={t("Login")}>
-        <input value={access.username} onChange={(e) => setAccess({ ...access, username: e.target.value.trim() })} required autoComplete="off" />
+        <div className="login-sfx">
+          <input value={local} onChange={(e) => setAccess({ ...access, username: e.target.value.trim().toLowerCase() })} required autoComplete="off"
+            aria-describedby="login-sfx-hint" placeholder="work1" />
+          {sfx && !legacy && <span aria-hidden="true">@{sfx}</span>}
+        </div>
+        <small id="login-sfx-hint" className="muted">{legacy
+          ? t("Eski login. O'zgartirilsa — {l}@{s} ko'rinishida bo'ladi", { l: t('login'), s: sfx })
+          : t('Tizimga kirishda: {l}', { l: `${local || '…'}@${sfx}` })}</small>
       </Field>
       <Field label={isNew ? 'Parol (kamida 8 belgi)' : "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)"}>
         <input type="password" value={access.password} onChange={(e) => setAccess({ ...access, password: e.target.value })} required={isNew} autoComplete="new-password" />
@@ -78,7 +90,7 @@ function GrantAccess({ roles, branches, employee, onClose, onSaved }) {
             </select>
           </Field>
         )}
-        <AccessFields access={access} setAccess={setAccess} roles={roles} branches={branches} isNew={!employee?.access} />
+        <AccessFields access={access} setAccess={setAccess} roles={roles} branches={branches} isNew={!employee?.access} current={employee?.access?.username} />
         {!employee && <p className="hint full" style={{ margin: 0 }}>{t("Xodim ro'yxatda bo'lmasa — avval Kompaniya → Xodimlar bo'limida qo'shing.")}</p>}
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
@@ -426,7 +438,8 @@ function References({ user }) {
               {data.map((r) => (
                 <tr key={r.id}>
                   <td>{r.name}</td>
-                  <td>{r.affects_profit ? <Badge kind="ok">{t("foydaga ta'sir qiladi")}</Badge> : <Badge kind="neutral">{t("foydaga ta'sir qilmaydi")}</Badge>}</td>
+                  <td>{r.affects_profit ? <Badge kind="ok">{t("foydaga ta'sir qiladi")}</Badge> : <Badge kind="neutral">{t("foydaga ta'sir qilmaydi")}</Badge>}
+                    {r.is_tax && <> <Badge kind="draft">{t("soliqlar va yig'imlar")}</Badge></>}</td>
                   <td className="num">{editable && <>
                     <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: r })} />{' '}
                     <IconBtn icon="delete" danger title="O\'chirish" onClick={() => remove(r)} />
@@ -438,8 +451,9 @@ function References({ user }) {
         )}
       </div>
       {form && <EntityForm title={form.item ? form.item.name : 'Xarajat turi'} url="/finance/categories/" item={form.item}
-        fields={[{ name: 'name', label: t("Nomi"), required: true, full: true }, { name: 'affects_profit', label: t("Foydaga ta'sir qiladi (Foyda va zarar hisobotiga kiradi)"), type: 'checkbox', full: true }]}
-        defaults={{ affects_profit: true }}
+        fields={[{ name: 'name', label: t("Nomi"), required: true, full: true }, { name: 'affects_profit', label: t("Foydaga ta'sir qiladi (Foyda va zarar hisobotiga kiradi)"), type: 'checkbox', full: true },
+          { name: 'is_tax', label: t("Soliqlar va yig'imlar (Foyda va zararda operatsion foydadan keyin alohida qatorda)"), type: 'checkbox', full: true }]}
+        defaults={{ affects_profit: true, is_tax: false }}
         onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((s) => s + 1); toast('Saqlandi') }} />}
     </>
   )

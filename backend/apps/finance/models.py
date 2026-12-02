@@ -36,6 +36,8 @@ class ExpenseCategory(TenantModel):
 
     name = models.CharField(max_length=100)
     affects_profit = models.BooleanField("Foydaga ta'sir qiladi", default=True)
+    is_tax = models.BooleanField("Soliqlar va yig'imlar", default=False,
+                                 help_text="Foyda va zararda operatsion xarajat emas, «Soliqlar va yig'imlar» qatorida (MoySklad)")
 
     class Meta:
         ordering = ["name"]

@@ -28,7 +28,7 @@ function Pnl() {
   const { user } = useAuth()
   const [period, setPeriod] = useState(() => periodOf('month'))
   const [currency, setCurrency] = useState(baseCurrency)
-  const [open, setOpen] = useState({ revenue: true, opex: true, other: true })
+  const [open, setOpen] = useState({ opex: true, other: true })
   const { data, error } = useFetch('/finance/pnl/', { ...period, currency })
   const groupOf = (rows, i) => { for (let j = i; j >= 0; j--) if (rows[j].level === 0) return rows[j].key; return null }
   const report = () => ({
@@ -36,7 +36,7 @@ function Pnl() {
     info: [`${tr('Davr')}: ${date(data.date_from)} — ${date(data.date_to)}`,
       `${tr('Yalpi rentabellik')}: ${data.gross_margin_pct ?? '—'}% · ${tr('Sof rentabellik')}: ${data.net_margin_pct ?? '—'}%`, ...(data.warnings || [])],
     columns: [[tr('Modda')], [`${tr('Foyda (zarar)')}, ${curLabel(data.currency)}`, 'money']],
-    rows: data.rows.map((r) => ({ cells: [tr(r.label), r.amount], bold: !!r.bold, indent: r.level })),
+    rows: data.rows.map((r) => ({ cells: [tr(r.label), r.amount], bold: !!r.total, indent: r.level })),
   })
   return (
     <>
@@ -72,7 +72,7 @@ function Pnl() {
                   const hasKids = !r.level && data.rows[i + 1]?.level === 1
                   const neg = Number(r.amount) < 0
                   return (
-                    <tr key={r.key} className={(r.bold ? 'bold ' : '') + (r.total ? 'pnl-total ' : '') + (r.grand ? 'pnl-grand ' : '') + (r.level ? 'pnl-sub' : '')}>
+                    <tr key={r.key} className={(r.total ? 'pnl-total ' : '') + (r.level ? 'pnl-sub' : '')}>
                       <td style={{ paddingLeft: r.level ? 36 : 14 }}>
                         {hasKids
                           ? <button className="link-btn pnl-toggle" onClick={() => setOpen((o) => ({ ...o, [r.key]: !o[r.key] }))}><Icon name={open[r.key] ? 'chevron-down' : 'chevron-right'} size={14} /> {tr(r.label)}</button>
@@ -84,13 +84,10 @@ function Pnl() {
                 })}
               </tbody>
             </table>
-            <div className="pnl-side">
-              <Stat label={tr('Yalpi rentabellik')} value={data.gross_margin_pct !== null ? `${data.gross_margin_pct}%` : '—'} sub={tr('yalpi foyda / tushum')} />
-              <Stat label={tr('Sof rentabellik')} value={data.net_margin_pct !== null ? `${data.net_margin_pct}%` : '—'}
-                valueClass={Number(data.net_margin_pct) < 0 ? 'red' : 'green'} sub={tr('sof foyda / tushum')} />
-            </div>
           </div>
-          <p className="hint">{tr("Har bir summa o'z sanasidagi kurs bo'yicha hisobot valyutasiga aylantiriladi. Operatsion xarajatlar — buyurtmaga biriktirilmagan va \"foydaga ta'sir qiladi\" belgilangan moddalar. Buyurtmaga biriktirilgan xarajatlar buyurtma sotilganda alohida qatorda.")}</p>
+          <p className="pnl-margins small muted">{tr('Yalpi rentabellik')}: <b>{data.gross_margin_pct ?? '—'}%</b> · {tr('Sof rentabellik')}:{' '}
+            <b className={Number(data.net_margin_pct) < 0 ? 'red' : ''}>{data.net_margin_pct ?? '—'}%</b></p>
+          <p className="hint">{tr("Har bir summa o'z sanasidagi kurs bo'yicha hisobot valyutasiga aylantiriladi. Operatsion xarajatlar — hamma xarajat moddasi (Sozlamalar → Ma'lumotnomalar), «Soliqlar va yig'imlar» belgilangan moddalar — alohida qatorda. Buyurtmaga biriktirilgan xarajatlar buyurtma sotilganda «Sotilgan buyurtmalar xarajatlari» qatorida.")}</p>
           <p className="hint">{tr("Tushum va tannarx buyurtma sotilganda, haqiqiy tannarxda hisoblanadi (Buyurtmalar foydasi bilan bir xil); buyurtma xarajatlari — «Sotilgan buyurtmalar xarajatlari» qatorida. Oklad va KPI — hisoblangan kuni bo'yicha; xodimga kassadan to'lov ikkinchi marta xarajat qilinmaydi. Bajarilgan ish va montaj haqi — buyurtma tannarxida; ish haqi yozilmagan buyurtmada xizmat kv × kirim narxida.")}</p>
         </>
       )}

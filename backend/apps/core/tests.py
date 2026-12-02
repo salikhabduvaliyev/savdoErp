@@ -1100,7 +1100,7 @@ class AccrualDateTests(Base):
             rows = pnl_report(d1, d2, "UZS")["rows"]
             return [D(r["amount"]) for r in rows if r.get("label") == "Ijara"]
         self.assertEqual(opex(T - timedelta(days=45), T - timedelta(days=35)), [D("500000.00")])
-        self.assertEqual(opex(T - timedelta(days=5), T), [])
+        self.assertEqual(opex(T - timedelta(days=5), T), [D("0.00")])  # modda ko'rinadi (MoySklad), summasi 0
 
 
 class AllocateTests(TestCase):
@@ -4024,7 +4024,7 @@ class AccessTreeTests(Base):
         a = self.api(admin)
         r = a.post(f"/api/hr/employees/{emp.id}/access/", body, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        new = User.objects.get(username="yangi9")
+        new = User.objects.get(username__startswith="yangi9@")  # login firmaning qo'shimchasi bilan
         self.assertEqual((new.role.code, [x.code for x in new.all_roles()], new.account_ids()), ("cashier", ["cashier", "storekeeper"], [self.acc.id]))
         self.assertEqual(a.patch(f"/api/auth/users/{new.id}/", {"extra_roles": [], "accounts": []}, format="json").status_code, 200)
         # hech kim o'z rolini o'zgartirmaydi; telefon kabi ma'lumotni o'zgartiradi
@@ -4206,3 +4206,73 @@ class KpiKindsTests(Base):
         dup = self.api.post("/api/hr/kpi-results/assign/", {"month": str(T), "kind": "seller", "rows": [{"employee": self.emp.id, "plan": "5"}],
                                                            "scale": [{"min_pct": 80, "rate_pct": 2}, {"min_pct": 80, "rate_pct": 3}]}, format="json")
         self.assertEqual(dup.status_code, 400)
+
+
+class LoginSuffixPnlBalanceTests(Base):
+    """Xodim logini ism@firma; Foyda va zarar MoySklad tuzilmasida; kassadan pul berishda xodim balansi."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounts.models import Role
+        from apps.hr.models import Employee
+
+        self.emp = Employee.objects.create(full_name="Ali", base_salary=0, pay_system="piece")
+        self.role = Role.objects.create(name="Ishchi", permissions={})
+        set_context(None, None)
+        self.api = APIClient()
+        self.api.force_authenticate(self.owner)
+
+    def test_login_gets_company_suffix(self):
+        from apps.accounts.models import User
+        from apps.core.models import free_login_suffix, login_slug
+
+        self.assertEqual((login_slug("Sherdor Akfa"), login_slug("Ромакс"), login_slug("  ")), ("sherdorakfa", "romaks", ""))
+        self.company.refresh_from_db()
+        sfx = self.company.login_suffix
+        self.assertEqual(sfx, "testmchj")
+        body = {"username": "Work1", "password": "Parol12345!", "role": self.role.id, "is_active": True}
+        r = self.api.post(f"/api/hr/employees/{self.emp.id}/access/", body, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["access"]["username"], "work1@testmchj")
+        # o'zgartirmasdan saqlansa — o'sha; eski qo'shimchasiz login ham o'zgarmaydi
+        r = self.api.post(f"/api/hr/employees/{self.emp.id}/access/", {**body, "username": "work1@testmchj", "password": ""}, format="json")
+        self.assertEqual(r.json()["access"]["username"], "work1@testmchj")
+        User.objects.filter(username="work1@testmchj").update(username="eski")
+        r = self.api.post(f"/api/hr/employees/{self.emp.id}/access/", {**body, "username": "eski", "password": ""}, format="json")
+        self.assertEqual(r.json()["access"]["username"], "eski")
+        self.assertEqual(self.api.post(f"/api/hr/employees/{self.emp.id}/access/", {**body, "username": "a b"}, format="json").status_code, 400)
+        self.assertEqual(self.api.post("/api/auth/login/", {"username": "eski", "password": "Parol12345!"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            self.assertEqual(free_login_suffix("Test MChJ"), "testmchj2")  # boshqa firma shu nomda bo'lsa
+
+    def test_pnl_moysklad_rows(self):
+        from apps.finance.models import Account, ExpenseCategory
+
+        with tenant_context(self.company):
+            acc = Account.objects.create(name="Kassa", currency="UZS")
+            tax = ExpenseCategory.objects.update_or_create(name="Soliqlar", defaults={"is_tax": True})[0]
+            rent = ExpenseCategory.objects.get_or_create(name="Ijara")[0]
+            ExpenseCategory.objects.get_or_create(name="Kommunal")
+            for cat, amount in ((tax, 300), (rent, 1000)):
+                Transaction.objects.create(account=acc, direction="out", kind="expense", category=cat, amount=amount, currency="UZS", date=T)
+        data = self.api.get("/api/finance/pnl/", {"date_from": str(T), "date_to": str(T), "currency": "UZS"}).json()
+        keys = [r["key"] for r in data["rows"]]
+        self.assertEqual([k for k in keys if not k.startswith("opex:")],
+                         ["revenue", "cogs", "gross", "opex", "losses", "operating", "taxes", "net"])
+        rows = {r["key"]: D(r["amount"]) for r in data["rows"]}
+        self.assertEqual((rows["opex:Ijara"], rows["opex:Kommunal"], rows["taxes"]), (D("1000"), D("0"), D("300")))
+        self.assertNotIn("opex:Soliqlar", rows)
+        self.assertEqual(rows["net"], rows["operating"] - D("300"))
+
+    def test_employee_balance(self):
+        from apps.finance.models import Account
+        from apps.hr.models import PieceworkEntry
+
+        with tenant_context(self.company):
+            PieceworkEntry.objects.create(employee=self.emp, date=T, qty=10, rate=50000)
+            acc = Account.objects.create(name="Kassa", currency="UZS")
+            Transaction.objects.create(account=acc, direction="out", kind="salary", employee=self.emp, amount=200000, currency="UZS", date=T)
+        r = self.api.get("/api/hr/payroll/balance/", {"employee": self.emp.id, "date": str(T)})
+        self.assertEqual(r.status_code, 200, r.content)
+        b = r.json()
+        self.assertEqual((D(b["accrued"]), D(b["paid"]), D(b["balance"])), (D("500000"), D("200000"), D("300000")))

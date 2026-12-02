@@ -202,6 +202,27 @@ def payroll(month):
     }
 
 
+def employee_balance(employee, day):
+    """Xodim bilan hisob (kassadan pul berishda ko'rinadi): shu oy va avvalgi oylar bo'yicha hisoblangan, ushlangan, to'langan.
+    Qoldiq > 0 — xodimga qarzmiz, < 0 — ortiqcha (avans) berilgan. Hisob ish haqi tizimda yuritilgan oydan boshlanadi."""
+    from datetime import timedelta
+
+    month, start = day.replace(day=1), wages_start()
+    keys = ("accrued", "bonus", "advance", "deduction", "paid", "net")
+    cur, before = dict.fromkeys(keys, ZERO), ZERO
+    m = min(start, month)
+    while m <= month:
+        row = next((r for r in payroll(m)["rows"] if r["employee"] == employee.id), None)
+        if row:
+            if m == month:
+                cur = {k: Decimal(row[k]) for k in keys}
+            else:
+                before += Decimal(row["net"])
+        m = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return {"month": month.isoformat(), "before": str(q2(before)), **{k: str(q2(v)) for k, v in cur.items()},
+            "balance": str(q2(before + cur["net"]))}
+
+
 def wages_start():
     """Ish haqi hisoblash bo'yicha xarajat boshlanadigan sana — kompaniya tizimga kirgan oy boshi."""
     from django.utils import timezone

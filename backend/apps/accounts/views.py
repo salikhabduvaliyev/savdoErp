@@ -118,7 +118,7 @@ class MeSerializer(UserSerializer):
             return None
         req = self.context.get("request")
         return {
-            "id": c.id, "name": c.name, "status": c.status, "status_display": c.get_status_display(),
+            "id": c.id, "name": c.name, "status": c.status, "status_display": c.get_status_display(), "login_suffix": c.login_suffix,
             "access_until": c.access_until, "days_left": c.days_left, "is_accessible": c.is_accessible,
             "read_only": c.read_only,
             "logo": req.build_absolute_uri(c.logo.url) if (c.logo and req) else None,

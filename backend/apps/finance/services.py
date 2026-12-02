@@ -7,7 +7,7 @@ from django.db.models.functions import Coalesce
 from apps.core.money import MoneyBag, q2
 from apps.core.tenancy import current_branch_id
 
-from .models import Account, Transaction
+from .models import Account, ExpenseCategory, Transaction
 
 ZERO = Decimal("0")
 
@@ -248,8 +248,8 @@ def pnl_report(date_from, date_to, currency="UZS"):
     """Foyda va zarar — MoySklad tuzilmasida, bitta hisobot valyutasida.
 
     Har bir summa o'z sanasidagi kurs bo'yicha `currency` ga aylantiriladi (aniq, kuzatiladigan aylantirish).
-    Qatorlar: Tushum → Tannarx → Yalpi foyda → Operatsion xarajatlar (moddalar bo'yicha, hisobdan chiqarishlar
-    bilan) → Operatsion foyda → Boshqa daromadlar → Sof foyda.
+    Qatorlar (MoySklad "Прибыли и убытки"): Tushum → Tannarx → Yalpi foyda → Operatsion xarajatlar (hisobdan chiqarishlar
+    va hamma xarajat moddasi, nomi bo'yicha) → Operatsion foyda → [Boshqa daromadlar, bo'lsa] → Soliqlar va yig'imlar → Sof foyda.
     """
     from apps.core.money import RateNotFound, convert
 
@@ -284,8 +284,11 @@ def pnl_report(date_from, date_to, currency="UZS"):
         name = t.category.name if t.category else ("Ish haqi" if t.kind == Transaction.Kind.SALARY else "Boshqa xarajatlar")
         opex[name] += cv(t.amount, t.currency, t.pdate)
     wages = wage_expense(date_from, date_to)
-    if wages:
-        opex["Oylik: oklad va KPI (hisoblangan)"] += cv(wages, "UZS", date_to)
+    if wages:  # hisoblangan oklad va KPI — "Ish haqi" moddasining o'zida (kassadan to'lov ikkinchi marta yozilmaydi)
+        opex["Ish haqi"] += cv(wages, "UZS", date_to)
+    cats = list(ExpenseCategory.objects.filter(affects_profit=True).values_list("name", "is_tax"))
+    tax_names = {n for n, tax in cats if tax}
+    plain_names = [n for n, tax in cats if not tax]
     for label, amount, cur, day in _unsold_costs(date_from, date_to):
         opex[label] += cv(amount, cur, day)
     losses = Decimal("0")
@@ -300,26 +303,31 @@ def pnl_report(date_from, date_to, currency="UZS"):
     revenue = sum(rev.values(), Decimal("0"))
     cogs = sum(cost.values(), Decimal("0"))
     gross = revenue - cogs
-    opex_rows = sorted(opex.items(), key=lambda kv: -kv[1])
+    # MoySklad: soliq moddalari operatsion xarajat emas — operatsion foydadan keyin alohida
+    taxes = Decimal("0")
+    for name in [n for n in opex if n in tax_names]:
+        taxes += opex.pop(name)
+    # hamma xarajat moddasi ko'rinadi (summasi 0 bo'lsa ham), nomi bo'yicha — MoySklad kabi
+    for name in plain_names:
+        opex.setdefault(name, Decimal("0"))
     opex_total = sum(opex.values(), Decimal("0")) + losses
     operating = gross - opex_total
     other_total = sum(other.values(), Decimal("0"))
-    net = operating + other_total
+    net = operating + other_total - taxes
 
     rows = [
-        {"key": "revenue", "label": "Tushum", "amount": q(revenue), "level": 0, "bold": True},
-        {"key": "rev_orders", "label": "Sotilgan buyurtmalar", "amount": q(rev["orders"]), "level": 1},
-        {"key": "rev_sales", "label": "Sotuvlar (tovarlar)", "amount": q(rev["sales"]), "level": 1},
-        {"key": "rev_returns", "label": "Mijoz qaytarishlari", "amount": q(rev["returns"]), "level": 1},
+        {"key": "revenue", "label": "Tushum", "amount": q(revenue), "level": 0},
         {"key": "cogs", "label": "Tannarx", "amount": q(cogs), "level": 0},
-        {"key": "gross", "label": "Yalpi foyda", "amount": q(gross), "level": 0, "bold": True, "total": True},
+        {"key": "gross", "label": "Yalpi foyda", "amount": q(gross), "level": 0, "total": True},
         {"key": "opex", "label": "Operatsion xarajatlar", "amount": q(opex_total), "level": 0},
         {"key": "losses", "label": "Hisobdan chiqarishlar", "amount": q(losses), "level": 1},
-        *[{"key": f"opex:{n}", "label": n, "amount": q(v), "level": 1} for n, v in opex_rows],
-        {"key": "operating", "label": "Operatsion foyda", "amount": q(operating), "level": 0, "bold": True, "total": True},
-        {"key": "other", "label": "Boshqa daromadlar", "amount": q(other_total), "level": 0},
-        *[{"key": f"other:{n}", "label": n, "amount": q(v), "level": 1} for n, v in sorted(other.items())],
-        {"key": "net", "label": "Sof foyda", "amount": q(net), "level": 0, "bold": True, "total": True, "grand": True},
+        *[{"key": f"opex:{n}", "label": n, "amount": q(v), "level": 1} for n, v in sorted(opex.items(), key=lambda kv: kv[0].lower())],
+        {"key": "operating", "label": "Operatsion foyda", "amount": q(operating), "level": 0, "total": True},
+        # MoySklad'da yo'q: kirim qilingan boshqa daromad (inventarizatsiya ortiqchasi ...) — bo'lsagina ko'rinadi
+        *([{"key": "other", "label": "Boshqa daromadlar", "amount": q(other_total), "level": 0},
+           *[{"key": f"other:{n}", "label": n, "amount": q(v), "level": 1} for n, v in sorted(other.items())]] if other_total else []),
+        {"key": "taxes", "label": "Soliqlar va yig'imlar", "amount": q(taxes), "level": 0},
+        {"key": "net", "label": "Sof foyda", "amount": q(net), "level": 0, "total": True},
     ]
     margin = (gross / revenue * 100).quantize(Decimal("0.1")) if revenue else None
     net_margin = (net / revenue * 100).quantize(Decimal("0.1")) if revenue else None

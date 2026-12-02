@@ -2,19 +2,45 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
-import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
+import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { BulkMenu, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
 import { curLabel } from '../../currency'
 import PartyBalance from '../../components/PartyBalance'
+
 import PartyPicker from '../../components/PartyPicker'
 import { money, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput, DateTimeInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
+
+/* Xodim bilan hisob: oylik vedomost bilan bir xil (hisoblangan − avans/ushlanma − to'langan), avvalgi oylar qoldig'i bilan */
+function EmployeeBalance({ employee, day, stamp, amount }) {
+  const { user } = useAuth()
+  const open = can(user, ['hr.payroll', 'finance.payments'])
+  const { data } = useFetch(open && employee ? '/hr/payroll/balance/' : null, { employee, date: day, _: stamp || 0 })
+  const hint = <div className="party-bal muted small">{t("Ish haqi to'lovi — oylik vedomostda «To'langan» ustuniga tushadi")}</div>
+  if (!open) return hint
+  if (!data) return <div className="party-bal muted small">{t('Balans')}: …</div>
+  const bal = Number(data.balance)
+  const after = bal - Number(amount || 0)
+  const tone = (n) => (n > 0 ? 'green' : n < 0 ? 'red' : 'muted')
+  return (
+    <div className="emp-bal small" role="status">
+      <div><span className="muted">{t('Balans')}:</span> <b className={tone(bal)}>{money(bal, 'UZS')}</b>
+        <span className="muted"> {bal > 0 ? t('(xodimga qarzimiz)') : bal < 0 ? t("(ortiqcha berilgan)") : ''}</span></div>
+      <div className="muted">{t('Shu oy')}: {t('hisoblangan')} {money(Number(data.accrued) + Number(data.bonus), 'UZS')}
+        {Number(data.advance) + Number(data.deduction) > 0 && <> · {t('ushlangan')} {money(Number(data.advance) + Number(data.deduction), 'UZS')}</>}
+        {' '}· {t("to'langan")} {money(data.paid, 'UZS')}
+        {Number(data.before) !== 0 && <> · {t('oldingi oylardan')} {money(data.before, 'UZS')}</>}</div>
+      {Number(amount) > 0 && !stamp && <div className="muted">{t("Shu to'lovdan keyin")}: <b className={tone(after)}>{money(after, 'UZS')}</b></div>}
+      {hint}
+    </div>
+  )
+}
 
 /* Hujjat turlari: yo'nalish + hisob turi (kassa/bank) */
 const DOC = {
@@ -168,7 +194,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
                 await cps.reload(); set('counterparty', String(cp.id))
               }} />
             {cpId && <PartyBalance counterparty={cpId} currency={acc?.currency} stamp={item?.id} />}
-            {isEmp && <div className="party-bal muted small">{t("Ish haqi to'lovi — oylik vedomostda «To'langan» ustuniga tushadi")}</div>}
+            {isEmp && <EmployeeBalance employee={v.counterparty.slice(2)} day={v.date} stamp={item?.id} amount={v.amount} />}
           </DocField>
         </div>
         <div>

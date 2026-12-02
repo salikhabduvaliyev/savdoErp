@@ -80,6 +80,32 @@ class TimeStamped(models.Model):
 
 # ---------------------------------------------------------------- tenant
 
+_CYR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяўқғҳ",
+                ["a", "b", "v", "g", "d", "e", "yo", "j", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "x",
+                 "ts", "ch", "sh", "sh", "", "i", "", "e", "yu", "ya", "o", "q", "g", "h"]))
+
+
+def login_slug(name):
+    """Firma nomidan login qo'shimchasi: "Sherdor Akfa" → "sherdorakfa", "Ромакс" → "romaks" (faqat a-z va 0-9)."""
+    import re
+
+    s = "".join(_CYR.get(ch, ch) for ch in (name or "").lower())
+    return re.sub(r"[^a-z0-9]", "", s)[:30]
+
+
+def free_login_suffix(name, exclude=None):
+    """Band bo'lmagan qo'shimcha: romax, romax2, romax3 ..."""
+    base = login_slug(name) or "firma"
+    qs = Company.objects.exclude(pk=exclude) if exclude else Company.objects.all()
+    taken = set(qs.filter(login_suffix__startswith=base).values_list("login_suffix", flat=True))
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}{n}" in taken:
+        n += 1
+    return f"{base}{n}"
+
+
 class Company(models.Model):
     """Mijoz-kompaniya (SaaS tenant): rekvizitlar + obuna."""
 
@@ -91,6 +117,8 @@ class Company(models.Model):
     TRIAL_DAYS = 14
 
     name = models.CharField("Qisqa nomi", max_length=200)
+    login_suffix = models.CharField("Login qo'shimchasi", max_length=40, unique=True, null=True, blank=True,
+                                    help_text="Xodim logini: ism@shu (masalan work1@romax) — firmalar orasida chalkashmaydi")
     legal_name = models.CharField("Yuridik nomi", max_length=300, blank=True)
     inn = models.CharField("STIR", max_length=20, blank=True)
     oked = models.CharField("OKED", max_length=20, blank=True)
@@ -124,6 +152,8 @@ class Company(models.Model):
     def save(self, *args, **kwargs):
         if not self.trial_ends and not self.pk:
             self.trial_ends = timezone.localdate() + timedelta(days=self.TRIAL_DAYS)
+        if not self.login_suffix:
+            self.login_suffix = free_login_suffix(self.name, exclude=self.pk)
         super().save(*args, **kwargs)
 
     @property

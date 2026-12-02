@@ -1972,5 +1972,19 @@
   "Oylikka koeffitsiyent": "Коэффициент к зарплате",
   "KPI turi: hammasi": "Тип KPI: все",
   "KPI turi": "Тип KPI",
-  "Sotuvchi, operator va ishlab chiqarish KPI'si va ularning qoidalari": "KPI продавцов, операторов и производства и их правила"
+  "Sotuvchi, operator va ishlab chiqarish KPI'si va ularning qoidalari": "KPI продавцов, операторов и производства и их правила",
+  "Eski login. O'zgartirilsa — {l}@{s} ko'rinishida bo'ladi": "Старый логин. При изменении станет {l}@{s}",
+  "Tizimga kirishda: {l}": "Для входа: {l}",
+  "soliqlar va yig'imlar": "налоги и сборы",
+  "Soliqlar va yig'imlar (Foyda va zararda operatsion foydadan keyin alohida qatorda)": "Налоги и сборы (в отчёте о прибылях — отдельной строкой после операционной прибыли)",
+  "Soliqlar va yig'imlar": "Налоги и сборы",
+  "Har bir summa o'z sanasidagi kurs bo'yicha hisobot valyutasiga aylantiriladi. Operatsion xarajatlar — hamma xarajat moddasi (Sozlamalar → Ma'lumotnomalar), «Soliqlar va yig'imlar» belgilangan moddalar — alohida qatorda. Buyurtmaga biriktirilgan xarajatlar buyurtma sotilganda «Sotilgan buyurtmalar xarajatlari» qatorida.": "Каждая сумма пересчитывается в валюту отчёта по курсу на свою дату. Операционные расходы — все статьи расходов (Настройки → Справочники), статьи «Налоги и сборы» — отдельной строкой. Расходы по заказу — при продаже заказа в строке «Расходы проданных заказов».",
+  "(xodimga qarzimiz)": "(мы должны сотруднику)",
+  "(ortiqcha berilgan)": "(выдано больше)",
+  "Shu oy": "Этот месяц",
+  "hisoblangan": "начислено",
+  "ushlangan": "удержано",
+  "to'langan": "выплачено",
+  "oldingi oylardan": "с прошлых месяцев",
+  "Shu to'lovdan keyin": "После этой выплаты"
 }

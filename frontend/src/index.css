@@ -1230,3 +1230,14 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
   .kpi-give { grid-template-columns: minmax(0, 1fr); }
   .kpi-plans-head, .kpi-plan-row { grid-template-columns: minmax(0, 1fr) 130px; }
 }
+/* login: ism@firma */
+.login-sfx { display: flex; align-items: stretch; min-width: 0; }
+.login-sfx input { flex: 1; min-width: 0; }
+.login-sfx:has(span) input { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.login-sfx span { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--border-strong); border-left: 0; border-radius: 0 9px 9px 0;
+  background: var(--surface-2); color: var(--text-2); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.emp-bal { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; line-height: 1.45; }
+.emp-bal .party-bal { margin-top: 2px; }
+/* Foyda va zarar (MoySklad): jami qatorlar ajralib turadi */
+.pnl-t .pnl-total td { background: var(--primary-soft); font-weight: 600; }
+.pnl-margins { margin: 8px 0 0; }

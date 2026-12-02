@@ -183,7 +183,7 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
                 Bu xodim tizimga kira oladi (login va rol beriladi)
               </label>
             </div>
-            {access.enabled && <AccessFields access={access} setAccess={setAccess} roles={roles} branches={branches} isNew={!item?.access} />}
+            {access.enabled && <AccessFields access={access} setAccess={setAccess} roles={roles} branches={branches} isNew={!item?.access} current={item?.access?.username} />}
           </>
         )}
 

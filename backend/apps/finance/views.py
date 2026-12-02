@@ -48,7 +48,7 @@ class AccountSerializer(serializers.ModelSerializer):
 class ExpenseCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ExpenseCategory
-        fields = ["id", "name", "affects_profit"]
+        fields = ["id", "name", "affects_profit", "is_tax"]
 
 
 class TransactionSerializer(serializers.ModelSerializer):

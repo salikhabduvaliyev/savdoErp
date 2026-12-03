@@ -289,10 +289,6 @@ class SystemSettings(TenantModel):
         help_text="Ishlab chiqarishga beriladigan tovar/material summasi qaysi narxda (faqat kompaniya egasi belgilaydi)")
     field_config = models.JSONField(default=dict, blank=True,
                                     help_text="Standart maydonlar: {entity: {key: {label, hidden}}}")
-    sale_services = models.JSONField(
-        null=True, blank=True, default=None,
-        help_text="Buyurtmadan sotuvga o'tishda qo'shiladigan xizmatlar: [{product, qty: kv|one|field, field, "
-                  "price: balance|fixed, amount, currency, active}]; None — standart (Ishlab chiqarish xizmati, kv, tenglash)")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["company"], name="uniq_settings_company")]

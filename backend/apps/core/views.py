@@ -293,48 +293,6 @@ class SystemSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Koeffitsiyent 1 dan kichik bo'lmasligi kerak")
         return v
 
-    def validate_sale_services(self, rules):
-        """Sotuv xizmatlari: xizmat turidagi tovar, miqdor asosi, narx usuli; tenglovchi xizmat ko'pi bilan bitta."""
-        from decimal import Decimal, InvalidOperation
-
-        from apps.sales.services import SERVICE_PRICE, SERVICE_QTY
-        from apps.warehouse.models import Material
-
-        if rules is None:
-            return None
-        if not isinstance(rules, list):
-            raise serializers.ValidationError("Ro'yxat kutilgan")
-        out, seen = [], set()
-        products = Material.objects.in_bulk([r.get("product") for r in rules if isinstance(r, dict)])
-        for n, r in enumerate(rules, 1):
-            p = products.get(r.get("product")) if isinstance(r, dict) else None
-            if p is None:
-                raise serializers.ValidationError(f"{n}-qator: xizmatni tanlang")
-            if p.is_stocked:
-                raise serializers.ValidationError(f"{n}-qator: «{p.name}» — omborli tovar, faqat xizmat tanlanadi")
-            if p.id in seen:
-                raise serializers.ValidationError(f"«{p.name}» ikki marta tanlangan")
-            seen.add(p.id)
-            qty, price = r.get("qty") or "kv", r.get("price") or "balance"
-            if qty not in SERVICE_QTY or price not in SERVICE_PRICE:
-                raise serializers.ValidationError(f"{n}-qator: noto'g'ri qiymat")
-            field = (r.get("field") or "").strip()
-            if qty == "field":
-                if not CustomField.objects.filter(entity="order", key=field, type="number").exists():
-                    raise serializers.ValidationError(f"{n}-qator: buyurtmaning sonli maydonini tanlang")
-            try:
-                amount = Decimal(str(r.get("amount") or 0).replace(" ", "").replace(",", "."))
-            except InvalidOperation:
-                raise serializers.ValidationError(f"{n}-qator: narx noto'g'ri") from None
-            if price == "fixed" and amount <= 0:
-                raise serializers.ValidationError(f"{n}-qator: «{p.name}» uchun narxni kiriting")
-            out.append({"product": p.id, "qty": qty, "field": field if qty == "field" else "", "price": price,
-                        "amount": str(amount if price == "fixed" else 0), "currency": r.get("currency") or BASE_CURRENCY,
-                        "active": bool(r.get("active", True))})
-        if sum(1 for r in out if r["price"] == "balance" and r["active"]) > 1:
-            raise serializers.ValidationError("Summaga tenglovchi xizmat bittadan ko'p bo'lmaydi")
-        return out
-
 
 @api_view(["GET", "PATCH"])
 @permission_classes([module_perm("company.info", public_read=True)])
@@ -350,14 +308,14 @@ def company(request):
 
 
 @api_view(["GET", "PATCH"])
-@permission_classes([module_perm(("settings.general", "settings.fields", "settings.sale_services"), public_read=True)])
+@permission_classes([module_perm(("settings.general", "settings.fields"), public_read=True)])
 def system_settings(request):
     obj = SystemSettings.load()
     owner = {"can_set_price_source": request.user.is_owner}
-    page = {"field_config": "settings.fields", "sale_services": "settings.sale_services"}
     if request.method == "PATCH":
-        # bitta manzil — bir necha sahifa: "Maydonlar" field_config, "Sotuv xizmatlari" sale_services, qolgani "Umumiy"
-        part = {k: v for k, v in request.data.items() if request.user.can_edit(page.get(k, "settings.general"))}
+        # bitta manzil — ikki sahifa: "Maydonlar" faqat field_config, "Umumiy sozlamalar" — qolgani
+        part = {k: v for k, v in request.data.items()
+                if request.user.can_edit("settings.fields" if k == "field_config" else "settings.general")}
         s = SystemSettingsSerializer(obj, data=part, partial=True)
         s.is_valid(raise_exception=True)
         if s.validated_data.get("production_price_source", obj.production_price_source) != obj.production_price_source \
@@ -370,16 +328,8 @@ def system_settings(request):
 
             ProductionTask.objects.filter(status=ProductionTask.Status.BLOCKED).update(
                 status=ProductionTask.Status.WAITING, blocked_reason="")
-        return Response(_settings_out(s.data, owner))
-    return Response(_settings_out(SystemSettingsSerializer(obj).data, owner))
-
-
-def _settings_out(data, owner):
-    """Sotuv xizmatlari sozlanmagan bo'lsa — standarti ko'rsatiladi (Ishlab chiqarish xizmati, kv, tenglash)."""
-    from apps.sales.services import sale_service_rules
-
-    return {**data, **owner, "sale_services": sale_service_rules(active_only=False),
-            "sale_services_default": data.get("sale_services") is None}
+        return Response({**s.data, **owner})
+    return Response({**SystemSettingsSerializer(obj).data, **owner})
 
 
 @api_view(["GET", "PATCH"])

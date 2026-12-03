@@ -106,7 +106,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
     } catch (e) { toast(errorText(e), true) } finally { setBusy(false) }
   }
   const close = async () => {
-    if (dirty && !(await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Yopilsinmi?")))) return
+    // saqlanmagan o'zgarish bo'lsa LeaveGuard (DocPage) o'zi so'raydi — bu yerda ikkinchi marta so'ralmaydi
     onClose()
   }
   const remove = async () => {

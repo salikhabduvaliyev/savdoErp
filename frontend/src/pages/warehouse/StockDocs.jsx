@@ -175,7 +175,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
     try { await api.delete(`/warehouse/docs/${docId}/?type=${type}`); toast(t("O'chirildi")); onSaved() } catch (err) { setError(errorText(err)) }
   }
   const close = async () => {
-    if (dirty && !await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Yopilsinmi?"))) return
+    // saqlanmagan o'zgarish bo'lsa LeaveGuard (DocPage) o'zi so'raydi — bu yerda ikkinchi marta so'ralmaydi
     if (changed) onSaved()
     else onClose()
   }

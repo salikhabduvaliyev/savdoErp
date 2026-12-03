@@ -105,7 +105,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
     } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
   }
   const close = async () => {
-    if (dirty && !await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Yopilsinmi?"))) return
+    // saqlanmagan o'zgarish bo'lsa LeaveGuard (DocPage) o'zi so'raydi — bu yerda ikkinchi marta so'ralmaydi
     if (changed) onSaved()
     else onClose()
   }

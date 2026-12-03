@@ -12,7 +12,6 @@ import { money, todayISO } from '../../format'
 import { t } from '../../i18n'
 import { baseCurrency, missingRate, priced, toCurrency, toPriceType, useDocRates } from '../../currency'
 import { CurrencyOptions } from '../../currency'
-import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
@@ -133,7 +132,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
     }
   }
   const close = async () => {
-    if (dirty && !await confirmDialog(t("Saqlanmagan o'zgarishlar bor. Yopilsinmi?"))) return
+    // saqlanmagan o'zgarish bo'lsa LeaveGuard (DocPage) o'zi so'raydi — bu yerda ikkinchi marta so'ralmaydi
     if (saved) onSaved(order)
     else onClose()
   }

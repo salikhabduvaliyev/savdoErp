@@ -8,7 +8,6 @@ import { money, price, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import { curLabel, CurrencyOptions, baseCurrency, missingRate, priced, roundTo, toCurrency, toPriceType, useDocRates } from '../../currency'
 import { SearchSelect } from '../../components/Controls'
-import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
@@ -142,7 +141,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
       onSaved(data.id, complete)
     } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
   }
-  const close = async () => { if (!dirty || await confirmDialog(tr("Saqlanmagan o'zgarishlar bor. Yopilsinmi?"))) onClose() }
+  const close = () => onClose() // saqlanmagan o'zgarish — LeaveGuard (DocPage) so'raydi
   const ok = !busy && v.client
 
   return (

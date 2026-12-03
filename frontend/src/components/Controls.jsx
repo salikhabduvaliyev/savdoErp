@@ -6,6 +6,18 @@ import Icon from './Icon'
 import { DateInput } from './Inputs'
 import { PERIODS, periodKind, periodRange } from '../format'
 
+const FOCUSABLE = 'input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+/** el'dan keyingi (back — oldingi) ko'rinib turgan maydonga o'tish; ochiq oyna bo'lsa — faqat uning ichida */
+export function focusNext(el, back = false) {
+  if (!el) return
+  const scope = el.closest('.modal, .fullpage') || document
+  const all = [...scope.querySelectorAll(FOCUSABLE)].filter((x) => x === el || (x.offsetParent !== null && x.tabIndex >= 0))
+  const i = all.indexOf(el)
+  const next = all[i + (back ? -1 : 1)]
+  ;(next || el).focus()
+  if (next?.select && next.tagName === 'INPUT') next.select()
+}
+
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[ʻʼ‘’`']/g, "'")
 
 /**
@@ -35,21 +47,45 @@ export function SearchSelect({ value, onChange, options, placeholder, empty, dis
     return () => document.removeEventListener('mousedown', h)
   }, [open])
 
-  const pick = (o) => { onChange(o.value, o); setOpen(false); setQ('') }
+  const btn = useRef(null)
+  // tanlangach kursor maydonning o'zida qoladi (Tab bilan keyingisiga o'tiladi — MoySklad)
+  const close = (move = 0) => {
+    setOpen(false); setQ('')
+    setTimeout(() => { if (move) focusNext(btn.current, move < 0); else btn.current?.focus() }, 0)
+  }
+  const pick = (o, move = 0) => { onChange(o.value, o); close(move) }
+  const openWith = (text = '') => {
+    if (disabled) return
+    setQ(text)
+    const i = all.findIndex((o) => String(o.value) === String(value ?? ''))
+    setActive(text ? 0 : Math.max(0, i))
+    setOpen(true)
+  }
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, all.length - 1)) }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
     if (e.key === 'Enter') {
       e.preventDefault()
       if (all[active] && !(all[active].isEmpty && q.trim() && onCreate)) pick(all[active])
-      else if (onCreate && q.trim()) { onCreate(q.trim()); setOpen(false); setQ('') } // topilmadi — yaratish oynasi
+      else if (onCreate && q.trim()) { onCreate(q.trim()); close() } // topilmadi — yaratish oynasi
     }
-    if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+    if (e.key === 'Tab') {
+      // Tab: yozilgan bo'lsa belgilangani tanlanadi, keyin keyingi maydonga o'tiladi
+      e.preventDefault()
+      if (q.trim() && all[active] && !all[active].isEmpty) pick(all[active], e.shiftKey ? -1 : 1)
+      else close(e.shiftKey ? -1 : 1)
+    }
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() }
+  }
+  // yopiq maydonda yozishni boshlasa — qidiruv shu harf bilan ochiladi
+  const onBtnKey = (e) => {
+    if (open || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWith() } else if (e.key.length === 1) { e.preventDefault(); openWith(e.key) }
   }
 
   return (
     <div className={'ss ' + className + (disabled ? ' disabled' : '') + (open ? ' open' : '')} ref={box}>
-      <button type="button" className="ss-btn" onClick={() => !disabled && setOpen((o) => !o)} disabled={disabled}>
+      <button type="button" ref={btn} className="ss-btn" onClick={() => (open ? close() : openWith())} onKeyDown={onBtnKey} disabled={disabled}>
         <span className={selected ? 'ss-val' : 'ss-ph'}>{selected ? selected.label : (value ? String(value) : (empty ?? placeholder ?? t('— tanlang —')))}</span>
         <Icon name="chevron-down" size={16} />
       </button>

@@ -96,6 +96,8 @@ export function ProductSearch({ onPick, params, disabled }) {
       if (items[active]) pick(items[active])
       else if (q.trim()) create() // topilmadi — yangi tovar oynasi
     }
+    // Tab — ro'yxatdagi belgilangan tovar tanlanadi (MoySklad), keyin kursor uning miqdoriga o'tadi
+    if (e.key === 'Tab' && !e.shiftKey && open && q.trim() && items[active]) { e.preventDefault(); pick(items[active]) }
     if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
   }
 
@@ -227,22 +229,52 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
   showPrice = true, showDiscount = true, qtyLabel = 'Miqdor', stockLabel = 'Qoldiq', stockOf, warnShort = true, extraCols }) {
   const [picker, setPicker] = useState(false)
   const set = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  const box = useRef(null)
+  const focusKey = useRef(null) // qo'shilgan qatorning miqdori — keyingi chizishda fokus
   const add = (p, n = 1) => {
+    const key = newKey()
     setLines((ls) => {
       const same = ls.find((l) => l.product && String(l.product) === String(p.id))
+      focusKey.current = same ? same.key : key
       if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + n) } : l))
       const auto = priceOf ? priceOf(p) : ''
       return [...ls, {
-        key: newKey(), product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', qty: String(n),
+        key, product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', qty: String(n),
         discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices,
         ...(auto && typeof auto === 'object' ? auto : { price: cleanNum(auto) }),
       }]
     })
   }
   const num = (v) => (v === '' || v === null || v === undefined ? '' : v)
+  // MoySklad: tovar tanlangach kursor miqdorga o'tadi (qiymati belgilangan — darhol yozish mumkin)
+  useEffect(() => {
+    if (!focusKey.current) return
+    const el = box.current?.querySelector(`tr[data-key="${focusKey.current}"] .pos-qty`)
+    focusKey.current = null
+    if (el) { el.focus(); el.select() }
+  }, [lines])
+  const cells = (tr) => [...(tr?.querySelectorAll('input.cell:not([disabled]):not([readonly]), select.cell:not([disabled])') || [])]
+  // Enter — qatordagi keyingi katak, oxirgisidan — qidiruvga (keyingi tovar); ↑/↓ — shu ustunda qo'shni qator
+  const onCellKey = (e) => {
+    const el = e.target
+    if (!el.classList?.contains('cell') || e.altKey || e.ctrlKey || e.metaKey) return
+    const tr = el.closest('tr')
+    const row = cells(tr)
+    const i = row.indexOf(el)
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const next = e.shiftKey ? row[i - 1] : row[i + 1]
+      if (next) { next.focus(); next.select?.() } else if (!e.shiftKey) box.current?.querySelector('.psearch input')?.focus()
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && el.tagName === 'INPUT') {
+      const sib = e.key === 'ArrowDown' ? tr.nextElementSibling : tr.previousElementSibling
+      const target = cells(sib)[i]
+      if (target) { e.preventDefault(); target.focus(); target.select?.() }
+    }
+  }
+  const onCellFocus = (e) => { if (e.target.tagName === 'INPUT' && e.target.classList.contains('cell')) e.target.select() }
 
   return (
-    <div className="positions">
+    <div className="positions" ref={box}>
       <div className="table-wrap">
         <table className="t positions-t">
           <thead>
@@ -259,20 +291,20 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
               {!readOnly && <th style={{ width: 40 }} />}
             </tr>
           </thead>
-          <tbody>
+          <tbody onKeyDown={onCellKey} onFocus={onCellFocus}>
             {extraRows}
             {lines.map((l, i) => {
               const short = warnShort && showStock && l.stock !== null && l.stock !== undefined && Number(l.qty) > Number(l.stock)
               return (
-                <tr key={l.key}>
+                <tr key={l.key} data-key={l.key}>
                   <td className="muted">{i + 1}</td>
                   <td>
                     {l.code && <b className="pos-code">{l.code}</b>}
                     {l.product || readOnly ? <span>{l.name}</span>
-                      : <input className="cell" value={l.name} onChange={(e) => set(l.key, { name: e.target.value })} />}
+                      : <input className="cell" aria-label={t('Nomi')} value={l.name} onChange={(e) => set(l.key, { name: e.target.value })} />}
                   </td>
                   <td className="num">
-                    {readOnly ? fmtQty(l.qty) : <NumInput className={'cell num' + (short ? ' warn' : '')} value={num(l.qty)} onChange={(e) => set(l.key, { qty: e.target.value })} title={short ? t('Qoldiq yetarli emas') : undefined} />}
+                    {readOnly ? fmtQty(l.qty) : <NumInput className={'cell num pos-qty' + (short ? ' warn' : '')} aria-label={`${l.name}: ${t(qtyLabel)}`} value={num(l.qty)} onChange={(e) => set(l.key, { qty: e.target.value })} title={short ? t('Qoldiq yetarli emas') : undefined} />}
                   </td>
                   <td className="muted small">{t(l.unit || '')}</td>
                   {showStock && <td className={'num small ' + (short ? 'red' : 'muted')}>{l.stock !== null && l.stock !== undefined ? fmtQty(l.stock) : '—'}</td>}
@@ -280,7 +312,7 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
                   {showPrice && <td className="num">{readOnly ? fmtPrice(l.price, currency) : <NumInput className="cell num" value={num(l.price)} aria-label={`${l.name}: ${t('Narx')}`}
                     title={l.src && l.src.cur !== currency ? `${t('Asl narx')}: ${fmtPrice(l.src.price, l.src.cur)}` : undefined}
                     onChange={(e) => set(l.key, { price: e.target.value, src: null })} />}</td>}
-                  {showPrice && showDiscount && <td className="num">{readOnly ? `${Number(l.discount_pct || 0)}%` : <NumInput className="cell num" value={num(l.discount_pct)} onChange={(e) => set(l.key, { discount_pct: e.target.value })} />}</td>}
+                  {showPrice && showDiscount && <td className="num">{readOnly ? `${Number(l.discount_pct || 0)}%` : <NumInput className="cell num" aria-label={`${l.name}: ${t('Chegirma %')}`} value={num(l.discount_pct)} onChange={(e) => set(l.key, { discount_pct: e.target.value })} />}</td>}
                   {showPrice && <td className="num bold">{money(lineAmount(l), currency)}</td>}
                   {!readOnly && <td className="num"><IconBtn icon="delete" danger title="O'chirish" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /></td>}
                 </tr>

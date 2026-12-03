@@ -48,14 +48,15 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
       setPreset(data)
       if (Number(data.discount) > 0) setV((x) => ({ ...x, discount: cleanNum(data.discount) }))
       // buyurtma materiallari — har material bitta qatorda; qayta yuklansa takrorlanmaydi
-      const s = data.service
+      // Sozlamalar → Sotuv xizmatlari: belgilangan narxlilar va summaga tenglovchi xizmat
+      const svcs = data.services || (data.service ? [data.service] : [])
       setLines((ls) => [...ls.filter((l) => !l.preset), ...data.materials.map((m) => ({
         key: newKey(), product: m.product, name: m.name, code: '', unit: m.unit, qty: cleanNum(m.qty), price: cleanNum(m.price),
         discount_pct: '0', stock: null, preset: true,
-      })), ...(s && Number(s.price) > 0 ? [{
+      })), ...svcs.filter((s) => Number(s.price) > 0).map((s) => ({
         key: newKey(), product: s.product, name: s.name, code: '', unit: s.unit, qty: cleanNum(s.qty), price: cleanNum(s.price),
-        discount_pct: '0', stock: null, preset: true, service: true,
-      }] : [])])
+        discount_pct: '0', stock: null, preset: true, service: s.mode !== 'fixed',
+      }))])
     }).catch(() => {})
   }, [order?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const addBalancingService = () => {
@@ -205,7 +206,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
             <span className="small">{tr('Shartnoma summasi')}: <b>{money(preset.contract, preset.currency)}</b></span>
             {Number(preset.positions_total) > 0 && <span className="small muted">· {tr('pozitsiyalar')}: {money(preset.positions_total, preset.currency)}</span>}
             <span className="small muted">· {tr('materiallar')}: {money(preset.materials_total, preset.currency)}</span>
-            {preset.service && <span className="small muted">· {preset.service.name}: {qty(preset.service.qty)} {tr(preset.service.unit || '')} × {price(preset.service.price, preset.currency)}</span>}
+            {(preset.services || (preset.service ? [preset.service] : [])).map((s) => <span key={s.product} className="small muted">· {s.name}: {qty(s.qty)} {tr(s.unit || '')} × {price(s.price, preset.currency)}</span>)}
             <span className="grow" />
             {!lines.some((l) => l.service) && <>
               <SearchSelect value={svc} onChange={setSvc} placeholder={tr('Xizmat tanlang…')}
@@ -213,7 +214,8 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
               <button type="button" className="btn small primary" disabled={!svc} onClick={addBalancingService}>{tr("Xizmat qo'shish (summaga tenglash)")}</button>
             </>}
           </div>
-          <div className="hint" style={{ marginTop: 6 }}>{preset.price_source === 'sale' ? tr("Buyurtma materiallari sotuv narxida qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" = (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.") : tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi). \"Ishlab chiqarish xizmati\" avtomatik: miqdori — jami kv, narxi — (shartnoma summasi − pozitsiyalar − materiallar) ÷ kv. Ortiqcha qismi chegirmaga yoziladi.")}</div>
+          <div className="hint" style={{ marginTop: 6 }}>{preset.price_source === 'sale' ? tr("Buyurtma materiallari sotuv narxida qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi).") : tr("Buyurtma materiallari tannarx bo'yicha qo'shildi (ishlab chiqarishda chiqarilgani ombordan qayta chiqim qilinmaydi).")}{' '}
+            {tr("Xizmatlar — Sozlamalar → Sotuv xizmatlari bo'yicha: summaga tenglovchi xizmat narxi = (shartnoma − pozitsiyalar − materiallar − boshqa xizmatlar) ÷ miqdor. Ortiqcha qismi chegirmaga yoziladi.")}</div>
           {preset.no_sale_price?.length > 0 && <div className="small amber" style={{ marginTop: 6 }}>
             {tr("Sotuv narxi yo'q, tannarxda olindi")}: {preset.no_sale_price.join(', ')}</div>}
           {Math.abs(total - Number(preset.contract)) >= 0.01 && <div className="small amber" style={{ marginTop: 6 }}>

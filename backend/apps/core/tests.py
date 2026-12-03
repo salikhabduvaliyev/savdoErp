@@ -2398,6 +2398,56 @@ class SaleServiceTariffKpiTests(Base):
             pr = {r["employee"]: D(r["accrued"]) for r in payroll(T.replace(day=1))["rows"]}
             self.assertEqual((pr[a.id], pr[b.id]), (D("100000.00"), D("100000.00")))  # okladli va ishbay ikkalasiga ham
 
+    def test_sale_services_settings(self):
+        """Sozlamalar → Sotuv xizmatlari: belgilangan narxli xizmat (maydon / 1 bo'yicha) + tenglovchi; tekshiruvlar."""
+        from apps.core.models import CustomField
+        from apps.warehouse.services import production_service
+
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", main=True, production=True)
+        CustomField.objects.create(entity="order", key="kosyak", name="Kosyak", type="number", main=True)
+        self.order.extra = {"pvx": "20", "kosyak": "4"}
+        self.order.amount = D("1000000")
+        self.order.currency = "UZS"
+        self.order.save()
+        svc = production_service()
+        dost = Material.objects.create(name="Yetkazib berish", type="service", currency="UZS")
+        kos = Material.objects.create(name="Kosyak o'rnatish", type="service", currency="UZS")
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        st = api.get("/api/core/settings/").json()
+        self.assertTrue(st["sale_services_default"])
+        self.assertEqual([(r["product"], r["qty"], r["price"]) for r in st["sale_services"]], [(svc.id, "kv", "balance")])
+        rules = [{"product": svc.id, "qty": "kv", "price": "balance", "active": True},
+                 {"product": dost.id, "qty": "one", "price": "fixed", "amount": "100000", "currency": "UZS", "active": True},
+                 {"product": kos.id, "qty": "field", "field": "kosyak", "price": "fixed", "amount": "25000", "currency": "UZS", "active": True}]
+        r = api.patch("/api/core/settings/", {"sale_services": rules}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["sale_services_default"])
+        pre = api.get(f"/api/orders/{self.order.id}/sale_preset/").json()
+        got = {s["product"]: (D(s["qty"]), D(s["price"]), s["mode"]) for s in pre["services"]}
+        # 1 000 000 − 100 000 − 4 × 25 000 = 800 000 → 20 kv × 40 000
+        self.assertEqual(got, {dost.id: (D("1"), D("100000"), "fixed"), kos.id: (D("4"), D("25000"), "fixed"),
+                               svc.id: (D("20"), D("40000"), "balance")})
+        self.assertEqual(D(pre["discount"]), D("0"))
+        # noto'g'ri sozlamalar
+        bad = [
+            [*rules, {"product": dost.id, "qty": "one", "price": "fixed", "amount": "1"}],  # takror
+            [{"product": dost.id, "qty": "one", "price": "fixed", "amount": "0"}],  # narxsiz
+            [{"product": dost.id, "qty": "field", "field": "yoq", "price": "fixed", "amount": "5"}],  # maydon yo'q
+            [{"product": svc.id, "price": "balance"}, {"product": dost.id, "qty": "one", "price": "balance"}],  # ikki tenglovchi
+            [{"product": self.oyna.id, "qty": "one", "price": "fixed", "amount": "5"}],  # omborli tovar
+        ]
+        for b in bad:
+            self.assertEqual(api.patch("/api/core/settings/", {"sale_services": b}, format="json").status_code, 400, b)
+        # tenglovchisiz: farq qoladi (chegirma yo'q), qoralama sotuvda faqat belgilangan xizmatlar
+        api.patch("/api/core/settings/", {"sale_services": rules[1:]}, format="json")
+        pre = api.get(f"/api/orders/{self.order.id}/sale_preset/").json()
+        self.assertIsNone(pre["service"])
+        self.assertEqual({s["product"] for s in pre["services"]}, {dost.id, kos.id})
+        # standartga qaytarish
+        self.assertTrue(api.patch("/api/core/settings/", {"sale_services": None}, format="json").json()["sale_services_default"])
+
     def test_kpi_assign_sales_percent_bonus(self):
         from apps.hr.models import Employee, KpiResult
 

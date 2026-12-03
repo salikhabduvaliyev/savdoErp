@@ -424,25 +424,17 @@ class OrderViewSet(viewsets.ModelViewSet):
             rows.append({"product": m.id, "name": m.name, "unit": m.get_unit_display(), "qty": str(q.normalize()),
                          "price": str(price), "issued": str(iss["qty"].normalize()), "no_stock": False})
             total += q2(price * q)
-        from decimal import ROUND_UP
+        from apps.sales.services import order_service_lines
 
-        from apps.warehouse.services import production_service
-
-        from .services import order_kv
-
-        svc = production_service()
-        kv = order_kv(order)["total"]
-        # pozitsiyalar ham shartnoma summasi ichida
+        # pozitsiyalar ham shartnoma summasi ichida; xizmatlar — Sozlamalar → Sotuv xizmatlari
         goods = sum((i.amount for i in order.items.all()), Decimal("0"))
+        lines, discount = order_service_lines(order, total + goods)
+        services = [{**ln, "qty": str(ln["qty"].normalize()), "price": str(ln["price"]),
+                     **({"kv": str(ln["kv"].normalize())} if "kv" in ln else {})} for ln in lines]
+        service = next((s for s in services if s["mode"] == "balance"), None)
         rest = max(Decimal("0"), Decimal(order.amount) - total - goods)
-        sq = kv if kv > 0 else Decimal("1")
-        price = (rest / sq).quantize(Decimal("0.01"), rounding=ROUND_UP)
-        # yaxlitlash qoldig'i yoki shartnomadan ortiq qismi — chegirma: sotuv (va qarz) shartnomaga aniq teng
-        discount = max(Decimal("0"), total + goods + q2(price * sq) - Decimal(order.amount)) \
-            if order.amount > 0 else Decimal("0")
-        service = {"product": svc.id, "name": svc.name, "unit": svc.get_unit_display() if kv > 0 else "",
-                   "qty": str(sq.normalize()), "price": str(price), "kv": str(kv.normalize())}
         return Response({"currency": cur, "contract": str(order.amount), "materials": rows, "service": service,
+                         "services": services,
                          "price_source": "sale" if sale_mode else "cost", "no_sale_price": no_sale_price,
                          "materials_total": str(total.quantize(Decimal("0.01"))),
                          "positions_total": str(goods.quantize(Decimal("0.01"))), "discount": str(discount.quantize(Decimal("0.01"))),

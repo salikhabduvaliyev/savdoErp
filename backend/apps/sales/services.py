@@ -36,15 +36,106 @@ def _check_contract(order):
         raise ValidationError("Buyurtmada shartnoma summasi kiritilmagan — avval uni kiriting")
 
 
-def rebalance_drafts(order, diff):
-    """Buyurtma summasi o'zgardi: shu buyurtmaning qoralama sotuvi (o'tkazish belgisi olingan) ham shuncha o'zgaradi —
-    "Ishlab chiqarish xizmati" qatori orqali, yetmasa yoki yaxlitlash qoldig'i bo'lsa chegirma orqali."""
-    from decimal import ROUND_UP
+SERVICE_QTY = ("kv", "one", "field")
+SERVICE_PRICE = ("balance", "fixed")
 
+
+def default_sale_services():
     from apps.warehouse.services import production_service
 
-    svc = production_service()
+    return [{"product": production_service().id, "qty": "kv", "field": "", "price": "balance", "amount": "0",
+             "currency": "UZS", "active": True}]
+
+
+def sale_service_rules(active_only=True):
+    """Sozlamalar → Sotuv xizmatlari: buyurtmadan sotuvga o'tganda qo'shiladigan xizmatlar.
+    Sozlanmagan bo'lsa — standart: "Ishlab chiqarish xizmati", miqdori jami kv, narxi summaga tenglanadi."""
+    rules = SystemSettings.load().sale_services
+    rules = default_sale_services() if rules is None else rules
+    return [r for r in rules if r.get("active", True)] if active_only else rules
+
+
+def balance_service():
+    """Summani tenglovchi xizmat (yo'q bo'lsa — None: farq chegirmaga)."""
+    from apps.warehouse.models import Material
+
+    r = next((r for r in sale_service_rules() if r.get("price") == "balance"), None)
+    return Material.objects.filter(pk=r["product"]).first() if r else None
+
+
+def rule_qty(order, rule, fields=None):
+    """Xizmat miqdori: jami kv / 1 / buyurtmaning tanlangan sonli maydoni."""
+    from apps.orders.services import order_kv
+
+    basis = rule.get("qty") or "kv"
+    if basis == "one":
+        return Decimal("1")
+    if basis == "field":
+        raw = (order.extra or {}).get(rule.get("field") or "")
+        try:
+            return max(ZERO, Decimal(str(raw).replace(" ", "").replace(",", "."))) if raw not in (None, "") else ZERO
+        except Exception:  # noqa: BLE001
+            return ZERO
+    return order_kv(order, fields=fields)["total"]
+
+
+def order_service_lines(order, base):
+    """Buyurtmadan sotuv: sozlangan xizmat qatorlari. base — qolgan qatorlar (pozitsiyalar, materiallar) summasi.
+    Qat'iy narxlilar o'z narxida; tenglovchi xizmat = (shartnoma − base − qat'iylar) ÷ miqdori (yuqoriga yaxlitlanadi).
+    Qaytaradi: (qatorlar, chegirma) — yaxlitlash qoldig'i yoki shartnomadan ortig'i chegirmaga, sotuv shartnomaga teng."""
+    from decimal import ROUND_UP
+
+    from apps.core.money import RateNotFound, price_q, q2
+    from apps.warehouse.models import Material
+
+    rules = sale_service_rules()
+    products = Material.objects.in_bulk([r.get("product") for r in rules])
+    contract = Decimal(order.amount or 0)
+    lines, fixed, balance = [], ZERO, None
+    for r in rules:
+        p = products.get(r.get("product"))
+        if p is None:
+            continue
+        q = rule_qty(order, r)
+        if r.get("price") == "balance":
+            balance = balance or (r, p, q)
+            continue
+        if q <= 0:
+            continue
+        try:
+            unit = convert(Decimal(str(r.get("amount") or 0)), r.get("currency") or order.currency, order.currency, order.date)
+        except RateNotFound:
+            unit = ZERO
+        unit = price_q(unit, order.currency)
+        if unit <= 0:
+            continue
+        lines.append({"product": p.id, "name": p.name, "unit": p.get_unit_display(), "qty": q, "price": unit, "mode": "fixed"})
+        fixed += q2(unit * q)
+    rest = contract - base - fixed
+    discount = ZERO
+    if balance:  # qoldiq yo'q bo'lsa — narxi 0 (sotuvga qo'shilmaydi, formada ko'rinadi)
+        r, p, q = balance
+        sq = q if q > 0 else Decimal("1")
+        unit = (max(rest, ZERO) / sq).quantize(Decimal("0.01"), rounding=ROUND_UP)
+        lines.append({"product": p.id, "name": p.name, "unit": p.get_unit_display() if q > 0 else "", "qty": sq,
+                      "price": unit, "mode": "balance", "kv": q})
+    if contract > 0:
+        given = sum((q2(ln["price"] * ln["qty"]) for ln in lines if ln["mode"] == "balance"), ZERO)
+        discount = max(ZERO, given - rest)
+    return lines, discount
+
+
+def rebalance_drafts(order, diff):
+    """Buyurtma summasi o'zgardi: shu buyurtmaning qoralama sotuvi (o'tkazish belgisi olingan) ham shuncha o'zgaradi —
+    tenglovchi xizmat qatori orqali, yetmasa yoki yaxlitlash qoldig'i bo'lsa chegirma orqali."""
+    from decimal import ROUND_UP
+
+    svc = balance_service()
     for sale in order.sales.filter(status=Sale.Status.DRAFT):
+        if svc is None:
+            sale.discount = max(ZERO, (sale.discount or ZERO) - diff)
+            sale.save(update_fields=["discount", "updated_at"])
+            continue
         target = max(ZERO, sale.total + diff)
         items = list(sale.items.order_by("position", "id"))
         line = next((i for i in items if i.product_id == svc.id), None)
@@ -92,16 +183,13 @@ def sale_from_order(order, user):
         for pos, it in enumerate(items):
             SaleItem.objects.create(sale=sale, order=order, product=it.product, name=it.name, unit=it.unit,
                                     qty=it.qty, price=it.price, discount_pct=it.discount_pct, position=pos)
-        # sotuv jami — buyurtma (shartnoma) summasi: farqi xizmat qatori yoki chegirma
-        diff = order.amount - sum((i.amount for i in items), ZERO)
-        if diff > 0:
-            from apps.warehouse.services import production_service
-
-            svc = production_service()
-            SaleItem.objects.create(sale=sale, order=order, product=svc, name=svc.name, unit=svc.get_unit_display(),
-                                    qty=1, price=diff, position=len(items))
-        elif diff < 0 < order.amount:
-            sale.discount = -diff
+        # sotuv jami — buyurtma (shartnoma) summasi: Sozlamalar → Sotuv xizmatlari qatorlari, farqi chegirma
+        lines, discount = order_service_lines(order, sum((i.amount for i in items), ZERO))
+        for n, ln in enumerate([ln for ln in lines if ln["price"] > 0]):
+            SaleItem.objects.create(sale=sale, order=order, product_id=ln["product"], name=ln["name"], unit=ln["unit"],
+                                    qty=ln["qty"], price=ln["price"], position=len(items) + n)
+        if discount > 0:
+            sale.discount = discount
             sale.save(update_fields=["discount"])
         if not sale.warehouse_id:
             from apps.warehouse.services import default_warehouse

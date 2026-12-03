@@ -12,13 +12,15 @@ import { GuardBox } from '../../components/LeaveGuard'
 import Currencies from './Currencies'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
+import { SearchSelect } from '../../components/Controls'
+import { baseCurrency, CurrencyOptions } from '../../currency'
 import { AccessLimits, Avatar, MyProfile, UserModal } from './Profile'
 import Roles from './Roles'
 
 const SECTIONS = [
   { grp: 'Shaxsiy', items: [['profile', t("Mening profilim"), 'user']] },
   { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'user'], ['roles', t("Rollar va huquqlar"), 'roles']] },
-  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'currency'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
+  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'currency'], ['sale_services', t("Sotuv xizmatlari"), 'sales'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
 ]
 
 /** Login / parol / rol / filiallar — Kompaniya → Xodim formasida ham ishlatiladi */
@@ -498,6 +500,7 @@ export default function SettingsPage() {
         {tab === 'general' && <General editable={editable} />}
         {tab === 'fields' && <FieldsSection editable={editable} />}
         {tab === 'tariffs' && <TariffsSection editable={editable} />}
+        {tab === 'sale_services' && <SaleServicesSection editable={editable} />}
         {tab === 'rates' && <Currencies editable={editable} />}
         {tab === 'refs' && <References user={user} />}
       </div>
@@ -556,5 +559,107 @@ function TariffsSection({ editable }) {
       </div>
       {editable && list.length > 0 && <div className="form-actions"><button className="btn primary" disabled={busy || !Object.keys(draft).length} onClick={save}>{busy ? t('Saqlanmoqda…') : t('Saqlash')}</button></div>}
     </div>
+  )
+}
+
+/* Sotuv xizmatlari: buyurtmadan sotuvga o'tganda qo'shiladigan xizmatlar — biri summani shartnomaga tenglaydi */
+const QTY_OPTS = [['kv', t('Jami kv (m²)')], ['field', t('Buyurtma maydoni')], ['one', t('1 (bitta)')]]
+const PRICE_OPTS = [['balance', t('Summaga tenglash')], ['fixed', t('Belgilangan narx')]]
+
+function SaleServicesSection({ editable }) {
+  const { data, error, setData } = useFetch('/core/settings/')
+  const products = useFetch('/warehouse/products/', { type: 'service', is_active: true })
+  const fields = useFetch('/core/custom-fields/', { entity: 'order' })
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  if (!data || !products.data || !fields.data) return <Loading error={error || products.error || fields.error} />
+  const list = rows ?? data.sale_services ?? []
+  const svcList = products.data.results || products.data
+  const numFields = (fields.data.results || fields.data).filter((f) => f.type === 'number')
+  const set = (i, patch) => setRows(list.map((r, n) => {
+    if (n === i) return { ...r, ...patch }
+    // tenglovchi xizmat bitta — boshqasi tanlansa, avvalgisi belgilangan narxga o'tadi
+    if (patch.price === 'balance' && r.price === 'balance') return { ...r, price: 'fixed' }
+    return r
+  }))
+  const add = () => setRows([...list, { product: '', qty: 'one', field: '', price: list.some((r) => r.price === 'balance' && r.active) ? 'fixed' : 'balance', amount: '', currency: baseCurrency(), active: true }])
+  const remove = (i) => setRows(list.filter((_, n) => n !== i))
+  const save = async (e) => {
+    e?.preventDefault()
+    setBusy(true)
+    try {
+      const { data: saved } = await api.patch('/core/settings/', { sale_services: list.filter((r) => r.product) })
+      setData(saved); setRows(null); toast(t('Saqlandi'))
+    } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
+  }
+  const reset = async () => {
+    if (!await confirmDialog(t("Standart holatga qaytarilsinmi? Faqat «Ishlab chiqarish xizmati» qoladi: miqdori — jami kv, narxi — summaga tenglash.")) ) return
+    try {
+      const { data: saved } = await api.patch('/core/settings/', { sale_services: null })
+      setData(saved); setRows(null); toast(t('Saqlandi'))
+    } catch (err) { toast(errorText(err), true) }
+  }
+  const noBalance = !list.some((r) => r.active && r.price === 'balance' && r.product)
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>{t('Sotuv xizmatlari')}</h1><div className="page-sub">{t("Buyurtmadan sotuvga o'tganda pozitsiyalar va materiallardan keyin qo'shiladigan xizmatlar — sotuv summasi shartnomaga tenglanadi")}</div></div>
+      </div>
+      <GuardBox as="form" className="table-wrap" onSubmit={save}>
+        <div className="table-toolbar">
+          <b>{t('Xizmatlar')}</b>
+          {data.sale_services_default && rows === null && <Badge kind="neutral">{t('standart')}</Badge>}
+          <span style={{ flex: 1 }} />
+          {editable && <button type="button" className="btn small" onClick={add}><Icon name="plus" size={14} /> {t("Xizmat qo'shish")}</button>}
+        </div>
+        <table className="t">
+          <thead><tr><th>{t('Xizmat')}</th><th>{t('Miqdori')}</th><th>{t('Narxi')}</th><th>{t('Faol')}</th><th /></tr></thead>
+          <tbody>
+            {list.map((r, i) => (
+              <tr key={i} className={r.active ? '' : 'muted'}>
+                <td style={{ minWidth: 220 }}>
+                  <SearchSelect value={r.product || ''} onChange={(v) => set(i, { product: Number(v) || '' })} disabled={!editable} placeholder={t('Xizmat tanlang…')}
+                    options={svcList.filter((p) => p.id === r.product || !list.some((x) => x.product === p.id)).map((p) => ({ value: p.id, label: p.name, sub: p.unit_display }))} />
+                </td>
+                <td>
+                  <select className="cell" style={{ minWidth: 170 }} aria-label={t('Miqdori')} value={r.qty} disabled={!editable} onChange={(e) => set(i, { qty: e.target.value })}>
+                    {QTY_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  {r.qty === 'field' && <select className="cell" style={{ marginTop: 4, minWidth: 170 }} aria-label={t('Buyurtma maydoni')} value={r.field || ''} disabled={!editable} onChange={(e) => set(i, { field: e.target.value })}>
+                    <option value="">{numFields.length ? t('— maydon —') : t("— sonli maydon yo'q —")}</option>
+                    {numFields.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+                  </select>}
+                </td>
+                <td>
+                  <select className="cell" style={{ minWidth: 170 }} aria-label={t('Narxi')} value={r.price} disabled={!editable} onChange={(e) => set(i, { price: e.target.value })}>
+                    {PRICE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  {r.price === 'fixed'
+                    ? <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                      <NumInput className="cell num" style={{ width: 110 }} aria-label={t('Narx (birlik uchun)')} value={r.amount && Number(r.amount) ? r.amount : ''} placeholder={t('birlik narxi')} disabled={!editable} onChange={(e) => set(i, { amount: e.target.value })} />
+                      <select className="cell" style={{ minWidth: 70 }} aria-label={t('Valyuta')} value={r.currency} disabled={!editable} onChange={(e) => set(i, { currency: e.target.value })}><CurrencyOptions value={r.currency} /></select>
+                    </div>
+                    : <div className="small muted" style={{ marginTop: 4 }}>{t('qoldiq ÷ miqdor')}</div>}
+                </td>
+                <td><input type="checkbox" aria-label={t('Faol')} checked={!!r.active} disabled={!editable} onChange={(e) => set(i, { active: e.target.checked, ...(e.target.checked && r.price === 'balance' ? { price: 'balance' } : {}) })} /></td>
+                <td className="num">{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(i)} />}</td>
+              </tr>
+            ))}
+            {!list.length && <tr><td colSpan={5} className="empty">{t("Xizmat yo'q — sotuvga faqat pozitsiyalar va materiallar o'tadi, farq chegirmaga yoziladi")}</td></tr>}
+          </tbody>
+        </table>
+        {noBalance && list.length > 0 && <div className="small amber" style={{ padding: '8px 12px' }}>{t("Summaga tenglovchi xizmat yo'q: sotuv summasi shartnomadan kam bo'lsa farq qoladi, ko'p bo'lsa chegirmaga yoziladi")}</div>}
+        {editable && <div className="form-actions" style={{ padding: '0 12px 12px' }}>
+          {!data.sale_services_default && <button type="button" className="btn ghost" onClick={reset}>{t('Standartga qaytarish')}</button>}
+          <button className="btn primary" disabled={busy || rows === null}>{busy ? t('Saqlanmoqda…') : t('Saqlash')}</button>
+        </div>}
+      </GuardBox>
+      <div className="legend">
+        <span>{t("Belgilangan narx: miqdor × narx (valyuta buyurtma sanasidagi kurs bilan o'giriladi); miqdori 0 bo'lsa qator qo'shilmaydi.")}</span>
+        <span>{t("Summaga tenglash: (shartnoma − pozitsiyalar − materiallar − belgilangan narxli xizmatlar) ÷ miqdor; yaxlitlash qoldig'i va shartnomadan ortig'i chegirmaga yoziladi. Bunday xizmat bitta bo'ladi.")}</span>
+        <span>{t("Miqdori: jami kv — buyurtmaning ishlab chiqarish maydonlari (ПВХ, ТЕРМО …) yig'indisi; buyurtma maydoni — tanlangan sonli maydon qiymati; 1 — bitta.")}</span>
+        <span>{t("Sotuv formasida qatorlarni baribir o'zgartirish mumkin. O'zgarish yangi sotuvlarga ta'sir qiladi.")}</span>
+      </div>
+    </>
   )
 }

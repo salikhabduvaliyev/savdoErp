@@ -48,7 +48,7 @@ export const NAV = [
     items: [
       { to: '/company', label: t("Kompaniya"), icon: 'company', module: ['company.info', 'company.branches', 'company.employees', 'company.departments', 'company.schedule',
         'company.warehouses', 'company.accounts', 'company.history'] },
-      { to: '/settings', label: t("Sozlamalar"), icon: 'settings', admin: true, module: ['settings.general', 'settings.fields', 'settings.tariffs', 'settings.rates', 'settings.refs'] },
+      { to: '/settings', label: t("Sozlamalar"), icon: 'settings', admin: true, module: ['settings.general', 'settings.fields', 'settings.tariffs', 'settings.sale_services', 'settings.rates', 'settings.refs'] },
     ],
   },
 ]

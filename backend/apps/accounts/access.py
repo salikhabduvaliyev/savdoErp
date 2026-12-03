@@ -178,6 +178,7 @@ MENU = [
             node("settings.general", "Umumiy sozlamalar", "ve"),
             node("settings.fields", "Maydonlar", "ve", whole=True),
             node("settings.tariffs", "Tariflar", "ve", whole=True),
+            node("settings.sale_services", "Sotuv xizmatlari", "ve", whole=True),
             node("settings.rates", "Valyutalar", "ve", whole=True),
             node("settings.refs", "Ma'lumotnomalar", "ve", whole=True),
         ]),

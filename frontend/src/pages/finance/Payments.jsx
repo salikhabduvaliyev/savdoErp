@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { BulkMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
@@ -319,14 +319,9 @@ function TransferForm({ onClose, onSaved }) {
 }
 
 /* ------------------------------------------------------------ ro'yxat */
+// Kirim/Chiqim tugmasi: ro'yxat faqat tashqariga bosilganda yoki Esc bilan yopiladi (sichqoncha chiqib ketsa emas)
 function DropBtn({ label, primary, items }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="bulk" onMouseLeave={() => setOpen(false)}>
-      <button className={'btn' + (primary ? ' primary' : '')} onClick={() => setOpen((o) => !o)}><Icon name="plus" size={16} /> {label} <Icon name="chevron-down" size={14} /></button>
-      {open && <div className="bulk-menu">{items.map(([l, fn]) => <button key={l} className="bulk-item" onClick={() => { setOpen(false); fn() }}>{l}</button>)}</div>}
-    </div>
-  )
+  return <DropMenu label={label} icon="plus" primary={primary} items={items} />
 }
 
 export default function Payments({ onChanged }) {

@@ -190,7 +190,7 @@ export function BulkMenu({ count, items, label }) {
 
 /** Tugma + ochiladigan menyu (MoySklad "Создать документ ▾", "Печать ▾", "Импорт ▾").
  *  items: [[label, onClick, disabled?], ...] — false/null elementlar tashlab yuboriladi */
-export function DropMenu({ label, icon, items, align = 'left' }) {
+export function DropMenu({ label, icon, items, align = 'left', primary }) {
   const [pos, setPos] = useState(null) // ochiq bo'lsa — tugma joyi
   const ref = useRef(null)
   const btn = useRef(null)
@@ -223,7 +223,7 @@ export function DropMenu({ label, icon, items, align = 'left' }) {
   // ro'yxat sahifa ustida chiziladi — jadval yoki karta ramkasi ichida qirqilmaydi
   return (
     <div className="bulk" ref={ref}>
-      <button type="button" ref={btn} className="btn" onClick={toggle} disabled={!list.length} aria-haspopup="menu" aria-expanded={open}>
+      <button type="button" ref={btn} className={'btn' + (primary ? ' primary' : '')} onClick={toggle} disabled={!list.length} aria-haspopup="menu" aria-expanded={open}>
         {icon && <Icon name={icon} size={16} />} {label} <Icon name="chevron-down" size={14} />
       </button>
       {open && createPortal(

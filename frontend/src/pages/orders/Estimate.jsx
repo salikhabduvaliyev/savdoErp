@@ -4,6 +4,7 @@ import { canEdit, useAuth } from '../../auth'
 import { Loading, MoneyBag, toast, useFetch } from '../../components/ui'
 import { date, money, price, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 import { SearchSelect } from '../../components/Controls'
 import { ProductPicker, ProductSearch } from '../../components/DocEditor'
 import { NumInput } from '../../components/Inputs'
@@ -137,7 +138,7 @@ export default function Estimate({ order }) {
   )
 
   return (
-    <>
+    <GuardBox style={{ display: 'contents' }}>
       <div className="est-head">
         {editing && <button className="btn primary" disabled={!dirty || saving} onClick={saveAll} title={dirty ? '' : t("O'zgarish yo'q")}>
           <Icon name="save" size={15} /> {t('Saqlash')}
@@ -327,6 +328,6 @@ export default function Estimate({ order }) {
         {data.sold_total !== null && <div className="hint">{t("Buyurtma sotilgan: material va tovarlar ombordan haqiqatda chiqqan tannarxda. Shu foyda «Buyurtmalar foydasi»da ham ko'rinadi; savdo Foydaliligi esa tovar va xizmatning o'z tannarxidan hisoblanadi.")}</div>}
         <div className="hint">{t("Sof foyda = Shartnoma summasi − (Materiallar + Ishlab chiqarish xizmati + Xarajatlar + Tovarlar). Xizmat: bajarilgan ish — yozilgan haq, qolgani — miqdor × bosqich stavkasi; montaj tanlangan bo'lsa qo'shiladi. Ish jarayoni ham, montaj ham bo'lmasa — kv × kirim narxi. A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs.")}</div>
       </div>}
-    </>
+    </GuardBox>
   )
 }

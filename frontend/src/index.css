@@ -27,6 +27,10 @@
   --violet-soft: #f0e6fb;
   --lime-soft: #e7f2cf;
   --lime: #3d5a00;
+  --cyan: #0e7490;
+  --cyan-soft: #d9f3f8;
+  --orange: #b4480c;
+  --orange-soft: #ffe8d6;
   --radius: 12px;
   --radius-sm: 8px;
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, .05);
@@ -90,6 +94,10 @@ h3 { font-size: 14px; margin: 0; font-weight: 600; }
   --violet-soft: rgba(196, 168, 255, .15);
   --lime-soft: rgba(163, 230, 53, .14);
   --lime: #b5e36a;
+  --cyan: #5fd3e6;
+  --cyan-soft: rgba(95, 211, 230, .14);
+  --orange: #ff9f5a;
+  --orange-soft: rgba(255, 159, 90, .15);
   --input-bg: #10161f;
   --row-hover: #1a2130;
   --row-click: #1c2539;
@@ -263,13 +271,17 @@ table.t tfoot td { font-weight: 700; background: var(--surface-2); border-top: 1
 /* ---------------- badges ---------------- */
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
-.b-new, .b-ok, .b-done, .b-completed, .b-active { background: var(--green-soft); color: var(--green); }
-.b-confirmed, .b-draft { background: var(--primary-soft); color: var(--primary); }
+/* holat ranglari — jarayon bo'yicha: qoralama (kulrang) → yangi (ko'k) → tasdiqlangan (moviy) → jarayonda (binafsha)
+   → tayyor (sariq-yashil) → yetkazilgan/kutilmoqda (sariq) → bajarildi (yashil); to'xtatilgan (to'q sariq), bekor (qizil) */
+.b-draft, .b-neutral { background: var(--surface-3); color: var(--muted); }
+.b-new { background: var(--primary-soft); color: var(--primary); }
+.b-confirmed { background: var(--cyan-soft); color: var(--cyan); }
 .b-in_production, .b-in_progress { background: var(--violet-soft); color: var(--violet); }
 .b-ready { background: var(--lime-soft); color: var(--lime); }
 .b-delivered, .b-near_min, .b-waiting, .b-trial { background: var(--amber-soft); color: var(--amber); }
-.b-cancelled, .b-paused, .b-neutral { background: var(--surface-3); color: var(--muted); }
-.b-low, .b-blocked { background: var(--red-soft); color: var(--red); }
+.b-done, .b-completed, .b-ok, .b-active { background: var(--green-soft); color: var(--green); }
+.b-paused { background: var(--orange-soft); color: var(--orange); }
+.b-cancelled, .b-low, .b-blocked { background: var(--red-soft); color: var(--red); }
 
 /* ---------------- filters / chips ---------------- */
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

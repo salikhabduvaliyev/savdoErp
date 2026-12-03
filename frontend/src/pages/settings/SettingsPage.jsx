@@ -8,6 +8,7 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch, DialogMode } from '../../components/ui'
 import { dateTime } from '../../format'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 import Currencies from './Currencies'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
@@ -242,7 +243,7 @@ function General({ editable }) {
   return (
     <>
       <div className="page-head"><div><h1>{t("Umumiy sozlamalar")}</h1><div className="page-sub">{t("Biznes qoidalari — kodda emas, shu yerda boshqariladi")}</div></div></div>
-      <form className="card" style={{ maxWidth: 860 }} onSubmit={save}>
+      <GuardBox as="form" className="card" style={{ maxWidth: 860 }} onSubmit={save}>
         <div className="form">
           {GENERAL.map((g) => (g.type === 'checkbox' ? (
             <label key={g.name} className="check full"><input type="checkbox" checked={!!data[g.name]} disabled={!editable}
@@ -276,7 +277,7 @@ function General({ editable }) {
           </fieldset>
         </div>
         {editable && <div className="form-actions"><button className="btn primary">{t("Saqlash")}</button></div>}
-      </form>
+      </GuardBox>
     </>
   )
 }

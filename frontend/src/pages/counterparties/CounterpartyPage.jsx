@@ -6,6 +6,7 @@ import { CustomFieldInputs, useCustomFields } from '../../components/CustomField
 import { Badge, Loading, Stat, toast, useFetch } from '../../components/ui'
 import { money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 
 const KIND_OPTIONS = [['individual', t("Jismoniy shaxs")], ['legal', t("Yuridik shaxs")]]
 const EMPTY = {
@@ -223,7 +224,7 @@ export default function CounterpartyPage() {
   const dis = !editable
 
   return (
-    <>
+    <GuardBox style={{ display: 'contents' }} onClose={() => nav('/counterparties')}>
       <div className="doc-bar">
         {editable && <button className="btn primary" disabled={busy || !v.name.trim()} onClick={() => save(false)}>{t('Saqlash')}</button>}
         {editable && <button className="btn" disabled={busy || !v.name.trim()} onClick={() => save(true)}>{t('Saqlash va yopish')}</button>}
@@ -314,6 +315,6 @@ export default function CounterpartyPage() {
           )}
         </div>
       </div>
-    </>
+    </GuardBox>
   )
 }

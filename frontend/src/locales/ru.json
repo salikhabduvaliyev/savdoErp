@@ -2030,5 +2030,6 @@
   "kompaniya": "организация",
   "kompaniyaning o'zi": "своя организация",
   "Kompaniyaning boshqa kirimi — hujjat biriktirilmaydi": "Прочий доход организации — документ не привязывается",
-  "Kompaniyaning o'z xarajati — hujjat biriktirilmaydi": "Собственный расход организации — документ не привязывается"
+  "Kompaniyaning o'z xarajati — hujjat biriktirilmaydi": "Собственный расход организации — документ не привязывается",
+  "Kompaniyaning o'z xarajati — quyidagi hujjatga bog'langan": "Собственный расход организации — привязан к документу ниже"
 }

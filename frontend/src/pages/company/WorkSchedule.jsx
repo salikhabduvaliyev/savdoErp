@@ -5,6 +5,7 @@ import { DateInput } from '../../components/Inputs'
 import { Loading, toast, useFetch } from '../../components/ui'
 import { date, MONTHS, workDaysInMonth } from '../../format'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 
 const DAYS = [[1, t('Du')], [2, t('Se')], [3, t('Chor')], [4, t('Pay')], [5, t('Jum')], [6, t('Sha')], [7, t('Yak')]]
 
@@ -47,7 +48,7 @@ export default function WorkSchedule({ editable }) {
   const counts = MONTHS.map((_, i) => workDaysInMonth(year, i, days, holidays))
   const offs = MONTHS.map((_, i) => workDaysInMonth(year, i, days) - counts[i])
   return (
-    <div className="work-sched">
+    <GuardBox className="work-sched">
       <div className="card">
         <div className="ws-head">
           <Icon name="calendar" size={18} />
@@ -125,6 +126,6 @@ export default function WorkSchedule({ editable }) {
           </div>
         )}
       </div>
-    </div>
+    </GuardBox>
   )
 }

@@ -7,6 +7,7 @@ import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/
 import { date, money, num, todayISO } from '../../format'
 import { AccessFields } from '../settings/SettingsPage'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, currencyOptions, baseCurrency } from '../../currency'
 import History from './History'
@@ -70,7 +71,7 @@ function CompanyInfo({ editable }) {
   }
 
   return (
-    <form className="card" onSubmit={save}>
+    <GuardBox as="form" className="card" onSubmit={save}>
       <div className="card-head">
         <h2 style={{ margin: 0 }}>{t("Rekvizitlar")}</h2>
         <div className="company-logo-box">
@@ -92,7 +93,7 @@ function CompanyInfo({ editable }) {
         ))}
       </div>
       {editable && <div className="form-actions"><button className="btn primary" disabled={busy}>{t("Saqlash")}</button></div>}
-    </form>
+    </GuardBox>
   )
 }
 

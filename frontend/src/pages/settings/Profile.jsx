@@ -5,6 +5,7 @@ import { useAuth } from '../../auth'
 import { Badge, Field, Modal, toast, useFetch } from '../../components/ui'
 import { dateTime } from '../../format'
 import { t } from '../../i18n'
+import { GuardBox } from '../../components/LeaveGuard'
 
 export function Avatar({ user, size = 36 }) {
   const name = user?.employee?.full_name || user?.full_name || user?.username || '?'
@@ -63,7 +64,7 @@ export function MyProfile() {
           <div className="muted small">{t('JPG yoki PNG, 3 MB gacha')}</div>
         </div>
         <div>
-          <form className="card" onSubmit={save}>
+          <GuardBox as="form" className="card" onSubmit={save}>
             <h2>{t("Shaxsiy ma'lumotlar")}</h2>
             <div className="form">
               <Field label={t('Ism familiya')}><input value={v.full_name} onChange={(e) => setV({ ...v, full_name: e.target.value })} required /></Field>
@@ -72,8 +73,8 @@ export function MyProfile() {
               <Field label={t('Email')}><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
             </div>
             <div className="form-actions"><button className="btn primary" disabled={busy}>{t('Saqlash')}</button></div>
-          </form>
-          <form className="card" onSubmit={changePw}>
+          </GuardBox>
+          <GuardBox as="form" className="card" onSubmit={changePw}>
             <h2>{t("Parolni o'zgartirish")}</h2>
             <div className="form">
               <Field label={t('Joriy parol')}><input type="password" value={pw.old_password} onChange={(e) => setPw({ ...pw, old_password: e.target.value })} required autoComplete="current-password" /></Field>
@@ -81,7 +82,7 @@ export function MyProfile() {
               <Field label={t('Yangi parolni takrorlang')}><input type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} required autoComplete="new-password" /></Field>
             </div>
             <div className="form-actions"><button className="btn primary">{t("Parolni o'zgartirish")}</button></div>
-          </form>
+          </GuardBox>
         </div>
       </div>
     </>

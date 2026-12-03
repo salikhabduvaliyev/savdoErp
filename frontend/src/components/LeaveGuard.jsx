@@ -3,7 +3,7 @@
 // formadagi qiymatlar (input, textarea, select, tanlov maydonlari) eslab qolinadi; chiqishda
 // (Yopish/Bekor/Orqaga, Esc, brauzer orqaga, menyu havolasi, sahifani yopish) farq bo'lsa so'raladi:
 // Saqlash · Saqlamasdan chiqish · Qolish.
-import { useEffect, useRef, useState } from 'react'
+import { createElement, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { t } from '../i18n'
 
@@ -27,8 +27,11 @@ function snapshot(el) {
 const dirtyOf = (g) => g.base !== null && g.el.isConnected && snapshot(g.el) !== g.base
 
 /** Formaning "Saqlash" tugmasi (asboblar paneli yoki forma oxiri) */
+const SAVE_RE = () => new RegExp('^\\s*(' + [t('Saqlash'), 'Saqlash', 'Сохранить'].join('|') + ')\\s*$', 'i')
 function saveButton(el) {
-  return el.querySelector('.doc-toolbar .btn.primary, .form-actions .btn.primary, .form-actions button[type=submit], button[type=submit]')
+  const named = [...el.querySelectorAll('button')].filter((b) => SAVE_RE().test(b.textContent || ''))
+  return named.find((b) => !b.disabled) || named[0]
+    || el.querySelector('.doc-toolbar .btn.primary, .doc-bar .btn.primary, .form-actions .btn.primary, .form-actions button[type=submit], button[type=submit]')
 }
 
 /** To'ldirilmagan majburiy maydonlar nomi (yulduzchali DocField / Field) */
@@ -130,9 +133,10 @@ let bypass = false
 if (typeof document !== 'undefined') {
   document.addEventListener('click', async (e) => {
     if (bypass || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    const a = e.target.closest?.('a[href]')
+    // havola yoki sahifadagi bo'lim/yorliq almashtirish (forma tashqarisida)
+    const a = e.target.closest?.('a[href], .tabs button, .settings-nav button, [role=tab]')
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return
-    const g = [...stack].reverse().find(dirtyOf)
+    const g = [...stack].reverse().find((x) => dirtyOf(x) && !x.el.contains(a))
     if (!g) return
     e.preventDefault(); e.stopPropagation()
     if (await mayLeave(g)) { bypass = true; try { a.click() } finally { bypass = false } }
@@ -163,10 +167,17 @@ export function useLeaveGuard(onClose) {
     const onClick = async (e) => {
       const b = e.target.closest?.('button')
       if (!b || !el.contains(b) || bypass) return
-      if (b === saveButton(el) || (b.closest('.doc-toolbar') && /saqla|сохран|o'tkaz|провест/i.test(b.textContent))) { g.saving = true; return }
       const words = CLOSE_WORDS()
-      const label = (b.textContent || '').trim() || b.getAttribute('aria-label') || ''
-      if (!words.has(label) && !words.has(b.getAttribute('aria-label') || '')) return
+      const label = (b.textContent || '').trim()
+      const aria = b.getAttribute('aria-label') || ''
+      const isClose = words.has(label) || (!label && words.has(aria))
+      if (!isClose) {
+        // saqlash: nomi "Saqlash…/O'tkazish" yoki formadagi submit tugma
+        const submit = (b.getAttribute('type') || (b.form ? 'submit' : 'button')) === 'submit'
+        if (b === saveButton(el) || submit || /saqla|сохран|o'tkaz|провест/i.test(label)) g.saving = true
+        return
+      }
+      if (!closeRef.current) return // sahifa ichidagi forma: "Bekor" — qoralamani tashlash, chiqish emas
       if (!dirtyOf(g)) return
       e.preventDefault(); e.stopPropagation()
       if (await mayLeave(g)) closeRef.current?.()
@@ -192,4 +203,11 @@ export function useLeaveGuard(onClose) {
   const guardedClose = async () => { if (await mayLeave(g)) closeRef.current?.() }
   const isDirty = () => dirtyOf(g)
   return [ref, guardedClose, isDirty]
+}
+
+/** Sahifa ichidagi forma uchun himoya qobig'i (to'liq sahifa/modal bo'lmagan joylar).
+ *  as — teg (div, form); onClose berilsa Yopish/Bekor tugmalari ham so'raydi. */
+export function GuardBox({ as = 'div', onClose, children, ...rest }) {
+  const [ref] = useLeaveGuard(onClose)
+  return createElement(as, { ref, ...rest }, children)
 }

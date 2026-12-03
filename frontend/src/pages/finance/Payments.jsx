@@ -228,7 +228,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
 
       <div className="doc-tabs"><span className="active">{t("To'lanayotgan hujjat")}</span></div>
       <div className="positions">
-        {isEmp ? <div className="empty">{t("Xodimga ish haqi — hujjat biriktirilmaydi")}</div> : isCo ? <div className="empty">{dir === 'in' ? t("Kompaniyaning boshqa kirimi — hujjat biriktirilmaydi") : t("Kompaniyaning o'z xarajati — hujjat biriktirilmaydi")}</div> : !v.counterparty ? <div className="empty">{t("Kontragentni tanlang — uning to'lanmagan hujjatlari chiqadi")}</div> : !docs.data ? <Loading error={docs.error} /> : (
+        {isEmp ? <div className="empty">{t("Xodimga ish haqi — hujjat biriktirilmaydi")}</div> : isCo ? <div className="empty">{v.order || v.sale || v.stock_doc ? t("Kompaniyaning o'z xarajati — quyidagi hujjatga bog'langan") : dir === 'in' ? t("Kompaniyaning boshqa kirimi — hujjat biriktirilmaydi") : t("Kompaniyaning o'z xarajati — hujjat biriktirilmaydi")}</div> : !v.counterparty ? <div className="empty">{t("Kontragentni tanlang — uning to'lanmagan hujjatlari chiqadi")}</div> : !docs.data ? <Loading error={docs.error} /> : (
           <div className="table-wrap">
             <table className="t">
               <thead><tr><th style={{ width: 40 }} /><th>{t('Hujjat')}</th><th>{t('Sana')}</th><th className="num">{t('Summa')}</th><th className="num">{t("To'langan")}</th><th className="num">{t("To'lanmagan")}</th>{!item && <th className="num" style={{ width: 170 }}>{t("Shu to'lovdan")}</th>}</tr></thead>

@@ -153,6 +153,14 @@ def error_text(e, labels=None):
 
 
 ID_COL = Col("id", "ID (o'zgartirmang)", aliases=("ID",))
+PREVIEW_ROWS = 8  # moslashtirish oynasida ko'rsatiladigan namunaviy qatorlar
+
+
+def col_hint(c):
+    """Ustun qanday yoziladi (shablon izohi va moslashtirish oynasi uchun)."""
+    if c.choices:
+        return ", ".join(str(x[1]) for x in c.choices)
+    return {"num": "son", "bool": "Ha / Yo'q", "date": "kk.oo.yyyy", "list": "bir nechta bo'lsa — ; bilan"}.get(c.kind, "")
 
 
 def record_id(obj):
@@ -166,12 +174,18 @@ class Table:
     """Ma'lumotnoma jadvali. Voris: title, name, columns(), values(obj), fetch(pk), find(row), create(row), update(obj, diff)."""
 
     title = name = ""
+    # qidirish kaliti (MoySklad "Искать по"): [(kalit, nomi)]; "auto" — find() tartibi
+    match_keys = [("auto", "Avtomatik")]
+    match_norm = {}  # kalit → solishtirish uchun tozalash funksiyasi (masalan, STIR — faqat raqamlar)
 
     def __init__(self, request):
         self.request = request
         self.load()
         self.cols = [*self.columns(), ID_COL]
         self.ids = {}
+        self.by = {}
+        self.match = "auto"
+        self.allow_create = True
 
     def load(self):
         """Guruh, holat, narx turi kabi ma'lumotnomalar (xato qatordan keyin qayta yuklanadi)."""
@@ -211,12 +225,7 @@ class Table:
         from apps.warehouse.excel import xlsx_response
 
         cols = [c for c in self.cols if not c.info and c is not ID_COL]
-        help_rows = []
-        for c in cols:
-            text = {"num": "son", "bool": "Ha / Yo'q", "date": "kk.oo.yyyy", "list": "bir nechta bo'lsa — ; bilan"}.get(c.kind, "")
-            if c.choices:
-                text = ", ".join(str(x[1]) for x in c.choices)
-            help_rows.append([c.header, "ha" if c.required else "", text])
+        help_rows = [[c.header, "ha" if c.required else "", col_hint(c)] for c in cols]
         return xlsx_response([
             ("Import", [c.header + ("*" if c.required else "") for c in cols], [], None),
             ("Izoh", ["Ustun", "Majburiy", "Qanday yoziladi"], [*help_rows, [], *[[x] for x in self.notes()]], None),
@@ -226,32 +235,110 @@ class Table:
         return ["Bo'sh katak mavjud qiymatni o'zgartirmaydi.", "Keraksiz ustunlarni o'chirib tashlash mumkin."]
 
     # --- import
-    def read(self, upload):
-        from apps.warehouse.excel import read_table
-
-        rows = [(n, r) for n, r in enumerate(read_table(upload), start=1) if any(cell_text(c) for c in r)]
-        if not rows:
-            raise ValueError("Fayl bo'sh")
-        if len(rows) > MAX_ROWS + 1:
-            raise ValueError(f"Faylda {len(rows) - 1} qator bor. Bir martada {MAX_ROWS} tagacha yuklang")
+    def auto_map(self, header):
+        """Sarlavha nomlari bo'yicha ustun → maydon (taniganlari)."""
         names = {}
         for c in self.cols:
             for x in (c.header, *c.aliases):
                 names.setdefault(norm(x), c)
-        head, used, unknown = {}, set(), []
-        for i, h in enumerate(rows[0][1]):
-            if not cell_text(h):
-                continue
-            c = names.get(norm(h))
-            if c is None:
-                unknown.append(cell_text(h))
-            elif not c.info and c.key not in used:
+        head, used = {}, set()
+        for i, h in enumerate(header):
+            c = names.get(norm(h)) if cell_text(h) else None
+            if c is not None and not c.info and c.key not in used:
                 head[i] = c
                 used.add(c.key)
-        missing = [c.header for c in self.cols if c.required and c.key not in used]
-        if missing:
-            raise ValueError(f"Ustun topilmadi: {', '.join(missing)}. Birinchi qatorda ustun nomlari bo'lsin (shablonni yuklab oling)")
-        return rows[1:], head, unknown
+        return head
+
+    def guess_header(self, raw, filled):
+        """Sarlavha qatori: boshidagi 20 qatordan eng ko'p ustun nomi tanilgani; bo'lmasa — kamida 2 katagi to'lgan birinchi qator
+        (fayl tepasidagi "Prays-list 2026" kabi sarlavha matni o'tkazib yuboriladi)."""
+        def score(n):
+            row = raw[n - 1]
+            return (len(self.auto_map(row)), sum(1 for c in row if cell_text(c)) >= 2, -n)
+        return max(filled[:20], key=score)
+
+    def _sheet(self, upload, opts):
+        """Tanlangan varaq: (varaqlar nomi, sarlavha qatori raqami, sarlavha, [(qator raqami, kataklar)])."""
+        from apps.warehouse.excel import read_book
+
+        book = read_book(upload)
+        si = int(opts.get("sheet") or 0)
+        if not 0 <= si < len(book):
+            raise ValueError("Bunday varaq yo'q")
+        raw = book[si][1]
+        filled = [n for n, r in enumerate(raw, start=1) if any(cell_text(c) for c in r)]
+        if not filled:
+            raise ValueError("Fayl bo'sh" if len(book) == 1 else f"\"{book[si][0]}\" varag'i bo'sh")
+        hr = int(opts.get("header_row") or self.guess_header(raw, filled))
+        if not 1 <= hr <= len(raw) or not any(cell_text(c) for c in raw[hr - 1]):
+            raise ValueError(f"{hr}-qator bo'sh — sarlavha qatorini to'g'ri ko'rsating")
+        rows = [(n, raw[n - 1]) for n in filled if n > hr]
+        if len(rows) > MAX_ROWS:
+            raise ValueError(f"Faylda {len(rows)} qator bor. Bir martada {MAX_ROWS} tagacha yuklang")
+        return [n for n, _r in book], si, hr, list(raw[hr - 1]), rows
+
+    def read(self, upload, opts=None):
+        """→ (qatorlar, {ustun: Col}, tanilmagan sarlavhalar). opts: sheet, header_row, mapping {maydon: ustun}."""
+        opts = opts or {}
+        _names, _si, _hr, header, rows = self._sheet(upload, opts)
+        width = max([len(header), *(len(r) for _n, r in rows)])
+        mapping = opts.get("mapping")
+        if mapping is None:
+            head = self.auto_map(header)
+        else:
+            fields = {c.key: c for c in self.cols if not c.info}
+            head = {}
+            for key, idx in mapping.items():
+                if key not in fields or idx in (None, "", -1, "-1"):
+                    continue
+                idx = int(idx)
+                if not 0 <= idx < width:
+                    raise ValueError("Tanlangan ustun faylda yo'q")
+                if idx in head:
+                    raise ValueError(f"Bitta ustun ikki maydonga tanlangan: {head[idx].header} va {fields[key].header}")
+                head[idx] = fields[key]
+            if not head:
+                raise ValueError("Hech bir ustun maydonga moslanmagan")
+        used = {c.key for c in head.values()}
+        unknown = [cell_text(h) or f"{i + 1}-ustun" for i, h in enumerate(header) if i not in head and cell_text(h)]
+        if self.allow_create:
+            missing = [c.header for c in self.cols if c.required and c.key not in used]
+            if missing:
+                raise ValueError(f"Majburiy maydon uchun ustun tanlanmagan: {', '.join(missing)}"
+                                 + ("" if mapping is not None else ". Birinchi qatorda ustun nomlari bo'lsin (shablonni yuklab oling)"))
+        if self.match != "auto" and self.match not in used:
+            label = dict(self.match_keys).get(self.match, self.match)
+            raise ValueError(f"Qidirish \"{label}\" bo'yicha — shu maydon uchun ustun tanlang")
+        return rows, head, unknown
+
+    def inspect(self, upload, opts=None):
+        """Faylni to'liq ochib ko'rsatish (MoySklad "Сопоставление полей"): varaqlar, ustunlar, namunaviy qatorlar,
+        avtomatik moslash taklifi va maydonlar ro'yxati."""
+        names, si, hr, header, rows = self._sheet(upload, opts or {})
+        width = max([len(header), *(len(r) for _n, r in rows[:PREVIEW_ROWS])])
+        auto = self.auto_map(header)
+        pad = lambda r: [cell_text(r[i]) if i < len(r) else "" for i in range(width)]  # noqa: E731
+        return {
+            "sheets": names, "sheet": si, "header_row": hr, "total": len(rows),
+            "columns": [{"index": i, "header": cell_text(header[i]) if i < len(header) else "",
+                         "field": auto[i].key if i in auto else None} for i in range(width)],
+            "preview": [{"row": n, "cells": pad(r)} for n, r in rows[:PREVIEW_ROWS]],
+            "fields": [{"key": c.key, "header": c.header, "kind": c.kind, "required": c.required, "hint": col_hint(c)}
+                       for c in self.cols if not c.info],
+            "match_keys": [list(x) for x in self.match_keys],
+        }
+
+    def find_by(self, key, row):
+        """Tanlangan bitta maydon bo'yicha qidirish."""
+        clean = self.match_norm.get(key, norm)
+        value = clean(row.get(key))
+        if not value:
+            return None
+        found = list(self.by.get(key, {}).get(value, {}).values())
+        if len(found) > 1:
+            label = dict(self.match_keys).get(key, key)
+            raise ValueError(f"{label} \"{row.get(key)}\" bo'lgan {len(found)} ta yozuv bor — qaysi biri ekani noma'lum")
+        return found[0] if found else None
 
     def process(self, cells, head, update):
         row = {}
@@ -261,7 +348,9 @@ class Table:
                 row[c.key] = v
         self.clean(row)
         obj = self.ids.get(row.pop("id", None))  # o'zimiz eksport qilgan fayl — nomi yoki telefoni o'zgarsa ham shu yozuv
-        obj = self.current = obj or self.find(row)
+        obj = self.current = obj or (self.find(row) if self.match == "auto" else self.find_by(self.match, row))
+        if obj is None and not self.allow_create:
+            return "new_skip", None, []
         if obj is None:
             for c in self.cols:
                 if c.required and c.key not in row:
@@ -282,11 +371,12 @@ class Table:
         after = self.values(obj)
         return "update", obj, [[by_key[k].header, show(by_key[k], before.get(k)), show(by_key[k], after.get(k))] for k in diff]
 
-    def run(self, upload, commit, update):
-        rows, head, unknown = self.read(upload)
+    def run(self, upload, commit, update, opts=None):
+        rows, head, unknown = self.read(upload, opts)
         self.seen = set()
         labels = {c.key.removeprefix("x_"): c.header for c in self.cols}
-        out = {"create": 0, "update": 0, "same": 0, "skip": 0, "errors": [], "rows": [], "unknown": unknown, "saved": commit}
+        out = {"create": 0, "update": 0, "same": 0, "skip": 0, "new_skip": 0, "errors": [], "rows": [], "unknown": unknown, "saved": commit,
+               "mapped": [c.header for _i, c in sorted(head.items())]}
         # bir xil ma'lumotni ikki kishi birdan import qilsa, navbat bilan yozilsin (takror yozuv bo'lmasin)
         with numbering(f"import_{self.name}"):
             self.build_index([({c.key: cells[i] for i, c in head.items() if i < len(cells)}) for _n, cells in rows])
@@ -300,6 +390,9 @@ class Table:
                     self.load()  # bekor bo'lgan qatorda yaratilgan guruh va boshqalar esdan chiqsin
                     if self.current is not None:
                         self.index(self.fetch(self.current.pk))
+                    continue
+                if obj is None:  # yangi yozuv, lekin "yangilarini qo'shish" o'chirilgan
+                    out[action] += 1
                     continue
                 self.seen.add(obj.pk)
                 if action in ("create", "update"):
@@ -338,21 +431,68 @@ class ImportExportMixin:
         self._need("import")
         return self.table_class(request).template()
 
-    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser])
-    def import_file(self, request):
-        """Fayl (file), commit=1 — saqlash (aks holda faqat tekshirish), update=0 — mavjudlariga tegmaslik."""
-        self._need("import")
-        f = request.FILES.get("file")
+    def _import_opts(self, table):
+        """So'rovdagi import sozlamalari: sheet, header_row, mapping (JSON), match, create."""
+        import json
+
+        d = self.request.data
+        opts = {}
+        try:
+            if d.get("sheet") not in (None, ""):
+                opts["sheet"] = int(d["sheet"])
+            if d.get("header_row") not in (None, ""):
+                opts["header_row"] = int(d["header_row"])
+            if d.get("mapping"):
+                m = json.loads(d["mapping"])
+                if not isinstance(m, dict):
+                    raise ValueError
+                opts["mapping"] = m
+        except (TypeError, ValueError):
+            raise serializers.ValidationError({"detail": "Import sozlamalari noto'g'ri"})
+        match = d.get("match") or "auto"
+        if match not in dict(table.match_keys):
+            raise serializers.ValidationError({"detail": "Qidirish maydoni noto'g'ri"})
+        table.match = match
+        table.allow_create = d.get("create") != "0" and self.request.user.can(self.module, "create")
+        return opts
+
+    def _upload(self):
+        f = self.request.FILES.get("file")
         if not f:
             raise serializers.ValidationError({"detail": "Fayl tanlanmagan"})
         if f.size > 5 * 1024 * 1024:
             raise serializers.ValidationError({"detail": "Fayl juda katta (5 MB gacha)"})
-        update = request.data.get("update") != "0" and request.user.can(self.module, "edit")
+        return f
+
+    @staticmethod
+    def _bad_file(e):
+        msg = str(e) if isinstance(e, ValueError) else "fayl buzilgan yoki Excel fayli emas"
+        return serializers.ValidationError({"detail": f"Faylni o'qib bo'lmadi: {msg}"})
+
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser])
+    def import_inspect(self, request):
+        """Faylni ochib ko'rsatish: varaqlar, ustunlar, namunaviy qatorlar va avtomatik moslash (sheet, header_row)."""
+        self._need("import")
+        f = self._upload()
+        table = self.table_class(request)
+        opts = self._import_opts(table)
         try:
-            table = self.table_class(request)
-            table.read(f)
+            return Response(table.inspect(f, opts))
+        except Exception as e:  # noqa: BLE001
+            raise self._bad_file(e)
+
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser])
+    def import_file(self, request):
+        """Fayl (file), commit=1 — saqlash (aks holda faqat tekshirish), update=0 — mavjudlariga tegmaslik,
+        create=0 — yangilarini qo'shmaslik, mapping={maydon: ustun}, sheet, header_row, match — qidirish maydoni."""
+        self._need("import")
+        f = self._upload()
+        update = request.data.get("update") != "0" and request.user.can(self.module, "edit")
+        table = self.table_class(request)
+        opts = self._import_opts(table)
+        try:
+            table.read(f, opts)
             f.seek(0)
         except Exception as e:  # noqa: BLE001 — buzilgan yoki boshqa turdagi fayl
-            msg = str(e) if isinstance(e, ValueError) else "fayl buzilgan yoki Excel fayli emas"
-            raise serializers.ValidationError({"detail": f"Faylni o'qib bo'lmadi: {msg}"})
-        return Response(table.run(f, request.data.get("commit") == "1", update))
+            raise self._bad_file(e)
+        return Response(table.run(f, request.data.get("commit") == "1", update, opts))

@@ -269,7 +269,7 @@ function Products({ user }) {
         {canEdit(user, 'products.groups') && <button className="btn" onClick={() => setGroupForm({ item: null })}><Icon name="plus" size={16} /> {t('Guruh')}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((s) => !s)}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <span className="grow" />
-        {canDo(user, 'products', 'import') && <ImportMenu url="/warehouse/products/" name="tovarlar" canUpdate={canEdit(user, 'products')} onDone={reload} />}
+        {canDo(user, 'products', 'import') && <ImportMenu url="/warehouse/products/" name="tovarlar" canUpdate={canEdit(user, 'products')} canCreate={canCreate(user, 'products')} onDone={reload} />}
         {canDo(user, 'products', 'export') && <ExportMenu url="/warehouse/products/" name="tovarlar" params={q} />}
         <div className="psearch" style={{ maxWidth: 340, minWidth: 220 }}>
           <Icon name="search" size={16} className="psearch-ic" />

@@ -130,7 +130,7 @@ export default function CounterpartiesPage() {
           <div className="page-sub">{t('Mijozlar, yetkazuvchilar, dilerlar — guruhlar bo\'yicha')}</div>
         </div>
         <span className="grow" />
-        {canDo(user, 'counterparties', 'import') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')}
+        {canDo(user, 'counterparties', 'import') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')} canCreate={canCreate(user, 'counterparties')}
           onDone={() => setStamp((s) => s + 1)} />}
         {canDo(user, 'counterparties', 'export') && <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />}
         {canEdit(user, 'counterparties.groups') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}

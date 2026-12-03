@@ -811,6 +811,23 @@ table.t.prof-t td, table.t.prof-t th { padding-left: 7px; padding-right: 7px; }
 .imp-rows { max-height: 300px; overflow: auto; margin-top: 12px; box-shadow: none; }
 .imp-rows td { white-space: normal; overflow-wrap: anywhere; }
 .doc-import-err { max-height: 220px; overflow: auto; margin: 8px 0 0; padding-left: 18px; color: var(--red); font-size: 13px; }
+.imp-file { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.imp-steps { margin-left: auto; }
+.imp-opts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin: 0 0 10px; }
+.imp-opts > label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-2); }
+.imp-opts select, .imp-opts input[type=number] { height: 34px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 4px 8px; background: var(--input-bg); color: var(--text); font: inherit; }
+.imp-checks { display: flex; gap: 14px; flex-wrap: wrap; padding-bottom: 6px; }
+.imp-grid { max-height: 380px; overflow: auto; box-shadow: none; }
+.imp-grid table { width: max-content; min-width: 100%; }
+.imp-grid th, .imp-grid td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-grid .imp-map-row th { position: sticky; top: 0; z-index: 2; background: var(--surface-2, var(--surface)); padding: 6px; text-transform: none; letter-spacing: 0; }
+.imp-grid .imp-map-row select { width: 100%; min-width: 150px; height: 32px; border: 1px solid var(--border-strong); border-radius: 7px; padding: 2px 6px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; }
+.imp-grid .imp-map-row th.on select { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.imp-grid .imp-head-row th { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text); }
+.imp-grid th.on, .imp-grid td.on { background: color-mix(in srgb, var(--primary) 5%, transparent); }
+.imp-grid td.off { color: var(--muted); }
+.imp-grid .imp-rn { width: 44px; min-width: 44px; text-align: right; color: var(--muted); position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.imp-status { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
 /* Valyutalar: asosiy (hisob) valyuta */
 .base-cur { display: flex; align-items: center; gap: 18px; padding: 14px 18px; margin-bottom: 14px; }
 .base-cur > div { flex: 1; }

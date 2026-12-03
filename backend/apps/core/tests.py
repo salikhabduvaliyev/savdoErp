@@ -3460,6 +3460,56 @@ class ImportExportTests(Base):
         self.assertIn("Vali Group", self.api.get(url + "export_file/", {"fmt": "csv"}).content.decode("utf-8-sig"))
         self.assertEqual(self.sheet(self.api.get(url + "import_template/"))[0][0], "Nomi*")
 
+    def test_import_mapping(self):
+        """MoySklad uslubi: fayl ochib ko'rsatiladi, ustunlar qo'lda moslanadi, varaq/sarlavha qatori, qidirish kaliti tanlanadi."""
+        import io
+        import json
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+
+        from apps.warehouse.models import Material
+
+        def book(*sheets):
+            wb = Workbook()
+            wb.remove(wb.active)
+            for title, rows in sheets:
+                ws = wb.create_sheet(title)
+                for r in rows:
+                    ws.append(r)
+            buf = io.BytesIO()
+            wb.save(buf)
+            return buf.getvalue()
+
+        url = "/api/warehouse/products/"
+        data = book(("Bo'sh", [["izoh"]]),
+                    ("Narxlar", [["Prays-list 2026"], [], ["Mahsulot nomi", "Ichki kod", "Narxi (so'm)", "Keraksiz"],
+                                 ["Profil A", "A-1", 15000, "x"], ["Profil B", "B-2", 22000, "y"]]))
+        post = lambda action, **d: self.api.post(f"{url}{action}/", {"file": SimpleUploadedFile("p.xlsx", data), **d}, format="multipart")  # noqa: E731
+        r = post("import_inspect", sheet="1", header_row="3").json()
+        self.assertEqual((r["sheets"], r["sheet"], r["header_row"], r["total"]), (["Bo'sh", "Narxlar"], 1, 3, 2))
+        self.assertEqual([c["header"] for c in r["columns"]], ["Mahsulot nomi", "Ichki kod", "Narxi (so'm)", "Keraksiz"])
+        self.assertEqual(r["preview"][0], {"row": 4, "cells": ["Profil A", "A-1", "15000", "x"]})
+        self.assertTrue(any(f["key"] == "name" and f["required"] for f in r["fields"]))
+        self.assertIn(["sku", "Artikul"], r["match_keys"])
+        # tanilmagan sarlavhalar — qo'lda moslash
+        mapping = json.dumps({"name": 0, "sku": 1, "purchase_price": 2})
+        r = post("import_file", sheet="1", header_row="3", mapping=mapping, commit="1").json()
+        self.assertEqual((r["create"], r["errors_count"], r["unknown"]), (2, 0, ["Keraksiz"]))
+        self.assertEqual(Material.objects.get(sku="A-1").purchase_price, 15000)
+        # bitta ustun ikki maydonga — xato; majburiy maydonsiz — xato
+        self.assertEqual(post("import_file", sheet="1", header_row="3", mapping=json.dumps({"name": 0, "sku": 0})).status_code, 400)
+        self.assertEqual(post("import_file", sheet="1", header_row="3", mapping=json.dumps({"sku": 1})).status_code, 400)
+        # artikul bo'yicha qidirish: nomi o'zgargan bo'lsa ham shu tovar yangilanadi; yangilarini qo'shmaslik
+        data = book(("S", [["Nom", "Art", "Narx"], ["Profil A yangi", "A-1", 16000], ["Profil C", "C-3", 1000]]))
+        r = post("import_file", mapping=json.dumps({"name": 0, "sku": 1, "purchase_price": 2}), match="sku", create="0", commit="1").json()
+        self.assertEqual((r["update"], r["create"], r["new_skip"]), (1, 0, 1))
+        a = Material.objects.get(sku="A-1")
+        self.assertEqual((a.name, a.purchase_price), ("Profil A yangi", 16000))
+        self.assertFalse(Material.objects.filter(sku="C-3").exists())
+        # qidirish maydoni moslanmagan bo'lsa — xato
+        self.assertEqual(post("import_file", mapping=json.dumps({"name": 0}), match="sku").status_code, 400)
+
     def test_debt_export(self):
         Order.objects.create(client=Counterparty.objects.create(name="Qarzdor"), currency="UZS", amount=70000, plan_date=T)
         out = self.sheet(self.api.get("/api/crm/counterparties/export_file/", {"debt": "1"}))

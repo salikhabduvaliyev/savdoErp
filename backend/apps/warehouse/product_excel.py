@@ -21,6 +21,8 @@ def fix_code(v):
 
 class ProductTable(Table):
     title, name = "Tovarlar va xizmatlar", "tovarlar"
+    match_keys = [("auto", "Avtomatik: kod → shtrix-kod → artikul → nomi"), ("code", "Kod"), ("barcode", "Shtrix-kod"),
+                  ("sku", "Artikul"), ("name", "Nomi")]
 
     def load(self):
         from apps.crm.models import Counterparty
@@ -43,14 +45,14 @@ class ProductTable(Table):
             Col("code", "Kod", aliases=("Код", "Code")),
             Col("sku", "Artikul", aliases=("Артикул", "SKU")),
             Col("barcode", "Shtrix-kod", aliases=("Штрих-код", "Штрихкод", "Shtrix kod", "Barcode")),
-            Col("name", "Nomi", aliases=("Номи", "Tovar", "Товар", "Наименование", "Название", "Name"), required=True),
+            Col("name", "Nomi", aliases=("Номи", "Tovar", "Товар", "Наименование", "Название", "Name", "Mahsulot", "Mahsulot nomi", "Tovar nomi", "Маҳсулот", "Номенклатура"), required=True),
             Col("type", "Turi", "choice", ("Тури", "Тип"),
                 [("goods", "Tovar (qayta sotish)", "Tovar", "Товар"),
                  ("product", "Tayyor mahsulot", "Mahsulot", "Тайёр маҳсулот", "Готовая продукция"),
                  ("raw", "Xomashyo / material", "Xomashyo", "Material", "Хомашё", "Материал", "Сырьё", "Сырье"),
                  ("service", "Xizmat", "Хизмат", "Услуга")]),
             Col("group", "Guruh", aliases=("Гуруҳ", "Группа", "Группы")),
-            Col("unit", "Birlik", "choice", ("Бирлик", "Единица измерения", "Ед. изм.", "Ед.изм."),
+            Col("unit", "Birlik", "choice", ("Бирлик", "Единица измерения", "Ед. изм.", "Ед.изм.", "O'lchov", "O'lchov birligi", "Ўлчов", "Ўлчов бирлиги"),
                 [("pcs", "dona", "дона", "шт", "шт.", "штук"), ("m", "m", "м", "metr", "метр"), ("m2", "m²", "м²", "м2", "kv", "кв", "kv.m", "кв.м"),
                  ("kg", "kg", "кг"), ("set", "to'plam", "тўплам", "komplekt", "комплект", "компл")]),
             Col("purchase_price", "Xarid narxi", "num", ("Харид нархи", "Kirim narxi", "Кирим нархи", "Закупочная цена", "Цена закупки")),

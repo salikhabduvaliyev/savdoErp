@@ -243,7 +243,7 @@ class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """Tovarlar (nomenklatura). ?type=raw,product  ?for_sale=1 (xomashyosiz)"""
 
     table_class = ProductTable
-    action_perms = {"import_file": "import", "import_template": "import", "export_file": "export"}
+    action_perms = {"import_file": "import", "import_inspect": "import", "import_template": "import", "export_file": "export"}
     serializer_class = ProductSerializer
     search_fields = ["name", "sku", "barcode", "code"]
     filterset_fields = ["currency", "is_active", "supplier"]

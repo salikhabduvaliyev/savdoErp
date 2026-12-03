@@ -100,7 +100,7 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
     """?role=client|supplier  ?with_debt=1"""
 
     table_class = CounterpartyTable
-    action_perms = {"import_file": "import", "import_template": "import", "export_file": "export",
+    action_perms = {"import_file": "import", "import_inspect": "import", "import_template": "import", "export_file": "export",
                     "card": "counterparties:view", "retrieve": "counterparties:view"}
     serializer_class = CounterpartySerializer
     module = "counterparties"

@@ -109,21 +109,28 @@ def _num(v):
         raise ValueError(f"'{v}' — son emas")
 
 
-def read_table(upload):
-    """Faylni o'qiydi: [[cell, ...], ...] (birinchi qator — sarlavha)."""
+def read_book(upload):
+    """Faylning hamma varaqlari: [(nomi, [[cell, ...], ...]), ...]. CSV — bitta varaq."""
     name = (upload.name or "").lower()
     data = upload.read()
     if name.endswith(".csv"):
         text = data.decode("utf-8-sig", errors="replace")
         delim = ";" if text.count(";") >= text.count(",") else ","
-        return [row for row in csv.reader(io.StringIO(text), delimiter=delim)]
+        return [("CSV", [row for row in csv.reader(io.StringIO(text), delimiter=delim)])]
     if name.endswith((".xlsx", ".xlsm")):
         from openpyxl import load_workbook
 
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        ws = wb.worksheets[0]
-        return [list(r) for r in ws.iter_rows(values_only=True)]
+        return [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
     raise ValueError("Faqat .xlsx yoki .csv fayl qabul qilinadi")
+
+
+def read_table(upload, sheet=0):
+    """Faylni o'qiydi: [[cell, ...], ...] (birinchi qator — sarlavha)."""
+    book = read_book(upload)
+    if not 0 <= sheet < len(book):
+        raise ValueError("Bunday varaq yo'q")
+    return book[sheet][1]
 
 
 def parse_items(upload, materials_qs, with_price=True):

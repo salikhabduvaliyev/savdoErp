@@ -12,6 +12,8 @@ digits = lambda v: re.sub(r"\D", "", cell_text(v))  # noqa: E731
 
 class CounterpartyTable(Table):
     title, name = "Kontragentlar", "kontragentlar"
+    match_keys = [("auto", "Avtomatik: kod → STIR → nomi va telefoni"), ("code", "Kod"), ("inn", "STIR"), ("name", "Nomi")]
+    match_norm = {"inn": digits}
 
     def load(self):
         from apps.warehouse.models import PriceType

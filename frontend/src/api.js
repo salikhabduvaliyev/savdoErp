@@ -38,15 +38,19 @@ api.interceptors.request.use((config) => {
   const b = branchStore.get()
   if (b) config.headers['X-Branch'] = b
   config.headers['Accept-Language'] = getLang() === 'ru' ? 'ru' : 'uz' // server xabarlari tanlangan tilda
-
+  if (isWrite(config)) window.dispatchEvent(new Event('erp:saving'))
   return config
 })
 
+// yozish so'rovlari (sozlama/prefs emas) — saqlanmagan o'zgarishlar himoyasi uchun (LeaveGuard)
+const isWrite = (c) => c && /^(post|put|patch|delete)$/i.test(c.method || '') && !/\/prefs\/|\/auth\/(refresh|login)/.test(c.url || '')
+
 let refreshing = null
 api.interceptors.response.use(
-  (r) => r,
+  (r) => { if (isWrite(r.config)) window.dispatchEvent(new Event('erp:saved')); return r },
   async (error) => {
     const original = error.config
+    if (isWrite(original) && error.response?.status !== 401) window.dispatchEvent(new Event('erp:save-failed'))
     if (error.response?.status === 402 && !window.location.pathname.startsWith('/expired')) {
       window.dispatchEvent(new Event('erp:expired'))
     }

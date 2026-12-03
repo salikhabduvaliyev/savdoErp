@@ -2020,5 +2020,15 @@
   "Shu yil": "Этот год",
   "Tez tanlash": "Быстрый выбор",
   "Davrsiz (hammasi)": "Без периода (все)",
-  "gacha": "по"
+  "gacha": "по",
+  "O'zgarishlar saqlanmagan": "Изменения не сохранены",
+  "Kiritgan ma'lumotlaringiz hali saqlanmagan. Ular bilan nima qilamiz?": "Введённые данные ещё не сохранены. Что с ними сделать?",
+  "Hozir saqlab bo'lmaydi — to'ldirilmagan: {f}. Qolib to'ldiring yoki saqlamasdan chiqing.": "Сейчас сохранить нельзя — не заполнено: {f}. Останьтесь и заполните или выйдите без сохранения.",
+  "Hozir saqlab bo'lmaydi — majburiy maydonlar to'ldirilmagan. Qolib to'ldiring yoki saqlamasdan chiqing.": "Сейчас сохранить нельзя — не заполнены обязательные поля. Останьтесь и заполните или выйдите без сохранения.",
+  "Qolish": "Остаться",
+  "Saqlamasdan chiqish": "Выйти без сохранения",
+  "kompaniya": "организация",
+  "kompaniyaning o'zi": "своя организация",
+  "Kompaniyaning boshqa kirimi — hujjat biriktirilmaydi": "Прочий доход организации — документ не привязывается",
+  "Kompaniyaning o'z xarajati — hujjat biriktirilmaydi": "Собственный расход организации — документ не привязывается"
 }

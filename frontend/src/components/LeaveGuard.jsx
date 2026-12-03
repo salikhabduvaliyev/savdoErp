@@ -1,0 +1,195 @@
+// Saqlanmagan o'zgarishlar himoyasi (MoySklad: "Сохранить изменения?").
+// Har bir to'liq sahifa / modal forma ro'yxatga yoziladi. Foydalanuvchi birinchi marta tegganda
+// formadagi qiymatlar (input, textarea, select, tanlov maydonlari) eslab qolinadi; chiqishda
+// (Yopish/Bekor/Orqaga, Esc, brauzer orqaga, menyu havolasi, sahifani yopish) farq bo'lsa so'raladi:
+// Saqlash · Saqlamasdan chiqish · Qolish.
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { t } from '../i18n'
+
+const stack = [] // ochiq formalar, oxirgisi — eng ustidagi
+
+/** Formadagi qiymatlar "rasmi" — ikki holatni solishtirish uchun */
+function snapshot(el) {
+  const parts = []
+  el.querySelectorAll('input, textarea, select, .ss').forEach((n) => {
+    if (n.closest('[data-nodirty], .psearch')) return
+    if (n.classList.contains('ss')) { parts.push(n.classList.contains('open') ? '' : (n.querySelector('.ss-btn, .mp-chips')?.textContent ?? n.textContent)); return }
+    if (n.closest('.ss')) return // tanlov maydonidagi qidiruv
+    if (n.tagName === 'INPUT') {
+      if (['search', 'button', 'submit', 'file', 'hidden'].includes(n.type)) return
+      parts.push(n.type === 'checkbox' || n.type === 'radio' ? (n.checked ? '1' : '0') : n.value)
+    } else parts.push(n.value)
+  })
+  return parts.length + '\u0001' + parts.join('\u0001')
+}
+
+const dirtyOf = (g) => g.base !== null && g.el.isConnected && snapshot(g.el) !== g.base
+
+/** Formaning "Saqlash" tugmasi (asboblar paneli yoki forma oxiri) */
+function saveButton(el) {
+  return el.querySelector('.doc-toolbar .btn.primary, .form-actions .btn.primary, .form-actions button[type=submit], button[type=submit]')
+}
+
+/** To'ldirilmagan majburiy maydonlar nomi (yulduzchali DocField / Field) */
+function missingFields(el) {
+  const out = []
+  el.querySelectorAll('.doc-field').forEach((f) => {
+    const lab = f.querySelector(':scope > label')
+    if (!lab?.querySelector('.req')) return
+    const box = f.querySelector('.doc-field-input')
+    const ph = box?.querySelector('.ss-btn .ss-ph')
+    const inp = box?.querySelector('input:not([type=checkbox]):not([type=radio]), select, textarea')
+    if (ph || (!box?.querySelector('.ss-btn') && inp && !String(inp.value).trim()) || (inp && inp.inputMode === 'decimal' && !(Number(String(inp.value).replace(/\s/g, '')) > 0))) out.push(lab.textContent.replace('*', '').trim())
+  })
+  return out
+}
+
+/* ---------- so'rov oynasi */
+function Ask({ canSave, missing = [], done }) {
+  const saveRef = useRef(null)
+  const stayRef = useRef(null)
+  useEffect(() => {
+    (canSave ? saveRef : stayRef).current?.focus()
+    const h = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done('stay') } }
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
+  }, [canSave, done])
+  return (
+    <div className="modal-back confirm-back" onMouseDown={(e) => e.target === e.currentTarget && done('stay')}>
+      <div className="modal confirm-box leave-box" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
+        <h3 id="leave-title">{t("O'zgarishlar saqlanmagan")}</h3>
+        <p id="leave-text" className="muted">{t("Kiritgan ma'lumotlaringiz hali saqlanmagan. Ular bilan nima qilamiz?")}</p>
+        {!canSave && <p className="small warn-text">{missing.length
+          ? t("Hozir saqlab bo'lmaydi — to'ldirilmagan: {f}. Qolib to'ldiring yoki saqlamasdan chiqing.", { f: missing.join(', ') })
+          : t("Hozir saqlab bo'lmaydi — majburiy maydonlar to'ldirilmagan. Qolib to'ldiring yoki saqlamasdan chiqing.")}</p>}
+        <div className="form-actions">
+          <button type="button" ref={stayRef} className="btn" onClick={() => done('stay')}>{t('Qolish')}</button>
+          <button type="button" className="btn danger-ghost" onClick={() => done('discard')}>{t('Saqlamasdan chiqish')}</button>
+          <button type="button" ref={saveRef} className="btn primary" disabled={!canSave} onClick={() => done('save')}>{t('Saqlash')}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+let asking = null
+function ask(canSave, missing) {
+  if (asking) return asking
+  asking = new Promise((resolve) => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const done = (v) => { root.unmount(); host.remove(); asking = null; resolve(v) }
+    root.render(<Ask canSave={canSave} missing={missing} done={done} />)
+  })
+  return asking
+}
+
+/** Saqlash tugmasini bosib natijani kutadi: true — saqlandi */
+function saveAndWait(g) {
+  const btn = saveButton(g.el)
+  if (!btn || btn.disabled) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    let started = false
+    const fin = (ok) => {
+      clearTimeout(idle); clearTimeout(limit)
+      window.removeEventListener('erp:saving', onStart); window.removeEventListener('erp:saved', onOk); window.removeEventListener('erp:save-failed', onBad)
+      resolve(ok)
+    }
+    const onStart = () => { started = true }
+    const onOk = () => fin(true)
+    const onBad = () => fin(false)
+    window.addEventListener('erp:saving', onStart)
+    window.addEventListener('erp:saved', onOk)
+    window.addEventListener('erp:save-failed', onBad)
+    const idle = setTimeout(() => { if (!started) fin(false) }, 1500) // tekshiruvdan o'tmadi — so'rov ketmadi
+    const limit = setTimeout(() => fin(false), 30000)
+    btn.click()
+  })
+}
+
+/** Chiqish mumkinmi? (kerak bo'lsa so'raydi va saqlaydi) */
+async function mayLeave(g) {
+  if (!dirtyOf(g)) return true
+  const btn = saveButton(g.el)
+  const canSave = !!btn && !btn.disabled
+  const ans = await ask(canSave, canSave ? [] : missingFields(g.el))
+  if (ans === 'discard') { g.base = null; return true }
+  if (ans === 'save') {
+    const ok = await saveAndWait(g)
+    if (ok) g.base = null
+    return ok
+  }
+  return false
+}
+
+/* ---------- global: menyu havolalari, sahifani yopish */
+const CLOSE_WORDS = () => new Set(['Yopish', 'Bekor', 'Bekor qilish', 'Orqaga'].map((w) => t(w)))
+let bypass = false
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', async (e) => {
+    if (bypass || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const a = e.target.closest?.('a[href]')
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return
+    const g = [...stack].reverse().find(dirtyOf)
+    if (!g) return
+    e.preventDefault(); e.stopPropagation()
+    if (await mayLeave(g)) { bypass = true; try { a.click() } finally { bypass = false } }
+  }, true)
+  window.addEventListener('beforeunload', (e) => {
+    if (stack.some(dirtyOf)) { e.preventDefault(); e.returnValue = '' }
+  })
+}
+
+/**
+ * Forma konteyneriga ulanadi. Qaytaradi: [ref, guardedClose].
+ * guardedClose() — o'zgarish bo'lsa so'rab, keyin onClose'ni chaqiradi.
+ * Konteyner ichidagi Yopish/Bekor/Orqaga tugmalari ham avtomatik himoyalanadi.
+ */
+export function useLeaveGuard(onClose) {
+  const ref = useRef(null)
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose }, [onClose])
+  const [g] = useState(() => ({ el: null, base: null, saving: false }))
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    g.el = el
+    stack.push(g)
+    const start = () => { if (g.base === null) g.base = snapshot(el) }
+    // saqlash tugmasi bosildi — muvaffaqiyatli bo'lsa yangi holat asos bo'ladi
+    const onClick = async (e) => {
+      const b = e.target.closest?.('button')
+      if (!b || !el.contains(b) || bypass) return
+      if (b === saveButton(el) || (b.closest('.doc-toolbar') && /saqla|сохран|o'tkaz|провест/i.test(b.textContent))) { g.saving = true; return }
+      const words = CLOSE_WORDS()
+      const label = (b.textContent || '').trim() || b.getAttribute('aria-label') || ''
+      if (!words.has(label) && !words.has(b.getAttribute('aria-label') || '')) return
+      if (!dirtyOf(g)) return
+      e.preventDefault(); e.stopPropagation()
+      if (await mayLeave(g)) closeRef.current?.()
+    }
+    const onSaved = () => { if (g.saving) { g.saving = false; setTimeout(() => { if (g.base !== null) g.base = snapshot(el) }, 400) } }
+    const onFailed = () => { g.saving = false }
+    el.addEventListener('pointerdown', start, true)
+    el.addEventListener('keydown', start, true)
+    el.addEventListener('click', onClick, true)
+    window.addEventListener('erp:saved', onSaved)
+    window.addEventListener('erp:save-failed', onFailed)
+    return () => {
+      const i = stack.indexOf(g)
+      if (i >= 0) stack.splice(i, 1)
+      el.removeEventListener('pointerdown', start, true)
+      el.removeEventListener('keydown', start, true)
+      el.removeEventListener('click', onClick, true)
+      window.removeEventListener('erp:saved', onSaved)
+      window.removeEventListener('erp:save-failed', onFailed)
+    }
+  }, [g])
+
+  const guardedClose = async () => { if (await mayLeave(g)) closeRef.current?.() }
+  const isDirty = () => dirtyOf(g)
+  return [ref, guardedClose, isDirty]
+}

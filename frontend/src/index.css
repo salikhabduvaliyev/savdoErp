@@ -481,8 +481,8 @@ td .icon-act + .icon-act { margin-left: 2px; }
 .doc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 36px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; box-shadow: var(--shadow-xs); }
 @media (max-width: 1200px) { .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .doc-grid { grid-template-columns: minmax(0, 1fr); } }
-.doc-field { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 10px; padding: 5px 0; }
-.doc-field > label { color: var(--text-2); font-size: 13px; }
+.doc-field { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 10px; padding: 5px 0; }
+.doc-field > label { color: var(--text-2); font-size: 13px; min-height: 36px; display: flex; align-items: center; }
 .doc-field .req { color: var(--red); margin-right: 2px; }
 .doc-field-input > input, .doc-field-input > select, .doc-field-input > textarea, .inline-pick > input, .inline-pick > select { width: 100%; }
 .doc-field-input input, .doc-field-input select { height: 36px; padding-top: 6px; padding-bottom: 6px; }
@@ -810,6 +810,12 @@ table.t.prof-t td, table.t.prof-t th { padding-left: 7px; padding-right: 7px; }
 .confirm-box { max-width: 440px; padding: 22px 24px 18px; }
 .confirm-msg p { margin: 0 0 6px; line-height: 1.5; }
 .confirm-msg p:first-child { font-weight: 600; font-size: 15px; }
+.leave-box { max-width: 480px; }
+.leave-box h3 { margin: 0 0 6px; font-size: 16px; }
+.leave-box p { margin: 0 0 8px; line-height: 1.5; }
+.leave-box .warn-text { color: var(--amber, #b45309); }
+.leave-box .form-actions { flex-wrap: wrap; }
+@media (max-width: 480px) { .leave-box .form-actions .btn { flex: 1 1 100%; } }
 .confirm-input { width: 100%; margin-top: 10px; }
 .confirm-box .form-actions { margin-top: 16px; }
 
@@ -952,6 +958,7 @@ tr.om-src td { background: var(--surface-2); font-size: 12.5px; color: var(--tex
 .party-chip.emp { --c: #0f766e; }
 .party-chip.on { background: var(--c, var(--primary)); color: #fff; }
 .party-emp { display: inline-block; font-size: 10.5px; font-weight: 700; color: #0f766e; background: color-mix(in srgb, #0f766e 12%, transparent); border-radius: 6px; padding: 1px 6px; margin-right: 6px; }
+.party-emp.co { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .party-bal { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
 .pw-cell { display: inline-flex; align-items: center; gap: 8px; }
 .kpi-auto { margin-left: 6px; font-size: 10.5px; font-weight: 700; color: #0f766e; background: color-mix(in srgb, #0f766e 12%, transparent); border-radius: 6px; padding: 1px 5px; }

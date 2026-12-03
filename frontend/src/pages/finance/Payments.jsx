@@ -63,14 +63,15 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
   const emps = useFetch(dir === 'out' ? '/hr/employees/' : null, { is_active: true })
   const [v, setV] = useState(() => item ? {
     date: item.date, time: item.time, account: item.account, amount: cleanNum(item.amount), description: item.description || '',
-    counterparty: item.employee ? `e:${item.employee}` : (item.client || item.supplier || ''), category: item.kind === 'supplier_payment' ? '__supplier' : item.kind === 'salary' ? '__salary' : (item.category || ''),
+    counterparty: item.employee ? `e:${item.employee}` : (item.client || item.supplier || 'c:self'), category: item.kind === 'supplier_payment' ? '__supplier' : item.kind === 'salary' ? '__salary' : (item.category || ''),
     order: item.order || '', sale: item.sale || '', stock_doc: item.stock_doc || '', order_amount: cleanNum(item.order_amount), other: item.kind === 'other_income', accrual_date: item.accrual_date || '',
   } : { date: todayISO(), account: '', amount: presetSale ? String(Number(presetSale.debt) || '') : '', description: '', counterparty: presetSale?.client || presetOrder?.client || '', category: '', order: presetOrder?.id || '', sale: presetSale?.id || '', stock_doc: '', order_amount: '', other: false, accrual_date: '' })
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [alloc, setAlloc] = useState({}) // yangi to'lov: {"type:id": summa} — bir nechta hujjatga taqsimlash
   const isEmp = String(v.counterparty || '').startsWith('e:')
-  const cpId = v.counterparty && !isEmp ? v.counterparty : null
+  const isCo = v.counterparty === 'c:self' // kompaniyaning o'zi: o'z xarajati / boshqa kirim
+  const cpId = v.counterparty && !isEmp && !isCo ? v.counterparty : null
   const docs = useFetch(cpId ? '/finance/transactions/open_documents/' : null, { counterparty: cpId, direction: dir })
   const accs = (accounts.data || []).filter((a) => a.is_active)
   const kindOf = item?.account_kind || accountKind || 'cash'
@@ -87,33 +88,34 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }))
 
   const kind = dir === 'in'
-    ? (v.other || (!v.counterparty && !v.order && !v.sale) ? 'other_income' : 'client_payment')
+    ? (v.other || isCo || (!v.counterparty && !v.order && !v.sale) ? 'other_income' : 'client_payment')
     : isEmp || v.category === '__salary' ? 'salary' : v.category === '__supplier' ? 'supplier_payment' : 'expense'
 
   const save = async (close) => {
     setBusy(true)
     setError(null)
+    try { await send(close) } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
+  }
+  const send = async (close) => {
     const payload = {
       date: v.date, ...(v.time ? { time: v.time } : {}), account: v.account, amount: v.amount, description: v.description, kind,
       client: dir === 'in' ? cpId : null,
       supplier: dir === 'out' ? cpId : null,
       employee: isEmp ? Number(v.counterparty.slice(2)) : null,
-      category: kind === 'expense' || kind === 'salary' ? (v.category?.startsWith('__') ? null : v.category || null) : null,
+      category: kind === 'expense' || kind === 'salary' ? (String(v.category || '').startsWith('__') ? null : v.category || null) : null,
       accrual_date: showAccrual ? (v.accrual_date || null) : null,
       order: v.order || null, sale: v.sale || null, stock_doc: v.stock_doc || null,
       ...(linkedDoc && acc && linkedDoc.currency !== acc.currency && v.order_amount ? { order_amount: v.order_amount } : {}),
     }
-    try {
-      const parts = Object.entries(alloc).filter(([, a]) => Number(a) > 0)
-      if (!item && parts.length) {
-        delete payload.order; delete payload.sale; delete payload.stock_doc
-        await api.post('/finance/transactions/allocate/', { ...payload, allocations: parts.map(([k, a]) => ({ type: k.split(':')[0], id: k.split(':')[1], amount: a })) })
-      } else {
-        item ? await api.patch(`/finance/transactions/${item.id}/`, payload) : await api.post('/finance/transactions/', payload)
-      }
-      toast(t('Saqlandi'))
-      onSaved(close)
-    } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
+    const parts = Object.entries(alloc).filter(([, a]) => Number(a) > 0)
+    if (!item && parts.length) {
+      delete payload.order; delete payload.sale; delete payload.stock_doc
+      await api.post('/finance/transactions/allocate/', { ...payload, allocations: parts.map(([k, a]) => ({ type: k.split(':')[0], id: k.split(':')[1], amount: a })) })
+    } else {
+      item ? await api.patch(`/finance/transactions/${item.id}/`, payload) : await api.post('/finance/transactions/', payload)
+    }
+    toast(t('Saqlandi'))
+    onSaved(close)
   }
   const remove = async () => {
     if (!await confirmDialog(t("O'chirilsinmi?"))) return
@@ -182,11 +184,12 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
             <SearchSelect value={v.account} onChange={(id) => { setAlloc({}); set('account', id) }} disabled={!editable}
               options={accOpts.map((a) => ({ value: a.id, label: a.name, sub: `${money(a.balance, a.currency)}` }))} />
           </DocField>
-          <DocField label="Kontragent" required={dir === 'in' && !v.other}>
+          <DocField label="Kontragent" required={dir === 'in' && !v.other && !isCo}>
             <PartyPicker value={v.counterparty} disabled={!editable}
-              onChange={(id) => setAlloc({}) || setV((s) => ({ ...s, counterparty: id, order: '', sale: '', stock_doc: '', category: String(id).startsWith('e:') ? '__salary' : s.category === '__salary' ? '' : s.category }))}
+              onChange={(id) => setAlloc({}) || setV((s) => ({ ...s, counterparty: id, order: '', sale: '', stock_doc: '', other: id === 'c:self' ? true : s.other,
+                category: String(id).startsWith('e:') ? '__salary' : s.category === '__salary' || (id === 'c:self' && s.category === '__supplier') ? '' : s.category }))}
               empty={dir === 'in' ? undefined : '—'} placeholder={t('Kontragentni tanlang…')}
-              counterparties={cps.data?.results || cps.data || []} groups={groups.data?.results || groups.data || []}
+              counterparties={cps.data?.results || cps.data || []} groups={groups.data?.results || groups.data || []} company={user.company?.name || t('Kompaniya')}
               employees={dir === 'out' ? (emps.data?.results || emps.data || null) : null}
               onCreate={async (name) => {
                 const cp = await newCounterpartyDialog({ name })
@@ -225,7 +228,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
 
       <div className="doc-tabs"><span className="active">{t("To'lanayotgan hujjat")}</span></div>
       <div className="positions">
-        {isEmp ? <div className="empty">{t("Xodimga ish haqi — hujjat biriktirilmaydi")}</div> : !v.counterparty ? <div className="empty">{t("Kontragentni tanlang — uning to'lanmagan hujjatlari chiqadi")}</div> : !docs.data ? <Loading error={docs.error} /> : (
+        {isEmp ? <div className="empty">{t("Xodimga ish haqi — hujjat biriktirilmaydi")}</div> : isCo ? <div className="empty">{dir === 'in' ? t("Kompaniyaning boshqa kirimi — hujjat biriktirilmaydi") : t("Kompaniyaning o'z xarajati — hujjat biriktirilmaydi")}</div> : !v.counterparty ? <div className="empty">{t("Kontragentni tanlang — uning to'lanmagan hujjatlari chiqadi")}</div> : !docs.data ? <Loading error={docs.error} /> : (
           <div className="table-wrap">
             <table className="t">
               <thead><tr><th style={{ width: 40 }} /><th>{t('Hujjat')}</th><th>{t('Sana')}</th><th className="num">{t('Summa')}</th><th className="num">{t("To'langan")}</th><th className="num">{t("To'lanmagan")}</th>{!item && <th className="num" style={{ width: 170 }}>{t("Shu to'lovdan")}</th>}</tr></thead>
@@ -407,7 +410,7 @@ export default function Payments({ onChanged }) {
                   <td>{t(x.doc_type)}</td>
                   <td><span className="link-like">{String(x.number || '').padStart(5, '0')}</span></td>
                   <td className="dt-cell">{dateTime(x.date, x.time || x.created_at)}</td>
-                  <td>{x.counterparty || (x.pair_account ? `→ ${x.pair_account}` : '—')}</td>
+                  <td>{x.counterparty || (x.pair_account ? `→ ${x.pair_account}` : <span className="muted">{user.company?.name || '—'}</span>)}</td>
                   <td className="small">{x.account_name}</td>
                   <td className="num green">{x.direction === 'in' ? money(x.amount, x.currency) : ''}</td>
                   <td className="num red">{x.direction === 'out' ? money(x.amount, x.currency) : ''}</td>

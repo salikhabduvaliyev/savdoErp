@@ -1,4 +1,5 @@
 // Kontragent tanlash (MoySklad uslubi): chapda ro'yxat va qidiruv, o'ngda guruhlar (teglar) — bosilsa ro'yxat filtrlanadi.
+// `company` berilsa — ro'yxat boshida kompaniyaning o'zi ("c:self": kompaniya xarajati / boshqa kirim, MoySklad "Организация").
 // `employees` berilsa "Xodimlar" guruhi ham chiqadi; xodim qiymati "e:<id>" ko'rinishida qaytadi (ish haqi to'lovi uchun).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
@@ -6,7 +7,7 @@ import { t } from '../i18n'
 
 const norm = (s) => String(s || '').toLowerCase()
 
-export default function PartyPicker({ value, onChange, counterparties = [], groups = [], employees = null, disabled, placeholder, empty, onCreate }) {
+export default function PartyPicker({ value, onChange, counterparties = [], groups = [], employees = null, company = null, disabled, placeholder, empty, onCreate }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [grp, setGrp] = useState(null) // null — hammasi, 'emp' — xodimlar, id — guruh
@@ -21,18 +22,19 @@ export default function PartyPicker({ value, onChange, counterparties = [], grou
   }, [open])
 
   const all = useMemo(() => [
+    ...(company ? [{ value: 'c:self', label: company, sub: t("kompaniyaning o'zi"), co: true }] : []),
     ...counterparties.map((c) => ({ value: String(c.id), label: c.name, sub: c.phone, groups: c.groups || [] })),
     ...(employees || []).map((e) => ({ value: `e:${e.id}`, label: e.full_name, sub: e.department_name || e.position || t('xodim'), emp: true })),
-  ], [counterparties, employees])
+  ], [counterparties, employees, company])
   const sel = all.find((o) => o.value === String(value ?? ''))
-  const list = all.filter((o) => (grp === null || (grp === 'emp' ? o.emp : !o.emp && o.groups.includes(grp)))
+  const list = all.filter((o) => (grp === null || (grp === 'emp' ? o.emp : !o.emp && !o.co && o.groups.includes(grp)))
     && (!q.trim() || norm(o.label).includes(norm(q.trim())) || norm(o.sub).includes(norm(q.trim())))).slice(0, 300)
   const pick = (v) => { onChange(v); setOpen(false); setQ('') }
 
   return (
     <div className={'ss party' + (disabled ? ' disabled' : '') + (open ? ' open' : '')} ref={box}>
       <button type="button" className="ss-btn" onClick={() => !disabled && setOpen((o) => !o)} disabled={disabled}>
-        <span className={sel ? 'ss-val' : 'ss-ph'}>{sel ? <>{sel.emp && <span className="party-emp">{t('xodim')}</span>}{sel.label}</> : (empty ?? placeholder ?? t('— tanlang —'))}</span>
+        <span className={sel ? 'ss-val' : 'ss-ph'}>{sel ? <>{sel.emp && <span className="party-emp">{t('xodim')}</span>}{sel.co && <span className="party-emp co">{t('kompaniya')}</span>}{sel.label}</> : (empty ?? placeholder ?? t('— tanlang —'))}</span>
         <Icon name="chevron-down" size={16} />
       </button>
       {open && (
@@ -47,7 +49,7 @@ export default function PartyPicker({ value, onChange, counterparties = [], grou
               {empty !== undefined && <button type="button" className="ss-item muted" onClick={() => pick('')}><span>{empty}</span></button>}
               {list.map((o) => (
                 <button type="button" key={o.value} className={'ss-item' + (o.value === String(value ?? '') ? ' sel' : '')} onClick={() => pick(o.value)}>
-                  <span>{o.label}</span>{o.sub && <small>{o.sub}</small>}
+                  <span>{o.co && <span className="party-emp co">{t('kompaniya')}</span>}{o.label}</span>{o.sub && <small>{o.sub}</small>}
                 </button>
               ))}
               {!list.length && <div className="ss-empty">{t('Topilmadi')}</div>}

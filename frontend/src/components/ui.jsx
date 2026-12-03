@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, X } from 'lucide-react'
 import api, { errorText } from '../api'
 import { money } from '../format'
+import { useLeaveGuard } from './LeaveGuard'
 import { t } from '../i18n'
 
 /** GET so'rov + qayta yuklash */
@@ -86,9 +87,10 @@ export function Badge({ kind, children }) {
  * Brauzer "Orqaga" tugmasi to'liq sahifani yopishi uchun tarix yozuvi.
  * Har bir ochiq sahifa o'z chuqurligini (fpDepth) eslab qoladi.
  */
-function useHistoryClose(onClose) {
+function useHistoryClose(onClose, isDirty) {
   const closeRef = useRef(onClose)
-  useEffect(() => { closeRef.current = onClose }, [onClose])
+  const dirtyRef = useRef(isDirty)
+  useEffect(() => { closeRef.current = onClose; dirtyRef.current = isDirty }, [onClose, isDirty])
   useEffect(() => {
     let depth = 0
     // StrictMode effektni ikki marta ishga tushiradi — yozuvni keyingi tikda qo'shamiz
@@ -97,7 +99,12 @@ function useHistoryClose(onClose) {
       window.history.pushState({ ...(window.history.state || {}), fpDepth: depth }, '')
     })
     const isTop = () => depth && window.history.state?.fpDepth === depth
-    const onPop = () => { if (depth && (window.history.state?.fpDepth || 0) < depth) closeRef.current() }
+    const onPop = () => {
+      if (!depth || (window.history.state?.fpDepth || 0) >= depth) return
+      // saqlanmagan o'zgarish bo'lsa — tarix yozuvini qaytarib, so'raymiz
+      if (dirtyRef.current?.()) window.history.pushState({ ...(window.history.state || {}), fpDepth: depth }, '')
+      closeRef.current()
+    }
     const onKey = (e) => { if (e.key === 'Escape' && isTop() && !document.querySelector('.modal-back')) closeRef.current() }
     window.addEventListener('popstate', onPop)
     window.addEventListener('keydown', onKey)
@@ -113,10 +120,12 @@ function useHistoryClose(onClose) {
 
 /** To'liq sahifa: yon menyu va yuqori panel ko'rinib turadi, kontent maydonini to'liq egallaydi. */
 export function FullPage({ title, onClose, children, wide, actions, bare }) {
-  useHistoryClose(onClose)
+  // saqlanmagan o'zgarishlar bo'lsa — chiqishdan oldin so'raladi (LeaveGuard)
+  const [guardRef, guardedClose, isDirty] = useLeaveGuard(onClose)
+  useHistoryClose(guardedClose, isDirty)
   const host = document.querySelector('.main') || document.body
   return createPortal(
-    <div className="fullpage" role="dialog" aria-label={typeof title === 'string' ? t(title) : undefined}>
+    <div className="fullpage" ref={guardRef} role="dialog" aria-label={typeof title === 'string' ? t(title) : undefined}>
       <div className={'fullpage-inner' + (wide ? ' wide' : '')}>
         {bare ? children : <>
         <div className="fullpage-head">
@@ -148,18 +157,21 @@ export function Modal({ title, onClose, children, wide, dialog }) {
 }
 
 function DialogBox({ title, onClose, children, wide }) {
+  const [guardRef, guardedClose] = useLeaveGuard(onClose)
+  const closeRef = useRef(guardedClose)
+  useEffect(() => { closeRef.current = guardedClose })
   useEffect(() => {
-    const h = (e) => e.key === 'Escape' && onClose()
+    const h = (e) => e.key === 'Escape' && closeRef.current()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [onClose])
+  }, [])
   // portal: to'liq sahifa (fullpage) ichida ochilsa ham yon menyu ustida turadi
   return createPortal(
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={'modal' + (wide ? ' wide' : '')}>
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && guardedClose()}>
+      <div className={'modal' + (wide ? ' wide' : '')} ref={guardRef}>
         <div className="modal-head">
           <h2 style={{ margin: 0 }}>{t(title)}</h2>
-          <button className="x" onClick={onClose} aria-label={t("Yopish")}><X size={18} /></button>
+          <button className="x" onClick={guardedClose} aria-label={t("Yopish")}><X size={18} /></button>
         </div>
         {children}
       </div>

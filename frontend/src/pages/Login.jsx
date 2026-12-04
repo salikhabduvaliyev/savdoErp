@@ -66,7 +66,7 @@ export default function Login() {
             {busy ? 'Kirilmoqda…' : 'Kirish'}
           </button>
           <p className="muted small" style={{ textAlign: 'center', marginTop: 18 }}>
-            Kompaniyangiz hali ro'yxatdan o'tmaganmi? <Link to="/register">{t("14 kun bepul sinab ko'ring")}</Link>
+            {t("Kompaniyangiz hali ro'yxatdan o'tmaganmi?")} <Link to="/register">{t("Kompaniya ochish")}</Link>
           </p>
         </form>
       </div>

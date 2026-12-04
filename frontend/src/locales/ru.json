@@ -2056,5 +2056,13 @@
   "Moslashga qaytish": "Назад к сопоставлению",
   "Faylni o'qib bo'lmadi": "Не удалось прочитать файл",
   "Avtomatik: kod → shtrix-kod → artikul → nomi": "Автоматически: код → штрихкод → артикул → наименование",
-  "Avtomatik: kod → STIR → nomi va telefoni": "Автоматически: код → ИНН → наименование и телефон"
+  "Avtomatik: kod → STIR → nomi va telefoni": "Автоматически: код → ИНН → наименование и телефон",
+  "Yangi buyurtma raqami = eng katta raqam + 1, lekin bu sondan kichik bo'lmaydi. Eski dasturdan o'tganda davom ettirish uchun: 3200 → keyingisi №3201": "Номер нового заказа = наибольший номер + 1, но не меньше этого числа. Для продолжения нумерации из старой программы: 3200 → следующий №3201",
+  "Sotuv (jo'natish) hujjatlari uchun xuddi shunday: 1000 → keyingisi №1001. Mavjud raqamlar o'zgarmaydi": "То же для отгрузок: 1000 → следующая №1001. Существующие номера не меняются",
+  "Buyurtmalar → Kalendar: kunning yuklamasi % = shu kunga rejalangan buyurtmalar kv ÷ sig'im. 100% dan oshsa kun qizil bo'ladi": "Заказы → Календарь: загрузка дня % = кв заказов на этот день ÷ мощность. Выше 100% день выделяется красным",
+  "Qoldiq ≤ minimal qoldiq × koeffitsiyent bo'lsa, tovar ombor ro'yxatida \"Minimalga yaqin\" (sariq) bo'ladi. Masalan minimal 100, koeff. 1.2 → 120 dan kam qolsa ogohlantiradi": "Если остаток ≤ мин. остаток × коэффициент, товар на складе помечается «Близко к минимуму» (жёлтым). Например, минимум 100, коэфф. 1.2 → предупреждение при остатке меньше 120",
+  "Ishlab chiqarish dashboardida: davrdagi brak foizi shu me'yordan oshsa qizil bilan ko'rsatiladi": "На дашборде производства: если процент брака за период выше нормы — он выделяется красным",
+  "Buyurtmalar → Ustunlar: topshirilgan buyurtmalar shuncha kun ustunda turadi, keyin yashiriladi (ro'yxatda qoladi)": "Заказы → Колонки: сданные заказы видны столько дней, затем скрываются (в списке остаются)",
+  "Yoqilsa, omborda yetmasa ham sotuv o'tkaziladi; qoldiq minusga tushadi va keyingi kirimda tannarx qayta hisoblanadi": "Если включено, отгрузка проводится даже при нехватке на складе; остаток уходит в минус, себестоимость пересчитывается при следующем приходе",
+  "Yoqilsa, material yetmasa ham bosqich to'xtamaydi, sarf manfiy qoldiqqa yoziladi. O'chiq bo'lsa bosqich \"Material yo'q\" bilan to'xtaydi": "Если включено, этап не останавливается при нехватке материала, расход уходит в минус. Если выключено — этап останавливается со статусом «Нет материала»"
 }

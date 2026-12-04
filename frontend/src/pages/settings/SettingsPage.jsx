@@ -219,14 +219,14 @@ function BranchPicker({ user, branches, onClose, onSave }) {
 
 /* ---------------- Umumiy sozlamalar ---------------- */
 const GENERAL = [
-  { name: 'order_number_start', label: t("Buyurtma raqamlari shu sondan keyin boshlanadi"), type: 'number' },
-  { name: 'sale_number_start', label: t("Sotuv raqamlari shu sondan keyin boshlanadi"), type: 'number' },
-  { name: 'daily_capacity', label: t("Kalendar: kunlik sig'im, m²"), type: 'number', hint: "Yuklama % = kun hajmi / sig'im" },
-  { name: 'stock_near_min_ratio', label: t("Ombor: \"Minimalga yaqin\" koeffitsiyenti"), type: 'number', hint: 'Mavjud ≤ minimal × koeff. → ogohlantirish' },
-  { name: 'defect_norm_pct', label: t("Brak me'yori, %"), type: 'number' },
-  { name: 'kanban_delivered_days', label: t("Kanban: topshirilganlar necha kun ko'rinadi"), type: 'number' },
-  { name: 'allow_negative_stock', label: t("Sotuvda qoldiqdan ko'p sotishga ruxsat (manfiy qoldiq)"), type: 'checkbox' },
-  { name: 'production_without_stock', label: t("Material omborda yetishmasa ham ishlab chiqarishga ruxsat"), type: 'checkbox' },
+  { name: 'order_number_start', label: t("Buyurtma raqamlari shu sondan keyin boshlanadi"), type: 'number', hint: t("Yangi buyurtma raqami = eng katta raqam + 1, lekin bu sondan kichik bo'lmaydi. Eski dasturdan o'tganda davom ettirish uchun: 3200 → keyingisi №3201") },
+  { name: 'sale_number_start', label: t("Sotuv raqamlari shu sondan keyin boshlanadi"), type: 'number', hint: t("Sotuv (jo'natish) hujjatlari uchun xuddi shunday: 1000 → keyingisi №1001. Mavjud raqamlar o'zgarmaydi") },
+  { name: 'daily_capacity', label: t("Kalendar: kunlik sig'im, m²"), type: 'number', hint: t("Buyurtmalar → Kalendar: kunning yuklamasi % = shu kunga rejalangan buyurtmalar kv ÷ sig'im. 100% dan oshsa kun qizil bo'ladi") },
+  { name: 'stock_near_min_ratio', label: t("Ombor: \"Minimalga yaqin\" koeffitsiyenti"), type: 'number', hint: t("Qoldiq ≤ minimal qoldiq × koeffitsiyent bo'lsa, tovar ombor ro'yxatida \"Minimalga yaqin\" (sariq) bo'ladi. Masalan minimal 100, koeff. 1.2 → 120 dan kam qolsa ogohlantiradi") },
+  { name: 'defect_norm_pct', label: t("Brak me'yori, %"), type: 'number', hint: t("Ishlab chiqarish dashboardida: davrdagi brak foizi shu me'yordan oshsa qizil bilan ko'rsatiladi") },
+  { name: 'kanban_delivered_days', label: t("Kanban: topshirilganlar necha kun ko'rinadi"), type: 'number', hint: t("Buyurtmalar → Ustunlar: topshirilgan buyurtmalar shuncha kun ustunda turadi, keyin yashiriladi (ro'yxatda qoladi)") },
+  { name: 'allow_negative_stock', label: t("Sotuvda qoldiqdan ko'p sotishga ruxsat (manfiy qoldiq)"), type: 'checkbox', hint: t("Yoqilsa, omborda yetmasa ham sotuv o'tkaziladi; qoldiq minusga tushadi va keyingi kirimda tannarx qayta hisoblanadi") },
+  { name: 'production_without_stock', label: t("Material omborda yetishmasa ham ishlab chiqarishga ruxsat"), type: 'checkbox', hint: t("Yoqilsa, material yetmasa ham bosqich to'xtamaydi, sarf manfiy qoldiqqa yoziladi. O'chiq bo'lsa bosqich \"Material yo'q\" bilan to'xtaydi") },
 ]
 
 function General({ editable }) {
@@ -246,8 +246,11 @@ function General({ editable }) {
       <GuardBox as="form" className="card" style={{ maxWidth: 860 }} onSubmit={save}>
         <div className="form">
           {GENERAL.map((g) => (g.type === 'checkbox' ? (
-            <label key={g.name} className="check full"><input type="checkbox" checked={!!data[g.name]} disabled={!editable}
-              onChange={(e) => setData({ ...data, [g.name]: e.target.checked })} /> {g.label}</label>
+            <div key={g.name} className="full">
+              <label className="check"><input type="checkbox" checked={!!data[g.name]} disabled={!editable} aria-describedby={`h-${g.name}`}
+                onChange={(e) => setData({ ...data, [g.name]: e.target.checked })} /> {g.label}</label>
+              {g.hint && <div id={`h-${g.name}`} className="small muted" style={{ marginLeft: 26 }}>{g.hint}</div>}
+            </div>
           ) : (
             <Field key={g.name} label={g.label}>
               {g.type === 'select' ? (
@@ -257,7 +260,7 @@ function General({ editable }) {
               ) : (
                 <NumInput step="any" value={data[g.name]} onChange={(e) => setData({ ...data, [g.name]: e.target.value })} disabled={!editable} />
               )}
-              {g.hint && <span className="small muted">{g.hint}</span>}
+              {g.hint && <span className="small muted">{t(g.hint)}</span>}
             </Field>
           )))}
           <fieldset className="full price-source" disabled={!editable || !data.can_set_price_source}>

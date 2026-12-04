@@ -138,7 +138,7 @@ export function OrderStatesManager({ onClose }) {
       )}
       <div className="form-actions">
         <button type="button" className="btn" onClick={onClose}>{t('Bekor')}</button>
-        <button type="button" className="btn primary" disabled={busy || !rows} onClick={save}>{t('Saqlash')}</button>
+        <button type="button" className="btn primary" disabled={busy || !rows} onClick={save}><Icon name="save" size={16} />{t('Saqlash')}</button>
       </div>
     </Modal>
   )

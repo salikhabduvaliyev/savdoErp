@@ -368,7 +368,7 @@ export function ChipPicker({ value = [], options = [], onChange, placeholder = t
             <span className="small muted">{t('Tanlandi')}: <b>{sel.length}</b></span>
             <span className="grow" />
             {sel.length > 0 && <button type="button" className="btn small ghost" onClick={() => { emit([]); input.current?.focus({ preventScroll: true }) }}>{t('Tozalash')}</button>}
-            <button type="button" className="btn small primary" onClick={close}>{t('Tayyor')}</button>
+            <button type="button" className="btn small primary" onClick={close}><Icon name="check" size={16} />{t('Tayyor')}</button>
           </div>}
         </div>
       )}

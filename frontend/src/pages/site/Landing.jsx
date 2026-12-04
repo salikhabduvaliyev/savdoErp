@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api'
+import Icon from '../../components/Icon'
 import { Count, spaced, useReveal, useTitle } from './motion'
 import './landing.css'
 
@@ -75,7 +76,7 @@ function Pricing() {
       <div className="plans-empty rv">
         <b>Narxlar korxona hajmiga qarab kelishiladi.</b>
         <p className="muted" style={{ marginTop: 6 }}>Ariza qoldiring — integratorimiz bog&apos;lanib, sizga mos tarifni aytadi.</p>
-        <Link className="btn primary" to="/register">Ariza qoldirish <span className="arr">→</span></Link>
+        <Link className="btn primary" to="/register"><Icon name="user-plus" />Ariza qoldirish <span className="arr"><Icon name="next" size={17} /></span></Link>
       </div>
     )
   }
@@ -108,7 +109,7 @@ function Pricing() {
                 <li className="muted">{p.max_users ? `${p.max_users} foydalanuvchigacha` : 'Foydalanuvchilar soni cheklanmagan'}</li>
               </ul>
               <ul className="inc">{(p.features || []).map((f) => <li key={f}>{f}</li>)}</ul>
-              <Link className={'btn ' + (p.featured ? 'primary' : 'ghost')} to={`/register?plan=${p.id}`}>Ariza qoldirish</Link>
+              <Link className={'btn ' + (p.featured ? 'primary' : 'ghost')} to={`/register?plan=${p.id}`}><Icon name="user-plus" />Ariza qoldirish</Link>
             </div>
           )
         })}
@@ -167,16 +168,16 @@ export default function Landing() {
         <div className="wrap">
           <Link className="logo" to="/"><b>F</b><span className="logo-t"><i>FinoraSystems </i>Akfa ERP</span></Link>
           <nav id="lp-nav" className={'lp-nav' + (menu ? ' open' : '')} aria-label="Asosiy" onClick={(e) => e.target.closest('a') && setMenu(false)}>
-            <a href="#imkoniyatlar">Imkoniyatlar</a>
-            <a href="#tannarx">Tannarx</a>
-            <a href="#ulanish">Ulanish</a>
-            <a href="#narxlar">Narxlar</a>
-            <a href="#savollar">Savollar</a>
-            <Link className="nav-login" to="/login">Tizimga kirish</Link>
+            <a href="#imkoniyatlar"><span className="mi"><Icon name="sparkles" /></span>Imkoniyatlar</a>
+            <a href="#tannarx"><span className="mi"><Icon name="calculator" /></span>Tannarx</a>
+            <a href="#ulanish"><span className="mi"><Icon name="rocket" /></span>Ulanish</a>
+            <a href="#narxlar"><span className="mi"><Icon name="tags" /></span>Narxlar</a>
+            <a href="#savollar"><span className="mi"><Icon name="help" /></span>Savollar</a>
+            <Link className="nav-login" to="/login"><span className="mi"><Icon name="login" /></span>Tizimga kirish</Link>
           </nav>
           <div className="actions">
-            <Link className="btn ghost sm" to="/login">Kirish</Link>
-            <Link className="btn primary sm" to="/tanishuv"><span className="long">Tizim bilan tanishish</span><span className="short">Tanishuv</span></Link>
+            <Link className="btn ghost sm" to="/login"><Icon name="login" size={17} />Kirish</Link>
+            <Link className="btn primary sm" to="/tanishuv"><Icon name="tour" size={17} /><span className="long">Tizim bilan tanishish</span><span className="short">Tanishuv</span></Link>
             <button type="button" className="menu-btn" aria-expanded={menu} aria-controls="lp-nav" aria-label={menu ? 'Menyuni yopish' : 'Menyu'} onClick={() => setMenu(!menu)}>
               <Svg>{menu ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</Svg>
             </button>
@@ -192,8 +193,8 @@ export default function Landing() {
               <h1>Buyurtmadan <span>tannarxgacha</span> — bitta tizimda</h1>
               <p className="lead">Smeta, ishlab chiqarish, ombor, kassa va xodimlar oyligi bir joyda. Har bir buyurtma qancha foyda keltirganini taxmin emas, aniq raqamda ko&apos;rasiz.</p>
               <div className="cta">
-                <Link className="btn primary" to="/tanishuv">Tizim bilan tanishish <span className="arr">→</span></Link>
-                <a className="btn ghost" href="#narxlar">Narxlarni ko&apos;rish</a>
+                <Link className="btn primary" to="/tanishuv"><Icon name="tour" />Tizim bilan tanishish <span className="arr"><Icon name="next" size={17} /></span></Link>
+                <a className="btn ghost" href="#narxlar"><Icon name="tags" />Narxlarni ko&apos;rish</a>
               </div>
               <p className="note muted">O&apos;rnatish, ma&apos;lumot ko&apos;chirish va xodimlarni o&apos;qitishni o&apos;zimiz qilamiz · <span className="free">Birinchi oy bepul</span></p>
             </div>
@@ -303,8 +304,8 @@ export default function Landing() {
           <div className="wrap">
             <div className="sec-head rv">
               <div className="eyebrow">Narxlar</div>
-              <h2>Faqat foydalanuvchi soniga qarab to&apos;laysiz</h2>
-              <p>Narx bitta foydalanuvchi uchun, oyiga. Qancha xodim tizimga kirsa, shuncha to&apos;laysiz — oldindan bir necha oyga to&apos;lansa chegirma.</p>
+              <h2>Jamoangiz hajmiga mos tarif</h2>
+              <p>Har tarifga ma&apos;lum sondagi foydalanuvchi kiradi, undan keyingi har biri alohida. Tizim xodimlar soniga qarab eng arzon tarifni o&apos;zi tanlaydi — oldindan bir necha oyga to&apos;lansa chegirma.</p>
             </div>
             <Pricing />
           </div>
@@ -329,8 +330,8 @@ export default function Landing() {
                 <p>Ariza qoldiring — o&apos;rnatish, sozlash va o&apos;qitishni o&apos;zimiz qilamiz. Birinchi oy bepul.</p>
               </div>
               <div className="cta">
-                <Link className="btn on-dark" to="/register">Kompaniya ochish</Link>
-                <Link className="btn on-dark-ghost" to="/tanishuv">Tizim bilan tanishish</Link>
+                <Link className="btn on-dark" to="/register"><Icon name="user-plus" />Kompaniya ochish</Link>
+                <Link className="btn on-dark-ghost" to="/tanishuv"><Icon name="tour" />Tizim bilan tanishish</Link>
               </div>
             </div>
           </div>
@@ -340,7 +341,12 @@ export default function Landing() {
       <footer>
         <div className="wrap">
           <div>© 2026 FinoraSystems Akfa ERP</div>
-          <nav aria-label="Pastki"><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#narxlar">Narxlar</a><Link to="/tanishuv">Tanishuv</Link><Link to="/login">Kirish</Link></nav>
+          <nav aria-label="Pastki">
+            <a href="#imkoniyatlar"><Icon name="sparkles" size={16} />Imkoniyatlar</a>
+            <a href="#narxlar"><Icon name="tags" size={16} />Narxlar</a>
+            <Link to="/tanishuv"><Icon name="tour" size={16} />Tanishuv</Link>
+            <Link to="/login"><Icon name="login" size={16} />Kirish</Link>
+          </nav>
         </div>
       </footer>
     </div>

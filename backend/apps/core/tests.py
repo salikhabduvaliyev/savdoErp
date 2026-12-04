@@ -361,6 +361,9 @@ class ApiTests(TestCase):
         r = self.api.post("/api/auth/platform/plans/", {"name": "Xato", "included_users": 5, "max_users": 3}, format="json")
         self.assertEqual(r.status_code, 400)
         self.api.post("/api/auth/platform/plans/", {"name": "Yashirin", "base_price": 1, "is_public": False}, format="json")
+        # "Ko'p tanlanadi" — faqat bitta tarifda (Standart belgisi olinadi)
+        self.api.patch(f"/api/auth/platform/plans/{plan['id']}/", {"featured": True}, format="json")
+        self.assertEqual(list(Plan.objects.filter(featured=True).values_list("name", flat=True)), ["Biznes"])
         # saytda — faqat ochiq tariflar, kirmasdan
         self.api.force_authenticate(None)
         public = self.api.get("/api/core/public/plans/").json()

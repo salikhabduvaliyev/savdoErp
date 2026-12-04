@@ -187,7 +187,7 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
         </p>
         <div className="full form-actions">
           <button type="button" className="btn" onClick={onClose}>{t('Bekor')}</button>
-          <button className="btn primary" disabled={busy || !Number(v.amount)}>{t('Saqlash')}</button>
+          <button className="btn primary" disabled={busy || !Number(v.amount)}><Icon name="save" size={16} />{t('Saqlash')}</button>
         </div>
       </form>
     </Modal>

@@ -419,7 +419,8 @@ input.cell:focus, select.cell:focus { outline: none; border-color: var(--primary
 .login .hero li::before { content: '✓'; color: #60a5fa; font-weight: 700; margin-right: 10px; }
 .login .side { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; gap: 16px; }
 .auth-top { width: 100%; max-width: 480px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; }
-.auth-top a { color: var(--text-2); text-decoration: none; font-weight: 500; padding: 6px 2px; }
+.auth-top a { color: var(--text-2); text-decoration: none; font-weight: 500; padding: 6px 2px; display: inline-flex; align-items: center; gap: 6px; }
+.link-ic { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 .auth-top a:hover { color: var(--primary); text-decoration: underline; }
 .auth-top .auth-links { display: flex; gap: 14px; }
 .auth-top .auth-brand { display: none; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
@@ -1368,6 +1369,8 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 /* ---------------- Kompaniya tarifi ---------------- */
 .company-plan { margin-top: 16px; scroll-margin-top: 70px; }
 .company-plan > .card + .card { margin-top: 12px; }
+.h-ic { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+.h-ic svg { color: var(--primary); }
 .plan-fee { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .plan-sub { margin: 16px 0 8px; font-size: 13px; }
 .plan-periods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

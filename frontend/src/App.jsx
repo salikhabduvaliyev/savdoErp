@@ -6,6 +6,7 @@ import { Loading } from './components/ui'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import { t } from './i18n'
+import Icon from './components/Icon'
 
 // Sahifalar alohida bo'laklarda (code-splitting) — faqat ochilganda yuklanadi
 const OrdersPage = lazy(() => import('./pages/orders/OrdersPage'))
@@ -53,7 +54,7 @@ function Expired() {
           <b>{c.name}</b>
           <br />{t("Tizimdan foydalanishni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib qoladi.")}
         </p>
-        <button className="btn" onClick={logout}>{t("Chiqish")}</button>
+        <button className="btn" onClick={logout}><Icon name="logout" size={16} />{t("Chiqish")}</button>
       </div>
     </div>
   )
@@ -80,6 +81,8 @@ export default function App() {
         <Route path="/tanishuv" element={<Suspense fallback={<Loading />}><Tour /></Suspense>} />
         <Route element={<Layout platform />}>
           <Route path="/platform" element={<PlatformPage />} />
+          <Route path="/platform/payments" element={<PlatformPage view="invoices" />} />
+          <Route path="/platform/plans" element={<PlatformPage view="plans" />} />
           <Route path="*" element={<Navigate to="/platform" replace />} />
         </Route>
       </Routes>

@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { confirmDialog } from '../../components/Confirm'
 import Plans from './Plans'
+import Icon, { IconBtn } from '../../components/Icon'
 import Invoices from './Invoices'
 
 /* Tarif bo'yicha oylik to'lov: asosiy narx + (foydalanuvchilar − narxga kiradiganlar) × qo'shimcha narx */
@@ -40,13 +41,13 @@ function CompanyUsers({ company }) {
           <tbody>
             {data.map((u) => (
               <tr key={u.id}>
-                <td><b className="mono">{u.username}</b> <button type="button" className="link-btn small" onClick={() => copy(u.username)}>{t('nusxa')}</button></td>
+                <td><b className="mono">{u.username}</b> <IconBtn icon="copy" title="Loginni nusxalash" onClick={() => copy(u.username)} size={15} /></td>
                 <td>
                   {u.password ? (
                     <span className="pw-cell">
                       <b className="mono">{reveal[u.id] ? u.password : '••••••••'}</b>
-                      <button type="button" className="link-btn small" onClick={() => setReveal((r) => ({ ...r, [u.id]: !r[u.id] }))}>{reveal[u.id] ? t('yashirish') : t("ko'rsatish")}</button>
-                      <button type="button" className="link-btn small" onClick={() => copy(u.password)}>{t('nusxa')}</button>
+                      <IconBtn icon="view" title={reveal[u.id] ? 'Yashirish' : "Ko'rsatish"} onClick={() => setReveal((r) => ({ ...r, [u.id]: !r[u.id] }))} size={15} />
+                      <IconBtn icon="copy" title="Parolni nusxalash" onClick={() => copy(u.password)} size={15} />
                     </span>
                   ) : <span className="muted small" title={t("Parol foydalanuvchi keyingi kirishida yoki tiklanganda saqlanadi")}>{t("hali ma'lum emas")}</span>}
                 </td>
@@ -55,7 +56,7 @@ function CompanyUsers({ company }) {
                 <td className="small">{u.phone || '—'}</td>
                 <td className="small">{u.last_login ? dateTime(u.last_login) : <span className="muted">{t('hech qachon')}</span>}</td>
                 <td><Badge kind={u.is_active ? 'ok' : 'low'}>{u.is_active ? t('Faol') : t('Bloklangan')}</Badge></td>
-                <td className="num"><button type="button" className="btn small" onClick={() => reset(u)}>{t('Parolni tiklash')}</button></td>
+                <td className="num"><button type="button" className="btn small" onClick={() => reset(u)}><Icon name="key" size={15} />{t('Parolni tiklash')}</button></td>
               </tr>
             ))}
             {!data.length && <tr><td colSpan={8} className="empty">{t("Foydalanuvchilar yo'q")}</td></tr>}
@@ -71,7 +72,7 @@ function CompanyUsers({ company }) {
           </dl>
           <p className="muted small">{t("Parol foydalanuvchilar ro'yxatida ham saqlanadi — nusxalab, mijozga yuboring.")}</p>
           <div className="form-actions">
-            <button type="button" className="btn" onClick={() => copy(`${shown.username} / ${shown.password}`)}>{t('Nusxalash')}</button>
+            <button type="button" className="btn" onClick={() => copy(`${shown.username} / ${shown.password}`)}><Icon name="copy" size={16} />{t('Nusxalash')}</button>
             <button type="button" className="btn primary" onClick={() => setShown(null)}>{t('Yopish')}</button>
           </div>
         </Modal>
@@ -116,9 +117,9 @@ function Manage({ c, plans, onClose, onSaved }) {
         <dt>{t("Faol loginlar (to'lovga kiradi)")}</dt><dd>{c.active_users}</dd>
       </dl>
       <div className="tabs">
-        <button type="button" className={'btn' + (tab === 'sub' ? ' active' : '')} onClick={() => setTab('sub')}>{t('Obuna')}</button>
-        <button type="button" className={'btn' + (tab === 'users' ? ' active' : '')} onClick={() => setTab('users')}>{t('Foydalanuvchilar')} ({c.users_count})</button>
-        <button type="button" className={'btn' + (tab === 'invoices' ? ' active' : '')} onClick={() => setTab('invoices')}>{t("To'lovlar")}</button>
+        <button type="button" className={'btn' + (tab === 'sub' ? ' active' : '')} onClick={() => setTab('sub')}><Icon name="timer" size={16} />{t('Obuna')}</button>
+        <button type="button" className={'btn' + (tab === 'users' ? ' active' : '')} onClick={() => setTab('users')}><Icon name="team" size={16} />{t('Foydalanuvchilar')} ({c.users_count})</button>
+        <button type="button" className={'btn' + (tab === 'invoices' ? ' active' : '')} onClick={() => setTab('invoices')}><Icon name="card" size={16} />{t("To'lovlar")}</button>
       </div>
       {tab === 'users' && <CompanyUsers company={c} />}
       {tab === 'invoices' && <Invoices company={c.id} onPaid={onSaved} />}
@@ -129,7 +130,7 @@ function Manage({ c, plans, onClose, onSaved }) {
           {[30, 90, 180, 365].map((d) => (
             <button key={d} type="button" className={'chip' + (days === d ? ' on' : '')} onClick={() => setDays(d)}>{d} kun</button>
           ))}
-          <button type="button" className="btn primary small" onClick={extend}>{t("Uzaytirish")}</button>
+          <button type="button" className="btn primary small" onClick={extend}><Icon name="calendar" size={15} />{t("Uzaytirish")}</button>
         </div>
       </div>
       <form className="form" onSubmit={save}>
@@ -155,7 +156,7 @@ function Manage({ c, plans, onClose, onSaved }) {
         <Field label={t("Izoh")} full><textarea rows={2} value={v.platform_note} onChange={(e) => setV({ ...v, platform_note: e.target.value })} /></Field>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Yopish")}</button>
-          <button className="btn primary">{t("Saqlash")}</button>
+          <button className="btn primary"><Icon name="save" size={16} />{t("Saqlash")}</button>
         </div>
       </form>
       </>}
@@ -165,8 +166,8 @@ function Manage({ c, plans, onClose, onSaved }) {
 
 const VIEWS = [['companies', t('Kompaniyalar')], ['invoices', t("To'lovlar")], ['plans', t('Tariflar')]]
 
-export default function PlatformPage() {
-  const [view, setView] = useState('companies')
+/** Platforma: bo'lim chap menyudan tanlanadi (/platform, /platform/payments, /platform/plans) */
+export default function PlatformPage({ view = 'companies' }) {
   const plans = useFetch('/auth/platform/plans/', { view })
   const [stamp, setStamp] = useState(0)
   const [f, setF] = useState({ search: '', status: '' })
@@ -189,11 +190,6 @@ export default function PlatformPage() {
 
   return (
     <>
-      <div className="tabs section-tabs" role="tablist">
-        {VIEWS.map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={'btn' + (view === k ? ' active' : '')} onClick={() => setView(k)}>{l}</button>
-        ))}
-      </div>
       <div className="page-head"><h1>{VIEWS.find(([k]) => k === view)[1]}</h1></div>
       {view === 'plans' && <Plans />}
       {view === 'invoices' && <Invoices onPaid={done} />}
@@ -219,8 +215,8 @@ export default function PlatformPage() {
                     <td className="small">{c.email || '—'}</td>
                     <td className="dt-cell">{dateTime(c.created_at)}</td>
                     <td className="num nowrap">
-                      <button type="button" className="btn small" onClick={() => reject(c)}>{t("Rad etish")}</button>{' '}
-                      <button type="button" className="btn primary small" onClick={() => approve(c)}>{t("Tasdiqlash")}</button>
+                      <button type="button" className="btn small" onClick={() => reject(c)}><Icon name="reject" size={15} />{t("Rad etish")}</button>{' '}
+                      <button type="button" className="btn primary small" onClick={() => approve(c)}><Icon name="approve" size={15} />{t("Tasdiqlash")}</button>
                     </td>
                   </tr>
                 ))}
@@ -252,7 +248,7 @@ export default function PlatformPage() {
                   <td className="num">{c.users_count}{c.max_users ? ` / ${c.max_users}` : ''}</td>
                   <td className="small">{c.plan_name || <span className="muted">—</span>}</td>
                   <td className="num nowrap">{c.monthly_fee !== null ? money(c.monthly_fee) : <span className="muted">—</span>}</td>
-                  <td className="num"><span className="link-btn">{t("Boshqarish")}</span></td>
+                  <td className="num"><span className="link-btn link-ic"><Icon name="settings" size={15} />{t("Boshqarish")}</span></td>
                 </tr>
               ))}
               {!rows.length && <tr><td colSpan={10} className="empty">{t("Kompaniyalar yo'q")}</td></tr>}

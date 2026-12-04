@@ -192,7 +192,7 @@ export function FieldForm({ entity, item, onClose, onSaved }) {
         <label className="check full"><input type="checkbox" checked={v.filterable} onChange={(e) => setV({ ...v, filterable: e.target.checked })} /> {t('Filtrda ishlatish')}</label>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
-          <button className="btn primary">{t('Saqlash')}</button>
+          <button className="btn primary"><Icon name="save" size={16} />{t('Saqlash')}</button>
         </div>
       </form>
     </Modal>

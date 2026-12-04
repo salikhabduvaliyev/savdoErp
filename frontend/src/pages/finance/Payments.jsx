@@ -259,7 +259,7 @@ export function PaymentDoc({ direction, accountKind, item, presetOrder, presetSa
         )}
         {!item && docs.data?.some(multiOk) && (
           <div className="positions-add alloc-bar">
-            <button type="button" className="btn small" disabled={!Number(v.amount)} onClick={autoAlloc}>{t('Avtomatik taqsimlash')}</button>
+            <button type="button" className="btn small" disabled={!Number(v.amount)} onClick={autoAlloc}><Icon name="zap" size={16} />{t('Avtomatik taqsimlash')}</button>
             <span className="muted small">{t("eng eski hujjatdan boshlab, summa yetguncha")}</span>
             <span className="grow" />
             {Object.keys(alloc).length > 0 && <>

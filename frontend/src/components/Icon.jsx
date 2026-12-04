@@ -4,6 +4,8 @@ import {
   Filter, Gauge, HandCoins, Info, ListPlus, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
   Plus, Printer, ReceiptText, RefreshCw, Save, Search, Server, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal,
   Trash2, TriangleAlert, Truck, Upload, User, Users, UsersRound, Wallet, Warehouse, X,
+  ArrowRight, Ban, CircleCheck, CircleHelp, Compass, CreditCard, ExternalLink, FileText, Gift, History, Landmark, Layers, LogIn,
+  Mail, Phone, Rocket, Sparkles, Tags, Timer, UserPlus, Zap,
 } from 'lucide-react'
 import { t } from '../i18n'
 
@@ -61,6 +63,28 @@ const ICONS = {
   upload: Upload,
   alert: TriangleAlert,
   info: Info,
+  // sayt, tarif va to'lov
+  next: ArrowRight,
+  external: ExternalLink,
+  login: LogIn,
+  tour: Compass,
+  tags: Tags,
+  plans: Layers,
+  card: CreditCard,
+  bank: Landmark,
+  invoice: FileText,
+  history: History,
+  approve: CircleCheck,
+  reject: Ban,
+  help: CircleHelp,
+  gift: Gift,
+  timer: Timer,
+  rocket: Rocket,
+  sparkles: Sparkles,
+  zap: Zap,
+  mail: Mail,
+  phone: Phone,
+  'user-plus': UserPlus,
 }
 
 export default function Icon({ name, size = 18, strokeWidth = 1.9, className }) {

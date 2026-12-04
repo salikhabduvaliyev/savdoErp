@@ -80,7 +80,7 @@ function ChangePassword({ onClose }) {
         <Field label={t("Takrorlang")}><input type="password" value={v.confirm} onChange={(e) => setV({ ...v, confirm: e.target.value })} required /></Field>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
-          <button className="btn primary">{t("Saqlash")}</button>
+          <button className="btn primary"><Icon name="save" size={16} />{t("Saqlash")}</button>
         </div>
       </form>
     </Modal>
@@ -223,9 +223,14 @@ export default function Layout({ platform = false }) {
   const company = user.company
   const branches = user.available_branches || []
   const nav = platform
-    ? [{ group: t("Platforma"), items: [{ to: '/platform', label: t("Kompaniyalar"), icon: 'platform' }] }]
+    ? [{ group: t("Platforma"), items: [
+        { to: '/platform', label: t("Kompaniyalar"), icon: 'company', end: true },
+        { to: '/platform/payments', label: t("To'lovlar"), icon: 'card' },
+        { to: '/platform/plans', label: t("Tariflar"), icon: 'plans' },
+      ] }]
     : NAV
-  const current = nav.flatMap((g) => g.items).find((i) => loc.pathname.startsWith(i.to))
+  // eng uzun mos yo'l (/platform/plans → Tariflar, /platform emas)
+  const current = nav.flatMap((g) => g.items).filter((i) => loc.pathname.startsWith(i.to)).sort((a, b) => b.to.length - a.to.length)[0]
 
   return (
     <div className={'shell' + (collapsed ? ' collapsed' : '') + (mobileOpen ? ' mobile-open' : '')}>
@@ -242,7 +247,7 @@ export default function Layout({ platform = false }) {
               <div key={g.group} className="sb-group">
                 <div className="sb-group-title">{t(g.group)}</div>
                 {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} className={({ isActive }) => 'sb-link' + (isActive ? ' active' : '')} title={t(i.label)}>
+                  <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => 'sb-link' + (isActive ? ' active' : '')} title={t(i.label)}>
                     <Icon name={i.icon || i.module} />
                     <span>{t(i.label)}</span>
                   </NavLink>

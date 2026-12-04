@@ -96,7 +96,7 @@ export default function WorkSchedule({ editable }) {
             <DateInput value={nh.date} aria-label={t('Sana')} onChange={(e) => setNh({ ...nh, date: e.target.value })} />
             <input value={nh.name} maxLength={100} aria-label={t('Bayram nomi')} placeholder={t('Bayram nomi (masalan, Ramazon hayiti)')} onChange={(e) => setNh({ ...nh, name: e.target.value })} />
             <label className="check"><input type="checkbox" checked={nh.yearly} onChange={(e) => setNh({ ...nh, yearly: e.target.checked })} /> {t('har yili')}</label>
-            <button className="btn" disabled={busy || !nh.date || !nh.name.trim()}>{t("Qo'shish")}</button>
+            <button className="btn" disabled={busy || !nh.date || !nh.name.trim()}><Icon name="plus" size={16} />{t("Qo'shish")}</button>
           </form>
         )}
         <div className="hint">{t("Hayit kunlari har yili o'zgaradi — ularni «har yili» belgisisiz qo'shing. Dam olish kuniga tushgan bayram normani kamaytirmaydi.")}</div>

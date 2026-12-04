@@ -71,7 +71,7 @@ function AddServiceRow({ estimateId, operations, employees, onAdded }) {
       <td className="num"><NumInput className="cell num" style={{ width: 110 }} placeholder={op ? String(defRate) : t('tarif')} value={v.rate} onChange={(e) => setV({ ...v, rate: e.target.value })} /></td>
       <td>{op ? curLabel(Number(op.default_rate) ? op.rate_currency : 'UZS') : ''}</td>
       <td className="num">{op && v.qty ? money(Number(v.qty) * Number(v.rate || defRate), Number(op.default_rate) ? op.rate_currency : 'UZS') : ''}</td>
-      <td className="num"><button className="btn small primary" disabled={!v.operation || !Number(v.qty)} onClick={add}>{t("Qo'shish")}</button></td>
+      <td className="num"><button className="btn small primary" disabled={!v.operation || !Number(v.qty)} onClick={add}><Icon name="plus" size={16} />{t("Qo'shish")}</button></td>
     </tr>
   )
 }

@@ -4,6 +4,7 @@ import api, { errorText } from '../api'
 import { Field } from '../components/ui'
 import { AuthHero, AuthTop } from './Login'
 import { t } from '../i18n'
+import Icon from '../components/Icon'
 
 export default function Register() {
   const [sent, setSent] = useState(null)
@@ -44,7 +45,7 @@ export default function Register() {
             <p className="muted" style={{ marginTop: 8 }}>
               {t("«{c}» kompaniyasi arizasi platforma administratoriga yuborildi. Tasdiqlangach, {u} login va parolingiz bilan kirasiz.", { c: sent.company, u: sent.username })}
             </p>
-            <Link className="btn primary big" style={{ width: '100%', marginTop: 20 }} to="/login">{t("Kirish sahifasiga o'tish")}</Link>
+            <Link className="btn primary big" style={{ width: '100%', marginTop: 20 }} to="/login"><Icon name="login" size={17} />{t("Kirish sahifasiga o'tish")}</Link>
           </div>
         </div>
       </div>
@@ -79,10 +80,10 @@ export default function Register() {
             <Field label={t("Parolni takrorlang")}><input type="password" value={v.confirm} onChange={set('confirm')} required autoComplete="new-password" /></Field>
           </div>
           <button className="btn primary big" style={{ width: '100%', marginTop: 20 }} disabled={busy}>
-            {busy ? t('Yuborilmoqda…') : t("Ariza yuborish")}
+            {busy ? t('Yuborilmoqda…') : <><Icon name="user-plus" size={17} />{t("Ariza yuborish")}</>}
           </button>
           <p className="muted small" style={{ textAlign: 'center', marginTop: 16 }}>
-            {t("Akkauntingiz bormi?")} <Link to="/login">{t("Kirish")}</Link>
+            {t("Akkauntingiz bormi?")} <Link to="/login" className="link-ic"><Icon name="login" size={15} />{t("Kirish")}</Link>
           </p>
         </form>
       </div>

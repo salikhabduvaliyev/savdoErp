@@ -83,7 +83,7 @@ function CompanyInfo({ editable }) {
               <input type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) uploadLogo(e.target.files[0]); e.target.value = '' }} />
             </label>
           )}
-          {editable && data.logo && <button type="button" className="btn small danger-ghost" onClick={removeLogo}>{t("O'chirish")}</button>}
+          {editable && data.logo && <button type="button" className="btn small danger-ghost" onClick={removeLogo}><Icon name="delete" size={16} />{t("O'chirish")}</button>}
         </div>
       </div>
       <div className="form three">
@@ -93,7 +93,7 @@ function CompanyInfo({ editable }) {
           </Field>
         ))}
       </div>
-      {editable && <div className="form-actions"><button className="btn primary" disabled={busy}>{t("Saqlash")}</button></div>}
+      {editable && <div className="form-actions"><button className="btn primary" disabled={busy}><Icon name="save" size={16} />{t("Saqlash")}</button></div>}
     </GuardBox>
   )
 }
@@ -191,7 +191,7 @@ function EmployeeForm({ item, departments, roles, branches, user, onClose, onSav
 
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
-          <button className="btn primary">{t("Saqlash")}</button>
+          <button className="btn primary"><Icon name="save" size={16} />{t("Saqlash")}</button>
         </div>
       </form>
     </Modal>
@@ -367,7 +367,7 @@ function DepartmentModal({ item, employees, editable, removable, canStaff, nextS
       </div>
       {(editable || removable) && (
         <div className="filters" style={{ margin: '8px 0 14px' }}>
-          {editable && <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}>{t('Saqlash')}</button>}
+          {editable && <button className="btn primary small" disabled={busy || !v.name.trim() || !dirty} onClick={save}><Icon name="save" size={16} />{t('Saqlash')}</button>}
           {item && removable && <button className="btn small danger-ghost" onClick={del}><Icon name="delete" size={14} /> {t("Bo'limni o'chirish")}</button>}
         </div>
       )}

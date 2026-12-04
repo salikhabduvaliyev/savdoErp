@@ -7,6 +7,7 @@ import { Badge, Loading, Stat, toast, useFetch } from '../../components/ui'
 import { money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { GuardBox } from '../../components/LeaveGuard'
+import Icon from '../../components/Icon'
 
 const KIND_OPTIONS = [['individual', t("Jismoniy shaxs")], ['legal', t("Yuridik shaxs")]]
 const EMPTY = {
@@ -92,7 +93,7 @@ function Notes({ cpId, notes, onAdded, user }) {
         <label>{t('Izoh yozish')}</label>
         <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Nima bo\'ldi? Qo\'ng\'iroq, uchrashuv, kelishuv…')} />
       </div>
-      <div className="form-actions" style={{ marginTop: 8 }}><button className="btn primary small" disabled={!text.trim()} onClick={add}>{t('Qo\'shish')}</button></div></>}
+      <div className="form-actions" style={{ marginTop: 8 }}><button className="btn primary small" disabled={!text.trim()} onClick={add}><Icon name="plus" size={16} />{t('Qo\'shish')}</button></div></>}
       <div style={{ marginTop: 8 }}>
         {notes.map((n) => (
           <div key={n.id} className="note">

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { errorText } from '../api'
 import { useAuth } from '../auth'
 import { t } from '../i18n'
+import Icon from '../components/Icon'
 
 export function AuthHero() {
   return (
@@ -27,11 +28,11 @@ export function AuthHero() {
 export function AuthTop() {
   return (
     <nav className="auth-top" aria-label={t('Sayt')}>
-      <Link to="/" className="auth-back"><span aria-hidden="true">←</span> {t('Saytga qaytish')}</Link>
+      <Link to="/" className="auth-back"><Icon name="back" size={16} />{t('Saytga qaytish')}</Link>
       <span className="auth-brand"><span className="sb-logo">F</span> FinoraSystems Akfa ERP</span>
       <span className="auth-links">
-        <Link to="/tanishuv">{t('Tanishuv')}</Link>
-        <Link to="/#narxlar">{t('Narxlar')}</Link>
+        <Link to="/tanishuv"><Icon name="tour" size={16} />{t('Tanishuv')}</Link>
+        <Link to="/#narxlar"><Icon name="tags" size={16} />{t('Narxlar')}</Link>
       </span>
     </nav>
   )
@@ -90,10 +91,10 @@ export default function Login() {
               autoComplete="current-password" aria-invalid={missing.password || undefined} aria-describedby={error ? 'login-err' : undefined} />
           </div>
           <button className="btn primary big" style={{ width: '100%', marginTop: 20 }} disabled={busy}>
-            {busy ? t('Kirilmoqda…') : t('Kirish')}
+            {busy ? t('Kirilmoqda…') : <><Icon name="login" size={17} />{t('Kirish')}</>}
           </button>
           <p className="muted small" style={{ textAlign: 'center', marginTop: 18 }}>
-            {t("Kompaniyangiz hali ro'yxatdan o'tmaganmi?")} <Link to="/register">{t("Kompaniya ochish")}</Link>
+            {t("Kompaniyangiz hali ro'yxatdan o'tmaganmi?")} <Link to="/register" className="link-ic"><Icon name="user-plus" size={15} />{t("Kompaniya ochish")}</Link>
           </p>
         </form>
       </div>

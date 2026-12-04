@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import api from '../api'
 import { localizeError } from '../errors'
 import { t } from '../i18n'
+import Icon from './Icon'
 
 function Dialog({ initial, done }) {
   const [v, setV] = useState({ name: initial.name || '', kind: 'individual', phone: '', inn: '', address: '', note: '', groups: [] })
@@ -61,7 +62,7 @@ function Dialog({ initial, done }) {
           <div className="field full"><label>{t('Izoh')}</label><input value={v.note} onChange={(e) => set('note', e.target.value)} /></div>
           <div className="full form-actions">
             <button type="button" className="btn" onClick={() => done(null)}>{t('Bekor')}</button>
-            <button className="btn primary" disabled={busy || !v.name.trim()}>{t('Yaratish')}</button>
+            <button className="btn primary" disabled={busy || !v.name.trim()}><Icon name="plus" size={16} />{t('Yaratish')}</button>
           </div>
         </form>
       </div>

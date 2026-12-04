@@ -4,6 +4,7 @@ import { Badge, Loading, toast, useFetch } from '../../components/ui'
 import { promptDialog } from '../../components/Confirm'
 import { date, dateTime, money } from '../../format'
 import { t } from '../../i18n'
+import Icon from '../../components/Icon'
 
 const KIND = { pending: 'pending', paid: 'ok', cancelled: 'neutral' }
 
@@ -48,7 +49,7 @@ export default function Invoices({ company, onPaid }) {
                 <td className="small">{i.period_start ? `${date(i.period_start)} — ${date(i.period_end)}` : t('{n} oy', { n: i.months })}{i.discount_pct > 0 && ` · −${i.discount_pct}%`}</td>
                 <td className="num bold">{money(i.amount)}</td>
                 <td><Badge kind={KIND[i.status]}>{i.status_display}</Badge>{i.status === 'paid' && <div className="small muted">{i.method_display} · {dateTime(i.paid_at)}</div>}</td>
-                <td className="num">{i.status === 'pending' && <button type="button" className="btn primary small" onClick={() => paid(i)}>{t("To'landi")}</button>}</td>
+                <td className="num">{i.status === 'pending' && <button type="button" className="btn primary small" onClick={() => paid(i)}><Icon name="approve" size={15} />{t("To'landi")}</button>}</td>
               </tr>
             ))}
             {!data.length && <tr><td colSpan={company ? 7 : 8} className="empty">{status === 'pending' ? t("To'lov kutayotgan hisob-faktura yo'q") : t("Hisob-fakturalar yo'q")}</td></tr>}

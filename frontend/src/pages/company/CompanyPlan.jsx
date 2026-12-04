@@ -6,6 +6,7 @@ import { Badge, Loading, toast, useFetch } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
 import { date, money } from '../../format'
 import { t } from '../../i18n'
+import Icon from '../../components/Icon'
 
 const STATUS_KIND = { active: 'ok', trial: 'trial', expired: 'low', blocked: 'low' }
 const INV_KIND = { pending: 'pending', paid: 'ok', cancelled: 'neutral' }
@@ -60,8 +61,8 @@ function PayBox({ data, onChanged }) {
     return (
       <div className="card plan-pay" aria-live="polite">
         <div className="card-head">
-          <h3 style={{ margin: 0 }}>{t("To'lov kutilmoqda")} · {inv.number}</h3>
-          <button type="button" className="btn small ghost" onClick={cancel}>{t('Hisob-fakturani bekor qilish')}</button>
+          <h3 className="h-ic" style={{ margin: 0 }}><Icon name="invoice" />{t("To'lov kutilmoqda")} · {inv.number}</h3>
+          <button type="button" className="btn small ghost" onClick={cancel}><Icon name="close" size={15} />{t('Hisob-fakturani bekor qilish')}</button>
         </div>
         <dl className="kv">
           <dt>{t('Summa')}</dt><dd className="bold">{money(inv.amount)}</dd>
@@ -74,13 +75,13 @@ function PayBox({ data, onChanged }) {
           {data.providers.map((p) => (
             <button key={p.code} type="button" className="btn" disabled={busy || !p.enabled} onClick={() => checkout(p.code)}
               aria-describedby={p.enabled ? undefined : `pv-${p.code}`}>
-              {t('{n} orqali to\'lash', { n: p.name })}
+              <Icon name="card" size={16} />{t('{n} orqali to\'lash', { n: p.name })}
               {!p.enabled && <span id={`pv-${p.code}`} className="muted small"> · {t('tez kunda')}</span>}
             </button>
           ))}
         </div>
         <div className="plan-bank">
-          <b>{t("Bank o'tkazmasi")}</b>
+          <b className="link-ic"><Icon name="bank" size={16} />{t("Bank o'tkazmasi")}</b>
           {data.bank_details
             ? <pre>{data.bank_details}</pre>
             : <p className="muted" style={{ margin: '4px 0' }}>{t("Rekvizitlarni integratordan oling.")}</p>}
@@ -92,7 +93,7 @@ function PayBox({ data, onChanged }) {
 
   return (
     <div className="card plan-pay">
-      <h3 style={{ marginTop: 0 }}>{t("To'lov qilish")}</h3>
+      <h3 className="h-ic"><Icon name="card" />{t("To'lov qilish")}</h3>
       <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
         {data.quotes.map((x) => (
           <button key={x.months} type="button" role="radio" aria-checked={months === x.months}
@@ -111,7 +112,7 @@ function PayBox({ data, onChanged }) {
       </dl>
       {data.status === 'trial' && !data.read_only && <p className="hint">{t("Bepul oy kuymaydi: to'langan muddat bepul oy tugagan kundan boshlanadi.")}</p>}
       <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
-        <button type="button" className="btn primary" disabled={busy} onClick={create}>{busy ? t('Yaratilmoqda…') : t('Hisob-faktura yaratish')}</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={create}><Icon name="invoice" size={16} />{busy ? t('Yaratilmoqda…') : t('Hisob-faktura yaratish')}</button>
       </div>
     </div>
   )
@@ -120,7 +121,7 @@ function PayBox({ data, onChanged }) {
 function Plans({ data }) {
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>{t('Tariflar')}</h3>
+      <h3 className="h-ic"><Icon name="plans" />{t('Tariflar')}</h3>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th>{t('Tarif')}</th><th>{t('Narx')}</th><th>{t('Chegara')}</th><th className="num">{t('Sizga oyiga')}</th><th /></tr></thead>
@@ -154,7 +155,7 @@ function Invoices({ stamp }) {
   if (!data?.length) return null
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>{t("To'lovlar tarixi")}</h3>
+      <h3 className="h-ic"><Icon name="history" />{t("To'lovlar tarixi")}</h3>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th>{t('Raqam')}</th><th>{t('Sana')}</th><th>{t('Tarif')}</th><th>{t('Davr')}</th><th className="num">{t('Summa')}</th><th>{t('Holat')}</th></tr></thead>

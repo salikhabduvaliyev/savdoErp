@@ -237,7 +237,7 @@ export default function Roles({ onChanged }) {
           </div>
         </div>
         <div className="form-actions perm-save">
-          {!draft.is_system && <button className="btn danger" onClick={remove}>{t("Rolni o'chirish")}</button>}
+          {!draft.is_system && <button className="btn danger" onClick={remove}><Icon name="delete" size={16} />{t("Rolni o'chirish")}</button>}
           <button type="button" className="btn" disabled={busy} onClick={() => openNew(String(sel.id))}><Icon name="plus" size={15} /> {t('Nusxa olish')}</button>
           <span className="grow" />
           {dirty && <span className="small muted">{t("Saqlanmagan o'zgarishlar")}</span>}

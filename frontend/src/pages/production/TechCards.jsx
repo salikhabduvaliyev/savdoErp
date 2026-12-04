@@ -39,7 +39,7 @@ function TechCardGroupForm({ item, groups, onClose, onSaved }) {
       </div>
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
-        <button type="button" className="btn primary" disabled={!v.name.trim()} onClick={save}>{t('Saqlash')}</button>
+        <button type="button" className="btn primary" disabled={!v.name.trim()} onClick={save}><Icon name="save" size={16} />{t('Saqlash')}</button>
       </div>
     </Modal>
   )
@@ -245,7 +245,7 @@ function ProcessForm({ item, onClose, onSaved }) {
         </div>
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
-          <button className="btn primary" disabled={!stages.length}>{t("Saqlash")}</button>
+          <button className="btn primary" disabled={!stages.length}><Icon name="save" size={16} />{t("Saqlash")}</button>
         </div>
       </form>
     </Modal>

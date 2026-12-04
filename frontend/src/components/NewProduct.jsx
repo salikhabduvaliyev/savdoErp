@@ -7,6 +7,7 @@ import { baseCurrency, getCurrencies } from '../currency'
 import { localizeError } from '../errors'
 import { t } from '../i18n'
 import { NumInput } from './Inputs'
+import Icon from './Icon'
 
 const TYPES = [['goods', 'Tovar (qayta sotish)'], ['product', 'Tayyor mahsulot'], ['raw', 'Xomashyo / material'], ['service', 'Xizmat']]
 const UNITS = [['pcs', 'dona'], ['m', 'm'], ['m2', 'm²'], ['kg', 'kg'], ['set', "to'plam"]]
@@ -74,7 +75,7 @@ function Dialog({ initial, done }) {
           <p className="hint full" style={{ margin: 0 }}>{t("Kod avtomatik beriladi. Qolgan ma'lumotlarni keyin Tovarlar bo'limida to'ldirasiz.")}</p>
           <div className="full form-actions">
             <button type="button" className="btn" onClick={() => done(null)}>{t('Bekor')}</button>
-            <button className="btn primary" disabled={busy || !v.name.trim()}>{t('Yaratish va qo\'shish')}</button>
+            <button className="btn primary" disabled={busy || !v.name.trim()}><Icon name="plus" size={16} />{t('Yaratish va qo\'shish')}</button>
           </div>
         </form>
       </div>

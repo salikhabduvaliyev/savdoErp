@@ -6,6 +6,7 @@ import { Badge, Field, Modal, toast, useFetch } from '../../components/ui'
 import { dateTime } from '../../format'
 import { t } from '../../i18n'
 import { GuardBox } from '../../components/LeaveGuard'
+import Icon from '../../components/Icon'
 
 export function Avatar({ user, size = 36 }) {
   const name = user?.employee?.full_name || user?.full_name || user?.username || '?'
@@ -58,7 +59,7 @@ export function MyProfile() {
           <div className="muted small">{user.username}{user.is_owner ? ` · ${t('Kompaniya egasi')}` : user.role_name ? ` · ${[user.role_name, ...(user.extra_role_names || [])].join(' + ')}` : ''}</div>
           <div className="profile-actions">
             <button type="button" className="btn small" onClick={() => fileRef.current?.click()}>{user.avatar_url ? t("Rasmni almashtirish") : t('Rasm yuklash')}</button>
-            {user.avatar_url && <button type="button" className="btn small danger-ghost" onClick={removeAvatar}>{t("O'chirish")}</button>}
+            {user.avatar_url && <button type="button" className="btn small danger-ghost" onClick={removeAvatar}><Icon name="delete" size={16} />{t("O'chirish")}</button>}
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files[0])} />
           </div>
           <div className="muted small">{t('JPG yoki PNG, 3 MB gacha')}</div>
@@ -72,7 +73,7 @@ export function MyProfile() {
               <Field label={t('Telefon')}><input value={v.phone} placeholder="+998 90 000 00 00" onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>
               <Field label={t('Email')}><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
             </div>
-            <div className="form-actions"><button className="btn primary" disabled={busy}>{t('Saqlash')}</button></div>
+            <div className="form-actions"><button className="btn primary" disabled={busy}><Icon name="save" size={16} />{t('Saqlash')}</button></div>
           </GuardBox>
           <GuardBox as="form" className="card" onSubmit={changePw}>
             <h2>{t("Parolni o'zgartirish")}</h2>
@@ -81,7 +82,7 @@ export function MyProfile() {
               <Field label={t('Yangi parol (kamida 8 belgi)')}><input type="password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required minLength={8} autoComplete="new-password" /></Field>
               <Field label={t('Yangi parolni takrorlang')}><input type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} required autoComplete="new-password" /></Field>
             </div>
-            <div className="form-actions"><button className="btn primary">{t("Parolni o'zgartirish")}</button></div>
+            <div className="form-actions"><button className="btn primary"><Icon name="key" size={16} />{t("Parolni o'zgartirish")}</button></div>
           </GuardBox>
         </div>
       </div>
@@ -182,7 +183,7 @@ export function UserModal({ user: u, roles, branches, onClose, onSaved }) {
         )}
         <div className="full form-actions">
           <button type="button" className="btn" onClick={onClose}>{t('Bekor')}</button>
-          <button className="btn primary" disabled={busy}>{t('Saqlash')}</button>
+          <button className="btn primary" disabled={busy}><Icon name="save" size={16} />{t('Saqlash')}</button>
         </div>
       </form>
     </Modal>

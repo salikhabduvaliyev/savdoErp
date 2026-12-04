@@ -95,7 +95,7 @@ function GrantAccess({ roles, branches, employee, onClose, onSaved }) {
         {!employee && <p className="hint full" style={{ margin: 0 }}>{t("Xodim ro'yxatda bo'lmasa — avval Kompaniya → Xodimlar bo'limida qo'shing.")}</p>}
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Bekor")}</button>
-          <button className="btn primary">{t("Saqlash")}</button>
+          <button className="btn primary"><Icon name="save" size={16} />{t("Saqlash")}</button>
         </div>
       </form>
     </Modal>
@@ -279,7 +279,7 @@ function General({ editable }) {
               {!data.can_set_price_source && <b> {t("Buni faqat kompaniya egasi o'zgartiradi.")}</b>}</div>
           </fieldset>
         </div>
-        {editable && <div className="form-actions"><button className="btn primary">{t("Saqlash")}</button></div>}
+        {editable && <div className="form-actions"><button className="btn primary"><Icon name="save" size={16} />{t("Saqlash")}</button></div>}
       </GuardBox>
     </>
   )

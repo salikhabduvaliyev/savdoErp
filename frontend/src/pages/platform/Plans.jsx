@@ -3,7 +3,7 @@ import api, { errorText } from '../../api'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
 import { NumInput } from '../../components/Inputs'
 import { confirmDialog } from '../../components/Confirm'
-import Icon from '../../components/Icon'
+import Icon, { IconBtn } from '../../components/Icon'
 import { money } from '../../format'
 import { t } from '../../i18n'
 
@@ -57,7 +57,7 @@ function PlanForm({ plan, onClose, onSaved }) {
         <p className="hint full">{t("Misol: {a} foydalanuvchi — {s} / oy, {b} foydalanuvchi — {s2} / oy. Oylik to'lov = asosiy narx + (faol loginlar − narxga kiradiganlar) × qo'shimcha narx.", { a: inc, s: money(fee(inc)), b: more, s2: money(fee(more)) })}</p>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor qilish')}</button>
-          <button className="btn primary" disabled={busy}>{t('Saqlash')}</button>
+          <button className="btn primary" disabled={busy}><Icon name="save" size={16} />{t('Saqlash')}</button>
         </div>
       </form>
     </Modal>
@@ -82,7 +82,7 @@ export default function Plans() {
         <div className="table-toolbar filters">
           <span className="muted small">{t("Saytdagi \"Narxlar\" bo'limida faol va ochiq tariflar ko'rinadi. Tarifsiz (avtomatik) kompaniyaga shulardan eng arzoni olinadi.")}</span>
           <span style={{ flex: 1 }} />
-          <a className="btn small" href="/#narxlar" target="_blank" rel="noreferrer">{t("Saytda ko'rish")}</a>
+          <a className="btn small" href="/#narxlar" target="_blank" rel="noreferrer"><Icon name="external" size={15} />{t("Saytda ko'rish")}</a>
           <button type="button" className="btn primary small" onClick={() => setForm({})}><Icon name="plus" size={15} /> {t('Tarif')}</button>
         </div>
         <table className="t">
@@ -99,7 +99,7 @@ export default function Plans() {
                 <td className="num">{p.companies_count}</td>
                 <td>{!p.is_active ? <Badge kind="low">{t('Faol emas')}</Badge> : p.is_public ? <Badge kind="ok">{t('Saytda')}</Badge> : <Badge kind="neutral">{t('Yashirin')}</Badge>}</td>
                 <td className="num" onClick={(e) => e.stopPropagation()}>
-                  {!p.companies_count && <button type="button" className="link-btn small" onClick={() => remove(p)}>{t("O'chirish")}</button>}
+                  {!p.companies_count && <IconBtn icon="delete" title={t("O'chirish")} danger onClick={() => remove(p)} />}
                 </td>
               </tr>
             ))}

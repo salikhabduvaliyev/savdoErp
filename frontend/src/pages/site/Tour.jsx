@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import PANELS from './tourPanels'
 import { useTitle } from './motion'
+import Icon from '../../components/Icon'
 import './tour.css'
 
 /* Tizim bilan tanishuv: bitta buyurtma (№1048) 9 qadamda — bo'limdan bo'limga qanday o'tishi.
@@ -72,9 +73,9 @@ export default function Tour() {
           <span className="sep" />
           <span className="title">Tizim bilan tanishuv</span>
           <div className="right">
-            <Link className="btn" to="/" aria-label="Saytga qaytish">←<span className="long"> Saytga qaytish</span></Link>
-            <Link className="btn opt" to="/#narxlar">Narxlar</Link>
-            <Link className="btn primary" to="/login"><span className="long">Tizimga kirish</span><span className="short">Kirish</span></Link>
+            <Link className="btn" to="/" aria-label="Saytga qaytish"><Icon name="back" size={17} /><span className="long">Saytga qaytish</span></Link>
+            <Link className="btn opt" to="/#narxlar"><Icon name="tags" size={17} />Narxlar</Link>
+            <Link className="btn primary" to="/login"><Icon name="login" size={17} /><span className="long">Tizimga kirish</span><span className="short">Kirish</span></Link>
           </div>
         </div>
       </header>
@@ -105,11 +106,11 @@ export default function Tour() {
           <p className="sr-only" aria-live="polite">{`Qadam ${cur + 1} / ${PANELS.length}: ${p.title}`}</p>
           <section key={cur} ref={panelRef} tabIndex={-1} className="panel on" aria-label={`Qadam ${cur + 1}: ${p.title}`} onClick={onPanelClick} dangerouslySetInnerHTML={{ __html: p.html }} />
           <div className="nav">
-            <button type="button" className="btn" disabled={cur === 0} onClick={() => go(cur - 1)}>← Oldingi</button>
+            <button type="button" className="btn" disabled={cur === 0} onClick={() => go(cur - 1)}><Icon name="back" size={17} />Oldingi</button>
             <span className="hint muted"><kbd>←</kbd> <kbd>→</kbd> bilan ham o&apos;tish mumkin</span>
             {cur === last
-              ? <Link className="btn primary" to="/register">Ariza qoldirish →</Link>
-              : <button type="button" className="btn primary" onClick={() => go(cur + 1)}>{cur === last - 1 ? "Natijani ko'rish →" : 'Keyingi →'}</button>}
+              ? <Link className="btn primary" to="/register"><Icon name="user-plus" size={17} />Ariza qoldirish</Link>
+              : <button type="button" className="btn primary" onClick={() => go(cur + 1)}>{cur === last - 1 ? "Natijani ko'rish" : 'Keyingi'}<Icon name="next" size={17} /></button>}
           </div>
         </main>
       </div>

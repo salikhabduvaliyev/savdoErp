@@ -46,6 +46,12 @@ class PlanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"max_users": "Chegara narxga kiradigan foydalanuvchilardan kam bo'lmasin"})
         return attrs
 
+    def save(self, **kwargs):
+        plan = super().save(**kwargs)
+        if plan.featured:  # saytda faqat bitta "Ko'p tanlanadi"
+            Plan.objects.exclude(pk=plan.pk).filter(featured=True).update(featured=False)
+        return plan
+
 
 class PlanViewSet(viewsets.ModelViewSet):
     """Tariflarni platforma admini yaratadi. Kompaniyada ishlatilgan tarif o'chirilmaydi — faolsizlantiriladi."""

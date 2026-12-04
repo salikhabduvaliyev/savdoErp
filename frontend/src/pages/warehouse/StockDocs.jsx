@@ -11,7 +11,7 @@ import { CurrencyOptions, curLabel, baseCurrency, missingRate, priced, toCurrenc
 import { date, dateTime, money, qty, todayISO } from '../../format'
 import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
-import { DropMenu, PeriodField, SearchSelect, usePager } from '../../components/Controls'
+import { ChipPicker, DropMenu, PeriodField, SearchSelect, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
@@ -509,8 +509,11 @@ function FillFromStock({ groupsMode, warehouse, all, lines, onClose, onAdd }) {
     const by = {}
     for (const g of groups.data || []) (by[g.parent || 0] ||= []).push(g)
     const out = []
-    const walk = (pid, d) => (by[pid] || []).sort((a, b) => a.name.localeCompare(b.name)).forEach((g) => { out.push({ ...g, d }); walk(g.id, d + 1) })
-    walk(0, 0)
+    // ichki guruh yonida yo'li ko'rinadi: "Profil › Akfa"
+    const walk = (pid, path) => (by[pid] || []).sort((a, b) => a.name.localeCompare(b.name)).forEach((g) => {
+      out.push({ ...g, path }); walk(g.id, path ? `${path} › ${g.name}` : g.name)
+    })
+    walk(0, '')
     return out
   }, [groups.data])
   // tanlangan guruhlar qoldig'i serverdan (ichki guruhlar ham kiradi)
@@ -519,7 +522,7 @@ function FillFromStock({ groupsMode, warehouse, all, lines, onClose, onAdd }) {
     if (!sel.length) { setRows([]); return undefined }
     let alive = true
     setBusy(true)
-    Promise.all(sel.map((g) => api.get('/warehouse/stock/', { params: { warehouse, group: g } }).then(({ data }) => data.results || data)))
+    Promise.all(sel.map((g) => api.get('/warehouse/stock/', { params: { warehouse, group: g || 'none' } }).then(({ data }) => data.results || data)))
       .then((parts) => {
         if (!alive) return
         const seen = new Set()
@@ -531,22 +534,17 @@ function FillFromStock({ groupsMode, warehouse, all, lines, onClose, onAdd }) {
   }, [sel, groupsMode, warehouse])
   const have = new Set(lines.map((l) => String(l.product)))
   const fresh = rows.filter((r) => !have.has(String(r.material)))
-  const toggle = (id) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   return (
     <Modal title={groupsMode ? t("Guruhlar bo'yicha qo'shish") : t("Ombordagi barcha tovarlarni qo'shish")} onClose={onClose} dialog>
       {groupsMode && (
-        <fieldset className="fill-groups">
-          <legend>{t('Tovar guruhlari')}</legend>
-          {!groups.data ? <Loading error={groups.error} /> : <div className="fill-group-list">
-            <label className="check"><input type="checkbox" checked={sel.includes('none')} onChange={() => toggle('none')} /> <span className="muted">{t('Guruhsiz tovarlar')}</span></label>
-            {tree.map((g) => (
-              <label key={g.id} className="check" style={{ paddingLeft: g.d * 18 }}>
-                <input type="checkbox" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} /> {g.name}
-              </label>
-            ))}
-          </div>}
+        <div className="fill-groups">
+          <div className="fill-label" aria-hidden="true">{t('Tovar guruhlari')}</div>
+          {!groups.data ? <Loading error={groups.error} /> : (
+            <ChipPicker label={t('Tovar guruhlari')} value={sel} onChange={setSel} placeholder={t('Guruhlarni tanlang…')}
+              options={[[0, t('Guruhsiz tovarlar')], ...tree.map((g) => [g.id, g.name, g.path])]} />
+          )}
           <div className="small muted">{t('Guruh tanlansa, uning ichki guruhlari ham kiradi')}</div>
-        </fieldset>
+        </div>
       )}
       <fieldset className="price-source" style={{ marginTop: 12 }}>
         <legend>{t('Haqiqiy miqdor')}</legend>

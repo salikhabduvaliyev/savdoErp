@@ -2077,5 +2077,6 @@
   "{n} ta tovar qo'shiladi": "Будет добавлено товаров: {n}",
   "{n} tasi pozitsiyalarda bor — o'zgarmaydi": "{n} уже в позициях — не меняются",
   "{n} ta tovar qo'shildi": "Добавлено товаров: {n}",
-  "Yangi tovar yo'q — hammasi pozitsiyalarda bor": "Новых товаров нет — все уже в позициях"
+  "Yangi tovar yo'q — hammasi pozitsiyalarda bor": "Новых товаров нет — все уже в позициях",
+  "Guruhlarni tanlang…": "Выберите группы…"
 }

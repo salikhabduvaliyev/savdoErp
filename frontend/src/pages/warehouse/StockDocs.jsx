@@ -56,6 +56,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
   const [dirty, setDirty] = useState(false)
   const [changed, setChanged] = useState(false)
   const stockMap = useFetch(v?.warehouse ? '/warehouse/stock/' : null, { warehouse: v?.warehouse })
+  const [stockAdd, setStockAdd] = useState(null) // inventarizatsiya: 'all' | 'groups' — ombordan qo'shish oynasi
   const fileRef = useRef(null)
   const [imp, setImp] = useState(null)
   const editable = docId ? canEdit(user, cfg.module) : canCreate(user, cfg.module)
@@ -179,15 +180,16 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
     if (changed) onSaved()
     else onClose()
   }
-  const fillFromStock = () => {
-    const rows = stockMap.data?.results || []
-    setL((ls) => {
-      const have = new Set(ls.map((l) => String(l.product)))
-      const add = rows.filter((s) => !have.has(String(s.material))).map((s) => ({
-        key: newKey(), product: s.material, name: s.material_name, code: '', unit: s.unit, qty: cleanNum(s.qty), price: '', discount_pct: '0',
-      }))
-      return [...ls, ...add]
-    })
+  // Inventarizatsiya: ombordagi tovarlar (hammasi yoki guruhlar bo'yicha) — haqiqiy miqdor qoldiq bilan yoki 0;
+  // pozitsiyalarda bori o'zgarmaydi, yangilari oxiriga qo'shiladi
+  const addFromStock = (rows, mode) => {
+    const have = new Set(lines.map((l) => String(l.product)))
+    const add = rows.filter((r) => !have.has(String(r.material))).map((r) => ({
+      key: newKey(), product: r.material, name: r.material_name, code: '', unit: r.unit,
+      qty: mode === 'zero' ? '0' : cleanNum(r.qty), price: '', discount_pct: '0',
+    }))
+    if (add.length) setL((ls) => [...ls, ...add])
+    toast(add.length ? t("{n} ta tovar qo'shildi", { n: add.length }) : t("Yangi tovar yo'q — hammasi pozitsiyalarda bor"))
   }
 
   /* Excel/CSV import (MoySklad "Импорт"): fayl serverda o'qiladi, pozitsiyalar formaga qo'shiladi (saqlash — foydalanuvchida) */
@@ -299,8 +301,10 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
         <button type="button" className={'doc-tab' + (tab === 'items' ? ' active' : '')} onClick={() => setTab('items')}>{t('Pozitsiyalar')}</button>
         {docId && <button type="button" className={'doc-tab' + (tab === 'related' ? ' active' : '')} onClick={() => setTab('related')}>
           {t("Bog'liq hujjatlar")}{doc?.related?.length ? ` (${doc.related.length})` : ''}</button>}
-        {tab === 'items' && cfg.inventory && editable && v.warehouse && <button type="button" className="btn small" style={{ marginLeft: 'auto', alignSelf: 'center' }} onClick={fillFromStock}>
-          <Icon name="download" size={15} /> {t("Ombordagi barcha tovarlarni qo'shish")}</button>}
+        {tab === 'items' && cfg.inventory && editable && v.warehouse && <span style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 8 }}>
+          <button type="button" className="btn small" onClick={() => setStockAdd('groups')}><Icon name="book" size={15} /> {t("Guruhlar bo'yicha qo'shish")}</button>
+          <button type="button" className="btn small" onClick={() => setStockAdd('all')}><Icon name="download" size={15} /> {t("Ombordagi barcha tovarlarni qo'shish")}</button>
+        </span>}
       </div>
       {tab === 'related' && (
         <div className="rel-docs">
@@ -357,6 +361,8 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
           <div className="form-actions"><button className="btn primary" onClick={() => setImp(null)}>{t('OK')}</button></div>
         </Modal>
       )}
+      {stockAdd && <FillFromStock groupsMode={stockAdd === 'groups'} warehouse={v.warehouse} all={stockMap.data?.results || []} lines={lines}
+        onClose={() => setStockAdd(null)} onAdd={(rows, mode) => { addFromStock(rows, mode); setStockAdd(null) }} />}
     </DocPage>
   )
 }
@@ -489,5 +495,79 @@ export function DocList({ type }) {
         />
       )}
     </>
+  )
+}
+
+/** Inventarizatsiya: ombordagi tovarlarni qo'shish — hammasi yoki tanlangan guruhlar (ichki guruhlari bilan) */
+function FillFromStock({ groupsMode, warehouse, all, lines, onClose, onAdd }) {
+  const groups = useFetch(groupsMode ? '/warehouse/groups/' : null)
+  const [sel, setSel] = useState([])
+  const [mode, setMode] = useState('stock')
+  const [rows, setRows] = useState(groupsMode ? [] : all)
+  const [busy, setBusy] = useState(false)
+  const tree = useMemo(() => {
+    const by = {}
+    for (const g of groups.data || []) (by[g.parent || 0] ||= []).push(g)
+    const out = []
+    const walk = (pid, d) => (by[pid] || []).sort((a, b) => a.name.localeCompare(b.name)).forEach((g) => { out.push({ ...g, d }); walk(g.id, d + 1) })
+    walk(0, 0)
+    return out
+  }, [groups.data])
+  // tanlangan guruhlar qoldig'i serverdan (ichki guruhlar ham kiradi)
+  useEffect(() => {
+    if (!groupsMode) return undefined
+    if (!sel.length) { setRows([]); return undefined }
+    let alive = true
+    setBusy(true)
+    Promise.all(sel.map((g) => api.get('/warehouse/stock/', { params: { warehouse, group: g } }).then(({ data }) => data.results || data)))
+      .then((parts) => {
+        if (!alive) return
+        const seen = new Set()
+        setRows(parts.flat().filter((r) => !seen.has(r.material) && seen.add(r.material)))
+      })
+      .catch(() => alive && setRows([]))
+      .finally(() => alive && setBusy(false))
+    return () => { alive = false }
+  }, [sel, groupsMode, warehouse])
+  const have = new Set(lines.map((l) => String(l.product)))
+  const fresh = rows.filter((r) => !have.has(String(r.material)))
+  const toggle = (id) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  return (
+    <Modal title={groupsMode ? t("Guruhlar bo'yicha qo'shish") : t("Ombordagi barcha tovarlarni qo'shish")} onClose={onClose} dialog>
+      {groupsMode && (
+        <fieldset className="fill-groups">
+          <legend>{t('Tovar guruhlari')}</legend>
+          {!groups.data ? <Loading error={groups.error} /> : <div className="fill-group-list">
+            <label className="check"><input type="checkbox" checked={sel.includes('none')} onChange={() => toggle('none')} /> <span className="muted">{t('Guruhsiz tovarlar')}</span></label>
+            {tree.map((g) => (
+              <label key={g.id} className="check" style={{ paddingLeft: g.d * 18 }}>
+                <input type="checkbox" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} /> {g.name}
+              </label>
+            ))}
+          </div>}
+          <div className="small muted">{t('Guruh tanlansa, uning ichki guruhlari ham kiradi')}</div>
+        </fieldset>
+      )}
+      <fieldset className="price-source" style={{ marginTop: 12 }}>
+        <legend>{t('Haqiqiy miqdor')}</legend>
+        <div className="price-source-opts">
+          {[['stock', t("Hisobdagi qoldiq bilan"), t("Farq 0 bo'ladi — sanaganda faqat farq qilganini o'zgartirasiz")],
+            ['zero', t('0 bilan'), t("Har birini sanab kiritasiz; kiritilmagani kamomad bo'lib chiqadi")]].map(([k, l, h]) => (
+            <label key={k} className={mode === k ? 'on' : ''}>
+              <input type="radio" name="fill-mode" checked={mode === k} onChange={() => setMode(k)} />
+              <span><b>{l}</b><small>{h}</small></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="small" role="status" style={{ margin: '12px 0 0' }}>
+        {busy ? t('Yuklanmoqda…') : groupsMode && !sel.length ? <span className="muted">{t('Guruhlarni tanlang')}</span>
+          : <>{t("{n} ta tovar qo'shiladi", { n: fresh.length })}{rows.length > fresh.length && <span className="muted"> · {t("{n} tasi pozitsiyalarda bor — o'zgarmaydi", { n: rows.length - fresh.length })}</span>}</>}
+      </p>
+      <div className="form-actions">
+        <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor')}</button>
+        <button type="button" className="btn primary" disabled={busy || !fresh.length} onClick={() => onAdd(fresh, mode)}>{t("Qo'shish")}</button>
+      </div>
+    </Modal>
   )
 }

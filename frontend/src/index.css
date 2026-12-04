@@ -1335,3 +1335,8 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 :where(input, select, textarea):disabled { background: var(--surface-2); color: var(--muted); cursor: default; }
 /* asboblar qatoridagi davr (foyda sahifalari) — boshqa maydonlar bilan bir balandlikda */
 .period-field > .dinput > input { height: 38px; }
+
+/* Inventarizatsiya: guruhlar bo'yicha qo'shish */
+.fill-groups { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; margin: 0; }
+.fill-groups legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+.fill-group-list { max-height: 260px; overflow: auto; display: grid; gap: 6px; margin-bottom: 6px; padding: 4px 0; }

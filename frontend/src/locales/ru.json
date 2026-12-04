@@ -2064,5 +2064,18 @@
   "Ishlab chiqarish dashboardida: davrdagi brak foizi shu me'yordan oshsa qizil bilan ko'rsatiladi": "На дашборде производства: если процент брака за период выше нормы — он выделяется красным",
   "Buyurtmalar → Ustunlar: topshirilgan buyurtmalar shuncha kun ustunda turadi, keyin yashiriladi (ro'yxatda qoladi)": "Заказы → Колонки: сданные заказы видны столько дней, затем скрываются (в списке остаются)",
   "Yoqilsa, omborda yetmasa ham sotuv o'tkaziladi; qoldiq minusga tushadi va keyingi kirimda tannarx qayta hisoblanadi": "Если включено, отгрузка проводится даже при нехватке на складе; остаток уходит в минус, себестоимость пересчитывается при следующем приходе",
-  "Yoqilsa, material yetmasa ham bosqich to'xtamaydi, sarf manfiy qoldiqqa yoziladi. O'chiq bo'lsa bosqich \"Material yo'q\" bilan to'xtaydi": "Если включено, этап не останавливается при нехватке материала, расход уходит в минус. Если выключено — этап останавливается со статусом «Нет материала»"
+  "Yoqilsa, material yetmasa ham bosqich to'xtamaydi, sarf manfiy qoldiqqa yoziladi. O'chiq bo'lsa bosqich \"Material yo'q\" bilan to'xtaydi": "Если включено, этап не останавливается при нехватке материала, расход уходит в минус. Если выключено — этап останавливается со статусом «Нет материала»",
+  "Guruhlar bo'yicha qo'shish": "Добавить по группам",
+  "Guruhsiz tovarlar": "Товары без группы",
+  "Guruh tanlansa, uning ichki guruhlari ham kiradi": "Вместе с группой добавляются и её подгруппы",
+  "Haqiqiy miqdor": "Фактическое количество",
+  "Hisobdagi qoldiq bilan": "По учётному остатку",
+  "Farq 0 bo'ladi — sanaganda faqat farq qilganini o'zgartirasiz": "Разница 0 — при подсчёте меняете только расхождения",
+  "0 bilan": "Нулём",
+  "Har birini sanab kiritasiz; kiritilmagani kamomad bo'lib chiqadi": "Вводите каждый после подсчёта; не введённые попадут в недостачу",
+  "Guruhlarni tanlang": "Выберите группы",
+  "{n} ta tovar qo'shiladi": "Будет добавлено товаров: {n}",
+  "{n} tasi pozitsiyalarda bor — o'zgarmaydi": "{n} уже в позициях — не меняются",
+  "{n} ta tovar qo'shildi": "Добавлено товаров: {n}",
+  "Yangi tovar yo'q — hammasi pozitsiyalarda bor": "Новых товаров нет — все уже в позициях"
 }

@@ -69,6 +69,29 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
         c.users_count = c.users.count()
         return Response(self.get_serializer(c).data)
 
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        """Arizani tasdiqlash: kompaniya ochiladi, 14 kunlik sinov shu kundan boshlanadi."""
+        c = self.get_object()
+        if c.status != Company.Status.PENDING:
+            raise serializers.ValidationError("Bu kompaniya ariza holatida emas")
+        c.approve()
+        c.users_count = c.users.count()
+        return Response(self.get_serializer(c).data)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        """Arizani rad etish: kompaniya bloklanadi (ma'lumot o'chirilmaydi), sabab izohga yoziladi."""
+        c = self.get_object()
+        if c.status != Company.Status.PENDING:
+            raise serializers.ValidationError("Bu kompaniya ariza holatida emas")
+        reason = (request.data.get("reason") or "").strip()
+        c.status = Company.Status.BLOCKED
+        c.platform_note = "\n".join(x for x in [c.platform_note, f"Ariza rad etildi: {reason}" if reason else "Ariza rad etildi"] if x)
+        c.save(update_fields=["status", "platform_note"])
+        c.users_count = c.users.count()
+        return Response(self.get_serializer(c).data)
+
     @action(detail=True, methods=["get"])
     def users(self, request, pk=None):
         """Kompaniya foydalanuvchilari: login, joriy parol (shifrdan ochiladi), ism, rol, holat, oxirgi kirish."""

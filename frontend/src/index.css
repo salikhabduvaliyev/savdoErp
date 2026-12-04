@@ -279,7 +279,7 @@ table.t tfoot td { font-weight: 700; background: var(--surface-2); border-top: 1
 /* holat ranglari — jarayon bo'yicha: qoralama (kulrang) → yangi (ko'k) → tasdiqlangan (moviy) → jarayonda (binafsha)
    → tayyor (sariq-yashil) → yetkazilgan/kutilmoqda (sariq) → bajarildi (yashil); to'xtatilgan (to'q sariq), bekor (qizil) */
 .b-draft, .b-neutral { background: var(--surface-3); color: var(--muted); }
-.b-new { background: var(--primary-soft); color: var(--primary); }
+.b-new, .b-pending { background: var(--primary-soft); color: var(--primary); }
 .b-confirmed { background: var(--cyan-soft); color: var(--cyan); }
 .b-in_production, .b-in_progress { background: var(--violet-soft); color: var(--violet); }
 .b-ready { background: var(--lime-soft); color: var(--lime); }

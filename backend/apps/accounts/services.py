@@ -82,8 +82,9 @@ def ensure_akfa_order_fields(company):
         s.save(update_fields=["field_config"])
 
 
-def register_company(*, company_name, full_name, phone, username, password, email="", akfa_defaults=False):
-    company = Company.objects.create(name=company_name, phone=phone, email=email, director=full_name)
+def register_company(*, company_name, full_name, phone, username, password, email="", akfa_defaults=False, pending=False):
+    company = Company.objects.create(name=company_name, phone=phone, email=email, director=full_name,
+                                     status=Company.Status.PENDING if pending else Company.Status.TRIAL)
     bootstrap_company(company)
     if akfa_defaults:
         ensure_akfa_order_fields(company)

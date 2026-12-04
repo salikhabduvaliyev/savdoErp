@@ -110,6 +110,7 @@ class Company(models.Model):
     """Mijoz-kompaniya (SaaS tenant): rekvizitlar + obuna."""
 
     class Status(models.TextChoices):
+        PENDING = "pending", "Tasdiq kutilmoqda"
         TRIAL = "trial", "Sinov muddati"
         ACTIVE = "active", "Faol (to'langan)"
         BLOCKED = "blocked", "Bloklangan"
@@ -150,7 +151,7 @@ class Company(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        if not self.trial_ends and not self.pk:
+        if not self.trial_ends and not self.pk and self.status != self.Status.PENDING:
             self.trial_ends = timezone.localdate() + timedelta(days=self.TRIAL_DAYS)
         if not self.login_suffix:
             self.login_suffix = free_login_suffix(self.name, exclude=self.pk)
@@ -172,7 +173,13 @@ class Company(models.Model):
     @property
     def read_only(self):
         """Muddati tugagan (lekin bloklanmagan): kirish va ko'rish mumkin, amal bajarib bo'lmaydi."""
-        return self.status != self.Status.BLOCKED and not self.is_accessible
+        return self.status not in (self.Status.BLOCKED, self.Status.PENDING) and not self.is_accessible
+
+    def approve(self):
+        """Platforma admini arizani tasdiqladi: sinov muddati shu kundan boshlanadi."""
+        self.status = self.Status.TRIAL
+        self.trial_ends = timezone.localdate() + timedelta(days=self.TRIAL_DAYS)
+        self.save(update_fields=["status", "trial_ends"])
 
     @property
     def days_left(self):

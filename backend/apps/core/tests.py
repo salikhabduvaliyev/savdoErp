@@ -452,16 +452,42 @@ class ApiTests(TestCase):
     def test_register_and_platform(self):
         r = self.api.post("/api/auth/register/", {"company_name": "Uchinchi", "full_name": "C D", "phone": "3",
                                                   "username": "owner3", "password": "Parol12345!"}, format="json")
+        self.assertEqual(r.status_code, 400)  # email majburiy
+        self.assertIn("email", r.json())
+        r = self.api.post("/api/auth/register/", {"company_name": "Uchinchi", "full_name": "C D", "phone": "3", "email": "c@d.uz",
+                                                  "username": "owner3", "password": "Parol12345!"}, format="json")
         self.assertEqual(r.status_code, 201)
         c3 = Company.objects.get(name="Uchinchi")
-        self.assertEqual(c3.days_left, 14)
+        self.assertEqual(c3.status, "pending")
+        self.assertFalse(c3.is_accessible)
         self.assertTrue(Branch.all_objects.filter(company=c3, is_main=True).exists())
+        # tasdiqlanmaguncha kirib bo'lmaydi
+        r = self.api.post("/api/auth/login/", {"username": "owner3", "password": "Parol12345!"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ko'rib chiqilmoqda", str(r.json()))
+        owner3 = User.objects.get(username="owner3")
+        self.api.force_authenticate(owner3)
+        self.assertEqual(self.api.get("/api/orders/").status_code, 402)
+        self.api.force_authenticate(None)
+
         admin = User.objects.create_superuser("plat", "", "x")
         self.api.force_authenticate(admin)
         self.assertEqual(self.api.get("/api/orders/").status_code, 403)  # biznes ma'lumotlari yopiq
+        r = self.api.post(f"/api/auth/platform/companies/{c3.id}/approve/", format="json")
+        self.assertEqual(r.json()["status"], "trial")
+        self.assertEqual(r.json()["days_left"], 14)  # sinov tasdiqlangan kundan
+        self.assertEqual(self.api.post(f"/api/auth/platform/companies/{c3.id}/approve/").status_code, 400)
+        self.api.force_authenticate(None)
+        r = self.api.post("/api/auth/login/", {"username": "owner3", "password": "Parol12345!"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.api.force_authenticate(admin)
         r = self.api.post(f"/api/auth/platform/companies/{c3.id}/extend/", {"days": 30}, format="json")
         self.assertEqual(r.json()["status"], "active")
         self.assertEqual(r.json()["days_left"], 30)
+        c4, _ = register_company(company_name="Spam", full_name="X", phone="1", username="spam1", password="Parol12345!", pending=True)
+        r = self.api.post(f"/api/auth/platform/companies/{c4.id}/reject/", {"reason": "test"}, format="json")
+        self.assertEqual(r.json()["status"], "blocked")
+        self.assertIn("Ariza rad etildi: test", r.json()["platform_note"])
 
 
 class StockDocTests(TestCase):

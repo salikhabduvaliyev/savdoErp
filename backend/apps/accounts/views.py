@@ -204,7 +204,7 @@ class RegisterSerializer(serializers.Serializer):
     company_name = serializers.CharField(max_length=200)
     full_name = serializers.CharField(max_length=200)
     phone = serializers.CharField(max_length=32)
-    email = serializers.EmailField(required=False, allow_blank=True)
+    email = serializers.EmailField()
     username = serializers.RegexField(r"^[\w.@+-]{3,150}$")
     password = serializers.CharField(min_length=8)
 
@@ -226,11 +226,11 @@ class RegisterThrottle(AnonRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([RegisterThrottle])
 def register(request):
-    """Yangi kompaniya ro'yxatdan o'tishi: 14 kunlik sinov muddati."""
+    """Yangi kompaniya arizasi: platforma admini tasdiqlaguncha kirib bo'lmaydi, 14 kunlik sinov tasdiqlangan kundan."""
     s = RegisterSerializer(data=request.data)
     s.is_valid(raise_exception=True)
-    company, owner = register_company(**s.validated_data, akfa_defaults=True)
-    return Response({"company": company.name, "username": owner.username, "trial_ends": company.trial_ends}, status=201)
+    company, owner = register_company(**s.validated_data, akfa_defaults=True, pending=True)
+    return Response({"company": company.name, "username": owner.username, "status": company.status}, status=201)
 
 
 def check_role_change(actor, user, data):
@@ -349,6 +349,10 @@ class VaultTokenSerializer(TokenObtainPairSerializer):
         from .vault import seal, unseal
 
         u = self.user
+        if u.company_id and u.company.status == u.company.Status.PENDING:
+            from .permissions import PENDING_TEXT
+
+            raise serializers.ValidationError({"detail": PENDING_TEXT})
         raw = attrs.get("password") or ""
         if raw and unseal(u.password_vault) != raw:
             User.objects.filter(pk=u.pk).update(password_vault=seal(raw))

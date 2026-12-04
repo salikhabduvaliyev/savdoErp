@@ -17,6 +17,10 @@ from apps.core.tenancy import set_context
 BRANCH_HEADER = "HTTP_X_BRANCH"
 
 
+PENDING_TEXT = ("Kompaniyangiz arizasi ko'rib chiqilmoqda. Platforma administratori tasdiqlagach, "
+                "shu login va parol bilan kirasiz.")
+
+
 class SubscriptionExpired(APIException):
     status_code = 402
     default_detail = "Obuna muddati tugagan yoki kompaniya bloklangan. Administrator bilan bog'laning."
@@ -43,6 +47,8 @@ def activate_tenant(request):
     company = user.company
     if company.status == company.Status.BLOCKED:
         raise SubscriptionExpired("Kompaniya bloklangan. Platforma administratori bilan bog'laning.")
+    if company.status == company.Status.PENDING:
+        raise SubscriptionExpired(PENDING_TEXT)
     if company.read_only and request.method not in SAFE_METHODS:
         # muddat tugagan: ma'lumotlar ko'rinadi, lekin hech narsani o'zgartirib bo'lmaydi
         what = "Sinov muddati" if company.status == company.Status.TRIAL else "Obuna muddati"

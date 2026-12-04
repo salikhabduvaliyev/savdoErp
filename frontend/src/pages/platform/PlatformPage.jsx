@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { confirmDialog } from '../../components/Confirm'
 
-const STATUS = [['trial', t("Sinov muddati")], ['active', t("Faol (to'langan)")], ['blocked', t("Bloklangan")]]
+const STATUS = [['pending', t("Tasdiq kutilmoqda")], ['trial', t("Sinov muddati")], ['active', t("Faol (to'langan)")], ['blocked', t("Bloklangan")]]
 
 /* Kompaniya foydalanuvchilari: login, rol, holat; parolni tiklash (yangi parol bir marta ko'rsatiladi) */
 function CompanyUsers({ company }) {
@@ -142,7 +142,17 @@ export default function PlatformPage() {
   const [sel, setSel] = useState(null)
   const rows = data || []
   const count = (st) => rows.filter((c) => c.status === st).length
-  const expiring = rows.filter((c) => c.status !== 'blocked' && c.days_left >= 0 && c.days_left <= 7).length
+  const expiring = rows.filter((c) => !['blocked', 'pending'].includes(c.status) && c.days_left >= 0 && c.days_left <= 7).length
+  const pending = rows.filter((c) => c.status === 'pending')
+  const done = () => setStamp((s) => s + 1)
+  const approve = async (c) => {
+    if (!(await confirmDialog(t("«{n}» kompaniyasi ochilsinmi?\n14 kunlik sinov bugundan boshlanadi.", { n: c.name }), { okText: t('Tasdiqlash') }))) return
+    try { await api.post(`/auth/platform/companies/${c.id}/approve/`); toast(t('Kompaniya ochildi')); done() } catch (e) { toast(errorText(e), true) }
+  }
+  const reject = async (c) => {
+    if (!(await confirmDialog(t("«{n}» arizasi rad etilsinmi?\nKompaniya bloklanadi, ma'lumotlari o'chirilmaydi.", { n: c.name }), { okText: t('Rad etish'), danger: true }))) return
+    try { await api.post(`/auth/platform/companies/${c.id}/reject/`); toast(t('Ariza rad etildi')); done() } catch (e) { toast(errorText(e), true) }
+  }
 
   return (
     <>
@@ -154,10 +164,35 @@ export default function PlatformPage() {
       </div>
       <div className="stats">
         <Stat label={t("Jami kompaniyalar")} value={rows.length} />
+        <Stat label={t("Yangi arizalar")} value={pending.length} valueClass={pending.length ? 'red' : ''} />
         <Stat label={t("Sinov muddatida")} value={count('trial')} />
         <Stat label={t("To'lagan (faol)")} value={count('active')} valueClass="green" />
         <Stat label={t("7 kun ichida tugaydi")} value={expiring} valueClass={expiring ? 'red' : ''} />
       </div>
+      {pending.length > 0 && !f.status && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }}>{t("Yangi arizalar")} ({pending.length})</h3>
+          <div className="table-wrap">
+            <table className="t">
+              <thead><tr><th>{t("Kompaniya")}</th><th>{t("Egasi")}</th><th>{t("Email")}</th><th>{t("Ariza vaqti")}</th><th /></tr></thead>
+              <tbody>
+                {pending.map((c) => (
+                  <tr key={c.id}>
+                    <td><div className="bold">{c.name}</div><div className="small muted">{c.phone}</div></td>
+                    <td>{c.owner ? <>{c.owner.full_name}<div className="small muted">{c.owner.username}</div></> : '—'}</td>
+                    <td className="small">{c.email || '—'}</td>
+                    <td className="dt-cell">{dateTime(c.created_at)}</td>
+                    <td className="num nowrap">
+                      <button type="button" className="btn small" onClick={() => reject(c)}>{t("Rad etish")}</button>{' '}
+                      <button type="button" className="btn primary small" onClick={() => approve(c)}>{t("Tasdiqlash")}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       <div className="table-wrap">
         <div className="table-toolbar filters">
           <input placeholder={t("Nomi, telefon, STIR…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
@@ -175,7 +210,7 @@ export default function PlatformPage() {
                   <td><div className="bold">{c.name}</div><div className="small muted">{c.phone}</div></td>
                   <td>{c.owner ? <>{c.owner.full_name}<div className="small muted">{c.owner.username}</div></> : '—'}</td>
                   <td className="dt-cell">{dateTime(c.created_at)}</td>
-                  <td><Badge kind={c.is_accessible ? c.status : 'low'}>{c.is_accessible ? c.status_display : (c.status === 'blocked' ? 'Bloklangan' : 'Muddati tugagan')}</Badge></td>
+                  <td><Badge kind={c.is_accessible || c.status === 'pending' ? c.status : 'low'}>{c.is_accessible || c.status === 'pending' ? c.status_display : (c.status === 'blocked' ? 'Bloklangan' : 'Muddati tugagan')}</Badge></td>
                   <td>{date(c.access_until)}</td>
                   <td className={'num ' + (c.days_left <= 3 ? 'red bold' : '')}>{c.access_until ? t('{n} kun', { n: c.days_left }) : '—'}</td>
                   <td className="num">{c.users_count}{c.max_users ? ` / ${c.max_users}` : ''}</td>

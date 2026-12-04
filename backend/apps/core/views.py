@@ -391,6 +391,20 @@ def public_info(request):
     return Response({"name": "FinoraSystems Akfa ERP", "trial_days": Company.TRIAL_DAYS})
 
 
+PUBLIC_PLAN_FIELDS = ("id", "name", "tagline", "price_per_user", "min_users", "max_users", "features",
+                      "discount_3", "discount_6", "discount_12", "featured")
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def public_plans(request):
+    """Saytdagi narxlar: faol va ochiq tariflar (tizimga kirmasdan)."""
+    from .models import Plan
+
+    rows = Plan.objects.filter(is_active=True, is_public=True).values(*PUBLIC_PLAN_FIELDS)
+    return Response([{**r, "price_per_user": int(r["price_per_user"])} for r in rows])
+
+
 @api_view(["GET"])
 @permission_classes([TenantUser])
 def meta(request):

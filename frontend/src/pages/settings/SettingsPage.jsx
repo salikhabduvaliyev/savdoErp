@@ -6,7 +6,7 @@ import { STANDARD_FIELDS } from '../../components/FieldConfig'
 import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch, DialogMode } from '../../components/ui'
-import { dateTime } from '../../format'
+import { date, dateTime, money } from '../../format'
 import { t } from '../../i18n'
 import { GuardBox } from '../../components/LeaveGuard'
 import Currencies from './Currencies'
@@ -17,7 +17,7 @@ import Roles from './Roles'
 
 const SECTIONS = [
   { grp: 'Shaxsiy', items: [['profile', t("Mening profilim"), 'user']] },
-  { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'team'], ['roles', t("Rollar va huquqlar"), 'roles']] },
+  { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'team'], ['roles', t("Rollar va huquqlar"), 'roles'], ['billing', t("Obuna va to'lov"), 'finance']] },
   { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'calculator'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
 ]
 
@@ -466,7 +466,7 @@ function References({ user }) {
 export default function SettingsPage() {
   const { user } = useAuth()
   // foydalanuvchi va rollar — faqat kompaniya egasi va Direktor; profil — hammaga; qolgani rolga qarab
-  const open = (k) => k === 'profile' || (['users', 'roles'].includes(k) ? user.is_company_admin : can(user, `settings.${k}`))
+  const open = (k) => k === 'profile' || (['users', 'roles', 'billing'].includes(k) ? user.is_company_admin : can(user, `settings.${k}`))
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter(([k]) => open(k)) })).filter((s) => s.items.length)
   const keys = sections.flatMap((s) => s.items.map(([k]) => k))
   const [tab, setTab] = useState(() => {
@@ -477,7 +477,7 @@ export default function SettingsPage() {
   const roles = useFetch(user.is_company_admin ? '/auth/roles/' : null, { stamp })
   const branches = useFetch('/core/branches/')
   const pick = (k) => { setTab(k); sessionStorage.setItem('settings.tab', k) }
-  const editable = !['profile', 'users', 'roles'].includes(tab) && canEdit(user, `settings.${tab}`)
+  const editable = !['profile', 'users', 'roles', 'billing'].includes(tab) && canEdit(user, `settings.${tab}`)
   return (
     <DialogMode.Provider value>
     <div className="settings-layout">
@@ -498,6 +498,7 @@ export default function SettingsPage() {
         {tab === 'profile' && <MyProfile />}
         {tab === 'users' && <Users roles={roles.data || []} branches={branches.data || []} editable />}
         {tab === 'roles' && <Roles onChanged={() => setStamp((s) => s + 1)} />}
+        {tab === 'billing' && <Billing />}
         {tab === 'general' && <General editable={editable} />}
         {tab === 'fields' && <FieldsSection editable={editable} />}
         {tab === 'tariffs' && <TariffsSection editable={editable} />}
@@ -559,5 +560,50 @@ function TariffsSection({ editable }) {
       </div>
       {editable && list.length > 0 && <div className="form-actions"><button className="btn primary" disabled={busy || !Object.keys(draft).length} onClick={save}>{busy ? t('Saqlanmoqda…') : t('Saqlash')}</button></div>}
     </div>
+  )
+}
+
+/* Obuna va to'lov: tarif, faol foydalanuvchilar, oylik to'lov, muddat. To'lov va tarif almashtirish — integrator orqali */
+function Billing() {
+  const { data, error } = useFetch('/auth/me/subscription/')
+  if (!data) return <Loading error={error} />
+  const p = data.plan
+  const billed = p ? Math.max(data.active_users, p.min_users) : data.active_users
+  const pct = data.max_users ? Math.min(100, Math.round((data.active_users / data.max_users) * 100)) : 0
+  const kind = data.status === 'active' ? 'ok' : data.status === 'trial' ? 'trial' : 'low'
+  return (
+    <>
+      <div className="page-head"><h1>{t("Obuna va to'lov")}</h1></div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="muted small">{t('Joriy tarif')}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '4px 0 14px' }}>
+          <h2 style={{ margin: 0 }}>{p ? p.name : t('Tarif biriktirilmagan')}</h2>
+          <Badge kind={kind}>{data.status_display}</Badge>
+        </div>
+        <dl className="kv">
+          <dt>{data.status === 'trial' ? t('Bepul muddat') : t("To'langan")}</dt>
+          <dd>{data.access_until ? t('{d} gacha · {n} kun qoldi', { d: date(data.access_until), n: Math.max(0, data.days_left) }) : '—'}</dd>
+          {p && <><dt>{t('1 foydalanuvchi narxi')}</dt><dd>{money(p.price_per_user)} / {t('oy')}</dd></>}
+          {p && <><dt>{t("Oylik to'lov")}</dt><dd className="bold">{money(data.monthly_fee)}
+            <span className="muted" style={{ fontWeight: 400 }}> · {t('{n} foydalanuvchi × {p}', { n: billed, p: money(p.price_per_user) })}</span></dd></>}
+          {p && (p.discount_3 > 0 || p.discount_6 > 0 || p.discount_12 > 0) && <><dt>{t("Oldindan to'lansa")}</dt>
+            <dd>{t('3 oy −{a}% · 6 oy −{b}% · 12 oy −{c}%', { a: p.discount_3, b: p.discount_6, c: p.discount_12 })}</dd></>}
+        </dl>
+      </div>
+      <div className="stats">
+        <div className="card stat">
+          <div className="label">{t("Faol foydalanuvchilar (to'lovga kiradi)")}</div>
+          <div className="value">{data.active_users}{data.max_users ? <span className="muted" style={{ fontSize: 16 }}> / {data.max_users}</span> : null}</div>
+          {data.max_users > 0 && <div className="progress-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--red)' : pct >= 85 ? 'var(--amber)' : undefined }} /></div>}
+        </div>
+      </div>
+      {p?.features?.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3 style={{ marginTop: 0 }}>{t('Tarifga kiradi')}</h3>
+          <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      )}
+      <p className="hint" style={{ marginTop: 16 }}>{t("To'lov faqat tizimga kiradigan (faol) foydalanuvchilar soniga qarab hisoblanadi. Ishdan ketgan xodimning loginini bloklasangiz, u to'lovga kirmaydi. Login'siz xodimlar (tabel, ishbay) bepul. Tarifni o'zgartirish va to'lov uchun integratorga murojaat qiling.")}</p>
+    </>
   )
 }

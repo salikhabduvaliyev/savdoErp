@@ -106,6 +106,38 @@ def free_login_suffix(name, exclude=None):
     return f"{base}{n}"
 
 
+class Plan(models.Model):
+    """Platforma tarifi (kompaniyalarga umumiy, tenant emas): to'lov foydalanuvchi boshiga, oyiga.
+
+    Imkoniyatlar hozircha faqat matn (saytda va panelda ko'rsatiladi) — modullarni cheklash keyin o'ylanadi.
+    """
+
+    name = models.CharField("Nomi", max_length=60)
+    tagline = models.CharField("Kimlar uchun", max_length=160, blank=True)
+    price_per_user = models.DecimalField("1 foydalanuvchi narxi (so'm/oy)", max_digits=14, decimal_places=0, default=0)
+    min_users = models.PositiveIntegerField("Kamida foydalanuvchi (to'lov uchun)", default=1)
+    max_users = models.PositiveIntegerField("Foydalanuvchilar chegarasi", default=0, help_text="0 — cheklanmagan")
+    features = models.JSONField("Imkoniyatlar", default=list, blank=True)
+    discount_3 = models.PositiveSmallIntegerField("3 oyga chegirma, %", default=5)
+    discount_6 = models.PositiveSmallIntegerField("6 oyga chegirma, %", default=10)
+    discount_12 = models.PositiveSmallIntegerField("12 oyga chegirma, %", default=20)
+    featured = models.BooleanField("Saytda ajratib ko'rsatish", default=False)
+    is_public = models.BooleanField("Saytda ko'rinadi", default=True)
+    is_active = models.BooleanField("Faol", default=True)
+    order = models.PositiveSmallIntegerField("Tartib", default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "price_per_user", "id"]
+
+    def __str__(self):
+        return self.name
+
+    def monthly_fee(self, users):
+        """Oylik to'lov: max(foydalanuvchilar, kamida) × narx."""
+        return self.price_per_user * max(int(users or 0), self.min_users)
+
+
 class Company(models.Model):
     """Mijoz-kompaniya (SaaS tenant): rekvizitlar + obuna."""
 
@@ -140,12 +172,23 @@ class Company(models.Model):
     trial_ends = models.DateField(null=True, blank=True)
     paid_until = models.DateField(null=True, blank=True)
     max_users = models.PositiveIntegerField(default=0, help_text="0 — cheklanmagan")
+    plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="companies")
     platform_note = models.TextField(blank=True, help_text="Platforma admini izohi")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
         verbose_name_plural = "companies"
+
+    @property
+    def active_users(self):
+        """To'lovga kiradigan foydalanuvchilar: tizimga kira oladigan (faol) loginlar. Login'siz xodimlar kirmaydi."""
+        return self.users.filter(is_active=True).count()
+
+    def monthly_fee(self, users=None):
+        if not self.plan_id:
+            return None
+        return self.plan.monthly_fee(self.active_users if users is None else users)
 
     def __str__(self):
         return self.name

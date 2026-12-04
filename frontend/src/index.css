@@ -1344,3 +1344,5 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 /* Inventarizatsiya: guruhlar bo'yicha qo'shish */
 .fill-groups { display: grid; gap: 6px; }
 .fill-label { font-weight: 600; font-size: 13px; }
+.progress-line { height: 6px; border-radius: 999px; background: var(--surface-3); margin-top: 10px; overflow: hidden; }
+.progress-line i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }

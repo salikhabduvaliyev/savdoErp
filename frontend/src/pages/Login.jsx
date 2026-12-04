@@ -7,9 +7,9 @@ import { t } from '../i18n'
 export function AuthHero() {
   return (
     <div className="hero">
-      <div style={{ fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', gap: 10 }}>
+      <Link to="/" title={t("Saytga qaytish")} style={{ fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
         <span className="sb-logo">F</span> FinoraSystems Akfa ERP
-      </div>
+      </Link>
       <div>
         <h1>{t("Buyurtmadan tannarxgacha — bitta tizimda")}</h1>
         <p>{t("Buyurtma, savdo, ishlab chiqarish, ombor, moliya va KPI. Qarzdorlik so'm va USD'da alohida.")}</p>

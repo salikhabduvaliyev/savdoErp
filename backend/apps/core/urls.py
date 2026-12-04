@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .report_export import export_table
 from .views import (AuditLogViewSet, BranchViewSet, CurrencyDefViewSet, CustomFieldViewSet, ExchangeRateViewSet, FieldTariffViewSet,
-                    company, meta, public_info, system_settings, work_schedule)
+                    company, meta, public_info, public_plans, system_settings, work_schedule)
 
 router = DefaultRouter()
 router.register("rates", ExchangeRateViewSet, basename="rate")
@@ -18,6 +18,7 @@ urlpatterns = [
     path("work-schedule/", work_schedule),
     path("meta/", meta),
     path("public/", public_info),
+    path("public/plans/", public_plans),
     path("company/", company),
     path("settings/", system_settings),
 ] + router.urls

@@ -25,6 +25,8 @@ const CounterpartyPage = lazy(() => import('./pages/counterparties/CounterpartyP
 const CompanyPage = lazy(() => import('./pages/company/CompanyPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
 const PlatformPage = lazy(() => import('./pages/platform/PlatformPage'))
+const Landing = lazy(() => import('./pages/site/Landing'))
+const Tour = lazy(() => import('./pages/site/Tour'))
 
 /** Foydalanuvchi ko'ra oladigan birinchi bo'lim */
 function home(user) {
@@ -62,15 +64,20 @@ export default function App() {
   if (loading) return <Loading />
   if (!user) {
     return (
-      <Routes>
-        <Route path="/register" element={<Register />} />
-        <Route path="*" element={<Login />} />
-      </Routes>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/tanishuv" element={<Tour />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="*" element={<Login />} />
+        </Routes>
+      </Suspense>
     )
   }
   if (user.is_platform_admin) {
     return (
       <Routes>
+        <Route path="/tanishuv" element={<Suspense fallback={<Loading />}><Tour /></Suspense>} />
         <Route element={<Layout platform />}>
           <Route path="/platform" element={<PlatformPage />} />
           <Route path="*" element={<Navigate to="/platform" replace />} />
@@ -87,6 +94,7 @@ export default function App() {
   const guard = (to, el) => (open(to) ? el : <Navigate to={home(user)} replace />)
   return (
     <Routes>
+      <Route path="/tanishuv" element={<Suspense fallback={<Loading />}><Tour /></Suspense>} />
       <Route element={<Layout />}>
         <Route path="/dashboard" element={guard('/dashboard', <DashboardPage />)} />
         <Route path="/orders" element={guard('/orders', can(user, 'orders') ? <OrdersPage /> : <Navigate to="/orders/profit" replace />)} />

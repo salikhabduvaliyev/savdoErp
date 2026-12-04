@@ -340,6 +340,37 @@ class ApiTests(TestCase):
         set_context(None, None)
         self.api = APIClient()
 
+    def test_plans_and_subscription(self):
+        admin = User.objects.create_superuser("plat", "", "x")
+        self.api.force_authenticate(self.owner1)
+        self.assertEqual(self.api.post("/api/auth/platform/plans/", {"name": "X"}, format="json").status_code, 403)
+        self.api.force_authenticate(admin)
+        r = self.api.post("/api/auth/platform/plans/", {"name": "Biznes", "price_per_user": 100000, "min_users": 3, "max_users": 10,
+                                                        "features": "Buyurtma\n\n Ombor "}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        plan = r.json()
+        self.assertEqual(plan["features"], ["Buyurtma", "Ombor"])
+        self.api.post("/api/auth/platform/plans/", {"name": "Yashirin", "price_per_user": 1, "is_public": False}, format="json")
+        # saytda — faqat ochiq tariflar, kirmasdan
+        self.api.force_authenticate(None)
+        self.assertEqual([p["name"] for p in self.api.get("/api/core/public/plans/").json()], ["Biznes"])
+        # kompaniyaga biriktirish: chegara tarifdan, oylik = max(faol foydalanuvchi, kamida) × narx
+        self.api.force_authenticate(admin)
+        r = self.api.patch(f"/api/auth/platform/companies/{self.c1.id}/", {"plan": plan["id"]}, format="json")
+        self.assertEqual(r.json()["max_users"], 10)
+        self.assertEqual(r.json()["active_users"], 2)  # egasi + operator
+        self.assertEqual(r.json()["monthly_fee"], 300000)  # kamida 3 ta
+        for i in range(3):
+            User.objects.create_user(f"u{i}", password="x", company=self.c1)
+        self.assertEqual(self.api.get(f"/api/auth/platform/companies/{self.c1.id}/").json()["monthly_fee"], 500000)
+        self.assertEqual(self.api.delete(f"/api/auth/platform/plans/{plan['id']}/").status_code, 400)  # ishlatilgan
+        # kompaniya egasi o'z obunasini ko'radi, oddiy xodim — yo'q
+        self.api.force_authenticate(self.owner1)
+        r = self.api.get("/api/auth/me/subscription/").json()
+        self.assertEqual((r["plan"]["name"], r["active_users"], r["monthly_fee"]), ("Biznes", 5, 500000))
+        self.api.force_authenticate(self.op)
+        self.assertEqual(self.api.get("/api/auth/me/subscription/").status_code, 403)
+
     def test_tenant_isolation(self):
         self.api.force_authenticate(self.owner1)
         names = [r["name"] for r in self.api.get("/api/crm/counterparties/").json()]

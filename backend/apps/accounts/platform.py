@@ -3,19 +3,67 @@ import secrets
 import string
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.core.models import Company
+from apps.core.models import Company, Plan
 
 from .permissions import IsPlatformAdmin
 
 
+def clean_features(value):
+    """Imkoniyatlar: qatorlar ro'yxati (bo'sh qatorlar tashlanadi)."""
+    if isinstance(value, str):
+        value = value.splitlines()
+    if not isinstance(value, list):
+        raise serializers.ValidationError("Imkoniyatlar ro'yxat bo'lishi kerak")
+    return [str(x).strip()[:160] for x in value if str(x).strip()][:30]
+
+
+class PlanSerializer(serializers.ModelSerializer):
+    companies_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Plan
+        fields = ["id", "name", "tagline", "price_per_user", "min_users", "max_users", "features", "discount_3",
+                  "discount_6", "discount_12", "featured", "is_public", "is_active", "order", "companies_count"]
+
+    def validate_features(self, value):
+        return clean_features(value)
+
+    def validate(self, attrs):
+        for k in ("discount_3", "discount_6", "discount_12"):
+            if attrs.get(k, 0) > 90:
+                raise serializers.ValidationError({k: "Chegirma 90% dan oshmasin"})
+        if attrs.get("min_users") == 0:
+            attrs["min_users"] = 1
+        return attrs
+
+
+class PlanViewSet(viewsets.ModelViewSet):
+    """Tariflarni platforma admini yaratadi. Kompaniyada ishlatilgan tarif o'chirilmaydi — faolsizlantiriladi."""
+
+    serializer_class = PlanSerializer
+    permission_classes = [IsPlatformAdmin]
+    pagination_class = None
+
+    def get_queryset(self):
+        return Plan.objects.annotate(companies_count=Count("companies"))
+
+    def perform_destroy(self, instance):
+        if instance.companies.exists():
+            raise serializers.ValidationError("Bu tarif kompaniyalarga biriktirilgan — o'chirib bo'lmaydi. Faolsizlantiring.")
+        instance.delete()
+
+
 class PlatformCompanySerializer(serializers.ModelSerializer):
     users_count = serializers.IntegerField(read_only=True)
+    active_users = serializers.SerializerMethodField()
+    plan_name = serializers.CharField(source="plan.name", read_only=True, default=None)
+    monthly_fee = serializers.SerializerMethodField()
     branches_count = serializers.SerializerMethodField()
     owner = serializers.SerializerMethodField()
     status_display = serializers.CharField(source="get_status_display", read_only=True)
@@ -27,8 +75,26 @@ class PlatformCompanySerializer(serializers.ModelSerializer):
         model = Company
         fields = ["id", "name", "legal_name", "inn", "phone", "email", "director", "status", "status_display",
                   "trial_ends", "paid_until", "access_until", "days_left", "is_accessible", "max_users",
+                  "plan", "plan_name", "active_users", "monthly_fee",
                   "platform_note", "created_at", "users_count", "branches_count", "owner"]
         read_only_fields = ["name", "legal_name", "inn", "phone", "email", "director", "created_at"]
+
+    def get_active_users(self, obj):
+        n = getattr(obj, "active_count", None)
+        return obj.active_users if n is None else n
+
+    def get_monthly_fee(self, obj):
+        if not obj.plan_id:
+            return None
+        users = self.get_active_users(obj)
+        return int(obj.plan.monthly_fee(users))
+
+    def update(self, instance, validated_data):
+        # tarif almashtirilsa va chegara alohida berilmasa — chegara tarifdan olinadi
+        plan = validated_data.get("plan")
+        if plan and plan != instance.plan and "max_users" not in self.initial_data:
+            validated_data["max_users"] = plan.max_users
+        return super().update(instance, validated_data)
 
     def get_branches_count(self, obj):
         from apps.core.models import Branch
@@ -48,7 +114,9 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
     filterset_fields = ["status"]
 
     def get_queryset(self):
-        return Company.objects.annotate(users_count=Count("users", distinct=True))
+        return (Company.objects.select_related("plan")
+                .annotate(users_count=Count("users", distinct=True),
+                          active_count=Count("users", filter=Q(users__is_active=True), distinct=True)))
 
     def create(self, request, *args, **kwargs):
         raise serializers.ValidationError("Kompaniya ro'yxatdan o'tish sahifasi orqali yaratiladi")

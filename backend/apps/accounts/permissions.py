@@ -49,11 +49,14 @@ def activate_tenant(request):
         raise SubscriptionExpired("Kompaniya bloklangan. Platforma administratori bilan bog'laning.")
     if company.status == company.Status.PENDING:
         raise SubscriptionExpired(PENDING_TEXT)
+    from apps.billing.services import settle_if_due
+
+    settle_if_due(company)  # kuniga bir marta: balansdan kunlik narx, holat va muddat yangilanadi
     if company.read_only and request.method not in SAFE_METHODS:
         # muddat tugagan: ma'lumotlar ko'rinadi, lekin hech narsani o'zgartirib bo'lmaydi
         what = "Sinov muddati" if company.status == company.Status.TRIAL else "Obuna muddati"
-        raise SubscriptionExpired(f"{what} tugagan. Ma'lumotlarni ko'rishingiz mumkin, amal bajarish uchun obunani "
-                                  "faollashtiring — platforma administratori bilan bog'laning.")
+        raise SubscriptionExpired(f"{what} tugagan. Ma'lumotlarni ko'rishingiz mumkin, amal bajarish uchun balansni "
+                                  "to'ldiring: Kompaniya → Kompaniya tarifi.")
     branch_id = None
     raw = request.META.get(BRANCH_HEADER)
     if raw and raw.isdigit():

@@ -384,31 +384,48 @@ class ApiTests(TestCase):
         self.assertEqual((r["max_users"], r["plan_name"], r["monthly_fee"]), (0, "Avtomatik · Standart", 499000))
 
     def test_billing(self):
-        from apps.billing.models import Invoice
+        from apps.billing import services
+        from apps.billing.models import BalanceEntry, Invoice
+        from apps.core.models import Plan
         admin = User.objects.create_superuser("plat", "", "x")
+        today = timezone.localdate()
+        oddiy, standart, korp = (Plan.objects.get(name=n) for n in ("Oddiy", "Standart", "Korporativ"))
         for i in range(4):
-            User.objects.create_user(f"u{i}", password="x", company=self.c1)  # jami 6 faol — Standart: 499k + 50k
+            User.objects.create_user(f"u{i}", password="x", company=self.c1)  # jami 6 faol
         # oddiy xodim ko'rmaydi
         self.api.force_authenticate(self.op)
         self.assertEqual(self.api.get("/api/billing/").status_code, 403)
         self.api.force_authenticate(self.owner1)
         r = self.api.get("/api/billing/").json()
-        self.assertEqual((r["auto"], r["active_users"], r["plan"]["name"], r["monthly_fee"]), (True, 6, "Standart", 549000))
-        self.assertEqual(r["quotes"][0], {"months": 1, "discount_pct": 0, "amount": 549000})
-        self.assertEqual(r["next_period_start"], str(self.c1.trial_ends + timedelta(days=1)))  # bepul oy kuymaydi
+        self.assertEqual((r["auto"], r["active_users"], r["plan"]["name"], r["monthly_fee"], r["balance"]), (True, 6, "Standart", 549000, 0))
+        self.assertEqual(r["packages"][1], {"months": 3, "discount_pct": 5, "amount": 1564650, "credit": 1647000})
         self.assertFalse(any(p["enabled"] for p in r["providers"]))
-        # muddat tugagan (faqat ko'rish) kompaniya ham hisob-faktura ocha oladi
-        Company.objects.filter(pk=self.c1.pk).update(trial_ends=timezone.localdate() - timedelta(days=1))
+        cards = {p["name"]: p for p in r["plans"]}
+        self.assertEqual((cards["Oddiy"]["fits"], cards["Standart"]["min_extra"], cards["Standart"]["max_extra"]), (False, 1, 5))
+
+        # tarifni o'zi tanlaydi: o'rinlar faol foydalanuvchilardan kam bo'lmasin
+        self.assertEqual(self.api.post("/api/billing/plan/", {"plan": oddiy.id}, format="json").status_code, 400)
+        self.assertEqual(self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 0}, format="json").status_code, 400)
+        self.assertEqual(self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 6}, format="json").status_code, 400)  # 11 > 10
+        r = self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 2}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["applied"], r.json()["summary"]["monthly_fee"], r.json()["summary"]["seats"]), ("now", 599000, 7))
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.user_limit, 7)
+
+        # bepul oy tugadi, balans bo'sh — faqat ko'rish
+        Company.objects.filter(pk=self.c1.pk).update(trial_ends=today - timedelta(days=3), charged_through=today - timedelta(days=3), settled_on=None)
         self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
         self.assertEqual(self.api.post("/api/crm/counterparties/", {"name": "Y"}, format="json").status_code, 402)
+        # to'ldirish: paket yoki ixtiyoriy summa; bitta ochiq hisob-faktura
         self.assertEqual(self.api.post("/api/billing/invoices/", {"months": 2}, format="json").status_code, 400)
-        first = self.api.post("/api/billing/invoices/", {"months": 1}, format="json").json()
+        first = self.api.post("/api/billing/invoices/", {"amount": 200000}, format="json").json()
+        self.assertEqual((first["months"], first["credit"]), (0, "200000"))
         inv = self.api.post("/api/billing/invoices/", {"months": 3}, format="json")
         self.assertEqual(inv.status_code, 201, inv.content)
         inv = inv.json()
-        self.assertEqual(Invoice.objects.get(pk=first["id"]).status, "cancelled")  # bitta ochiq hisob-faktura
-        self.assertEqual((inv["plan_name"], inv["users"], inv["status"]), ("Standart", 6, "pending"))
-        self.assertEqual(D(inv["amount"]), D(549000 * 3) * (100 - inv["discount_pct"]) / 100)
+        self.assertEqual(Invoice.objects.get(pk=first["id"]).status, "cancelled")
+        self.assertEqual((inv["plan_name"], D(inv["amount"]), D(inv["credit"])), ("Standart", D(1707150), D(1797000)))  # 5% bonus
         r = self.api.post(f"/api/billing/invoices/{inv['id']}/checkout/", {"method": "payme"}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("ulanmagan", str(r.json()))
@@ -416,27 +433,68 @@ class ApiTests(TestCase):
         self.api.force_authenticate(self.owner2)
         self.assertEqual(self.api.post(f"/api/billing/invoices/{inv['id']}/cancel/").status_code, 404)
         self.assertEqual(self.api.get("/api/billing/invoices/").json(), [])
-        # platforma admini bank o'tkazmasini tasdiqlaydi — obuna bugundan 3 oyga uzayadi, kompaniya qayta yoziladi
+
+        # pul tushdi — darhol ishlaydi; faqat ko'rish rejimida o'tgan kunlar uchun yechilmaydi, bugun uchun yechiladi
         self.api.force_authenticate(self.owner1)
-        self.assertEqual(self.api.post("/api/billing/platform/invoices/1/mark_paid/").status_code, 403)
+        self.assertEqual(self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/").status_code, 403)
         self.api.force_authenticate(admin)
-        r = self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/", {"method": "bank", "note": "To'lov #12"}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["status"], "paid")
+        r = self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/", {"method": "bank", "note": "P/t 12"}, format="json")
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "paid"))
         self.c1.refresh_from_db()
-        today = timezone.localdate()
-        self.assertEqual(self.c1.status, Company.Status.ACTIVE)
-        self.assertEqual(r.json()["period_start"], str(today))
-        self.assertEqual(self.c1.paid_until.month, (today.month + 2) % 12 + 1)
+        day = services.daily_fee(599000)
+        self.assertEqual(day, D("19693.15"))
+        self.assertEqual((self.c1.status, self.c1.charged_through, self.c1.balance), (Company.Status.ACTIVE, today, D(1797000) - day))
+        self.assertEqual(self.c1.paid_until, today + timedelta(days=int((D(1797000) - day) // day)))
         self.assertFalse(self.c1.read_only)
-        # takror belgilansa — muddat ikki marta uzaymaydi
-        until = self.c1.paid_until
+        # takror belgilansa — ikki marta tushmaydi
         self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/", {"method": "bank"}, format="json")
         self.c1.refresh_from_db()
-        self.assertEqual(self.c1.paid_until, until)
-        self.api.force_authenticate(self.owner1)
+        self.assertEqual(self.c1.balance, D(1797000) - day)
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
         self.assertEqual(self.api.post("/api/crm/counterparties/", {"name": "Y"}, format="json").status_code, 201)
-        self.assertEqual(self.api.get("/api/billing/").json()["next_period_start"], str(until + timedelta(days=1)))
+
+        # arzonroq tarif — keyingi oyning 1-kunidan; qimmatroq — darhol
+        r = self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 1}, format="json").json()
+        nxt = services.first_of_next_month(today)
+        self.assertEqual((r["applied"], r["on"]), ("scheduled", str(nxt)))
+        self.assertEqual(r["summary"]["scheduled"]["fee"], 549000)
+        services.settle(self.c1, nxt)
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.extra_users, self.c1.next_change_on, self.c1.charged_through), (1, None, nxt))
+        r = self.api.post("/api/billing/plan/", {"plan": korp.id, "extra_users": 0}, format="json").json()
+        self.assertEqual((r["applied"], r["summary"]["plan"]["name"], r["summary"]["monthly_fee"]), ("now", "Korporativ", 699000))
+
+        # tarix: to'ldirish alohida, yechishlar oy bo'yicha
+        rows = self.api.get("/api/billing/history/").json()
+        self.assertEqual(sum(1 for x in rows if x["kind"] == "topup"), 1)
+        self.assertTrue(any(x["kind"] == "charge" and x["days"] >= 1 for x in rows))
+        # platforma admini: bonus qo'shadi
+        self.api.force_authenticate(admin)
+        before = Company.objects.get(pk=self.c1.pk).balance
+        r = self.api.post(f"/api/billing/platform/companies/{self.c1.id}/balance/", {"amount": 100000, "kind": "bonus", "note": "Aksiya"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(D(str(r.json()["balance"])), before + 100000)
+        self.assertEqual(self.api.post(f"/api/billing/platform/companies/{self.c1.id}/balance/", {"amount": -5, "kind": "bonus"}, format="json").status_code, 400)
+        self.assertEqual(BalanceEntry.objects.filter(company=self.c1, kind="bonus").count(), 1)
+
+    def test_balance_lapse(self):
+        """Balans tugasa — faqat ko'rish; to'langach o'tgan kunlar uchun yechilmaydi."""
+        from apps.billing import services
+        today = timezone.localdate()
+        c = self.c1
+        Company.objects.filter(pk=c.pk).update(status="active", paid_until=today - timedelta(days=10),
+                                                charged_through=today - timedelta(days=10), trial_ends=today - timedelta(days=40))
+        c.refresh_from_db()
+        fee = services.daily_fee(c.monthly_fee())
+        services.settle(c, today)
+        c.refresh_from_db()
+        self.assertTrue(c.read_only)
+        services.credit(c, fee * 3, "topup")
+        c.refresh_from_db()
+        self.assertEqual((c.charged_through, c.balance, c.paid_until), (today, fee * 2, today + timedelta(days=2)))
+        services.settle(c, today + timedelta(days=5))  # 2 kun yetdi, keyin tugadi
+        c.refresh_from_db()
+        self.assertEqual((c.charged_through, c.balance), (today + timedelta(days=2), 0))
 
     def test_tenant_isolation(self):
         self.api.force_authenticate(self.owner1)
@@ -3798,7 +3856,11 @@ class AccessTreeTests(Base):
         # huquq bo'limiga bog'lanmagan manzillar: kirish, o'z profili, tanlash ro'yxatlari, platforma, hisobotni faylga aylantirish
         free = {"me", "my_preferences", "change_own_password", "register", "LoginView", "ThrottledLogin", "TokenRefreshView", "RoleViewSet",
                 "UserViewSet", "modules", "user_lookup", "employee_lookup", "PlatformCompanyViewSet", "public_info", "meta", "export_table",
-                "APIRootView"}
+                "APIRootView",
+                # tarif va to'lov: platforma admini (IsPlatformAdmin), kompaniya egasi/Direktor (BillingAdmin — muddat tugaganda ham
+                # to'lay olishi uchun), ochiq sayt narxlari va to'lov tizimlari webhooklari (o'z imzosi bilan tekshiriladi)
+                "PlanViewSet", "public_plans", "summary", "change_plan", "history", "platform_balance", "CompanyInvoiceViewSet",
+                "PlatformInvoiceViewSet", "payme_webhook", "click_webhook"}
         seen = 0
         for route, view in walk(get_resolver().url_patterns):
             cls = getattr(view, "cls", None) or getattr(view, "view_class", None)

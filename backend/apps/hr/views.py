@@ -283,10 +283,14 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             if user is None:
                 if not d.get("password"):
                     raise serializers.ValidationError({"password": "Yangi foydalanuvchi uchun parol kiriting"})
+                user = User(username=d["username"], company=request.user.company)
+            if d["is_active"] and not (user.pk and user.is_active):  # yangi yoki qayta yoqilayotgan login — o'rin kerak
                 company = request.user.company
-                if company.max_users and company.users.filter(is_active=True).count() >= company.max_users:
-                    raise serializers.ValidationError(f"Tarif bo'yicha foydalanuvchilar soni chegarasi: {company.max_users}")
-                user = User(username=d["username"], company=company)
+                limit = company.user_limit
+                if limit and company.users.filter(is_active=True).count() >= limit:
+                    raise serializers.ValidationError(
+                        f"Tarifdagi o'rinlar tugadi ({limit} ta). Kompaniya → Kompaniya tarifi bo'limida qo'shimcha foydalanuvchi "
+                        "sotib oling yoki ishlatilmayotgan loginni bloklang.")
             if user.is_owner and not d["is_active"]:
                 raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
             check_role_change(request.user, user, d)

@@ -158,21 +158,21 @@ function ReadOnlyNotice({ company, admin }) {
   const navigate = useNavigate()
   const goPay = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }
   if (!company?.read_only) return null
-  const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Obuna muddati tugagan')
+  const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Balans tugagan')
   const when = company.access_until ? ` (${date(company.access_until)})` : ''
   return (
     <>
       <div className="readonly-bar" role="status">
         <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span>
-        {admin ? <a className="readonly-pay" href="/company#tarif" onClick={goPay}>{t("To'lov qilish")}</a> : <span>{t('Kompaniya rahbariga murojaat qiling.')}</span>}
+        {admin ? <a className="readonly-pay" href="/company#tarif" onClick={goPay}>{t("Balansni to'ldirish")}</a> : <span>{t('Kompaniya rahbariga murojaat qiling.')}</span>}
       </div>
       {open && (
         <Modal dialog title={what} onClose={() => setOpen(false)}>
-          <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Muddat tugagani uchun hozir faqat ko'rish mumkin.")}</p>
-          <p className="muted">{admin ? t("Ishlashni davom ettirish uchun tarifni to'lang. Ma'lumotlaringiz saqlanib turadi.") : t("Ishlashni davom ettirish uchun kompaniya rahbari tarifni to'lashi kerak. Ma'lumotlaringiz saqlanib turadi.")}</p>
+          <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Hozir faqat ko'rish mumkin.")}</p>
+          <p className="muted">{admin ? t("Balansni to'ldiring — pul tushishi bilan tizim darhol ochiladi. Ma'lumotlaringiz saqlanib turadi.") : t("Ishlashni davom ettirish uchun kompaniya rahbari balansni to'ldirishi kerak. Ma'lumotlaringiz saqlanib turadi.")}</p>
           <div className="form-actions">
             <button className={'btn' + (admin ? '' : ' primary')} autoFocus={!admin} onClick={() => setOpen(false)}>{t('Yopish')}</button>
-            {admin && <a className="btn primary" autoFocus href="/company#tarif" onClick={(e) => { setOpen(false); goPay(e) }}>{t("To'lov qilish")}</a>}
+            {admin && <a className="btn primary" autoFocus href="/company#tarif" onClick={(e) => { setOpen(false); goPay(e) }}>{t("Balansni to'ldirish")}</a>}
           </div>
         </Modal>
       )}
@@ -190,7 +190,7 @@ function SubscriptionBadge({ company, admin }) {
     text = t('Sinov: {n} kun qoldi', { n: company.days_left })
   } else if (company.status === 'active' && company.days_left <= 7) {
     cls = 'warn'
-    text = t('Obuna: {n} kun qoldi', { n: company.days_left })
+    text = t('Balans: {n} kunga yetadi', { n: company.days_left })
   } else return null
   if (!admin) return <span className={'sub-badge ' + cls}>{text}</span>
   const go = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }

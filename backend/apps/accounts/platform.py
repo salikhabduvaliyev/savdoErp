@@ -1,10 +1,8 @@
 """Platforma admini: kompaniyalar, obuna muddatlari, bloklash, kompaniya foydalanuvchilari."""
 import secrets
 import string
-from datetime import timedelta
 
 from django.db.models import Count, Q
-from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -80,14 +78,23 @@ class PlatformCompanySerializer(serializers.ModelSerializer):
     access_until = serializers.DateField(read_only=True)
     days_left = serializers.IntegerField(read_only=True)
     is_accessible = serializers.BooleanField(read_only=True)
+    seats = serializers.IntegerField(read_only=True)
+    covered_until = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
         fields = ["id", "name", "legal_name", "inn", "phone", "email", "director", "status", "status_display",
                   "trial_ends", "paid_until", "access_until", "days_left", "is_accessible", "max_users",
-                  "plan", "plan_name", "active_users", "monthly_fee",
+                  "plan", "plan_name", "active_users", "monthly_fee", "extra_users", "seats", "balance", "charged_through",
+                  "covered_until", "next_change_on",
                   "platform_note", "created_at", "users_count", "branches_count", "owner"]
-        read_only_fields = ["name", "legal_name", "inn", "phone", "email", "director", "created_at"]
+        read_only_fields = ["name", "legal_name", "inn", "phone", "email", "director", "created_at", "balance", "charged_through",
+                            "next_change_on"]
+
+    def get_covered_until(self, obj):
+        from apps.billing.services import forecast_until
+
+        return forecast_until(obj)
 
     def get_active_users(self, obj):
         n = getattr(obj, "active_count", None)
@@ -106,6 +113,13 @@ class PlatformCompanySerializer(serializers.ModelSerializer):
         if "plan" in validated_data and validated_data["plan"] != instance.plan and "max_users" not in self.initial_data:
             plan = validated_data["plan"]
             validated_data["max_users"] = plan.max_users if plan else 0  # avtomatik — chegara yo'q, tarif o'zi almashadi
+        # admin muddatni qo'lda o'zgartirsa — balansdan yechish shu kundan keyin boshlanadi
+        if "paid_until" in validated_data and validated_data["paid_until"] != instance.paid_until and validated_data["paid_until"]:
+            validated_data["charged_through"] = validated_data["paid_until"]
+            validated_data["settled_on"] = None
+        if "trial_ends" in validated_data and instance.status == Company.Status.TRIAL and validated_data["trial_ends"]:
+            validated_data["charged_through"] = validated_data["trial_ends"]
+            validated_data["settled_on"] = None
         return super().update(instance, validated_data)
 
     def get_branches_count(self, obj):
@@ -136,16 +150,14 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def extend(self, request, pk=None):
         """Obunani uzaytirish: {days: 30} yoki {until: 'YYYY-MM-DD'} → status=active."""
+        from apps.billing.services import grant_days
+
         c = self.get_object()
-        today = timezone.localdate()
         if request.data.get("until"):
-            c.paid_until = serializers.DateField().to_internal_value(request.data["until"])
+            grant_days(c, until=serializers.DateField().to_internal_value(request.data["until"]))
         else:
-            days = int(request.data.get("days", 30))
-            base = max(c.paid_until or today, today)
-            c.paid_until = base + timedelta(days=days)
-        c.status = Company.Status.ACTIVE
-        c.save()
+            grant_days(c, days=int(request.data.get("days", 30)))
+        c.refresh_from_db()
         c.users_count = c.users.count()
         return Response(self.get_serializer(c).data)
 

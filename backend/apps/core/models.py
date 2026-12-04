@@ -189,6 +189,15 @@ class Company(models.Model):
     max_users = models.PositiveIntegerField(default=0, help_text="0 — cheklanmagan")
     plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="companies",
                              help_text="Bo'sh — avtomatik: faol foydalanuvchilar soniga mos eng arzon tarif")
+    # balans modeli: to'lov balansga tushadi, har kuni kunlik narx yechiladi (oylik × 12 / 365)
+    extra_users = models.PositiveIntegerField("Sotib olingan qo'shimcha foydalanuvchilar", default=0)
+    balance = models.DecimalField("Balans (so'm)", max_digits=14, decimal_places=2, default=0)
+    charged_through = models.DateField("Shu kungacha to'langan (yechilgan)", null=True, blank=True)
+    settled_on = models.DateField(null=True, blank=True, help_text="Kunlik yechish oxirgi marta tekshirilgan sana")
+    next_plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                  help_text="Rejalashtirilgan arzonroq tarif (keyingi oydan)")
+    next_extra_users = models.PositiveIntegerField(null=True, blank=True)
+    next_change_on = models.DateField(null=True, blank=True)
     platform_note = models.TextField(blank=True, help_text="Platforma admini izohi")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -207,10 +216,32 @@ class Company(models.Model):
             return self.plan
         return Plan.best_for(self.active_users if users is None else users)
 
-    def monthly_fee(self, users=None):
+    def billable_extra(self, users=None, plan=None, extra=None):
+        """Haqi olinadigan qo'shimcha foydalanuvchilar: sotib olingan, lekin faol foydalanuvchilardan kam emas."""
+        plan = plan or self.plan
+        extra = self.extra_users if extra is None else extra
         users = self.active_users if users is None else users
-        plan = self.effective_plan(users)
-        return None if plan is None else plan.monthly_fee(users)
+        return max(extra, users - plan.included_users, 0)
+
+    def monthly_fee(self, users=None, plan=None, extra=None):
+        """Tanlangan tarif: asosiy narx + qo'shimcha o'rinlar × narx. Tarif tanlanmagan — avtomatik (faol foydalanuvchilar bo'yicha)."""
+        users = self.active_users if users is None else users
+        if plan is not None or self.plan_id:
+            p = plan or self.plan
+            return p.base_price + self.billable_extra(users, p, extra) * p.extra_user_price
+        p = self.effective_plan(users)
+        return None if p is None else p.monthly_fee(users)
+
+    @property
+    def seats(self):
+        """Tanlangan tarifdagi o'rinlar (narxga kiradigan + sotib olingan). Avtomatik rejimda — None (cheklanmaydi)."""
+        return self.plan.included_users + self.extra_users if self.plan_id else None
+
+    @property
+    def user_limit(self):
+        """Faol foydalanuvchilar chegarasi: tarif o'rinlari va platforma admini qo'ygan chegaradan kichigi (0 — cheklanmagan)."""
+        lims = [x for x in (self.max_users, self.seats) if x]
+        return min(lims) if lims else 0
 
     def __str__(self):
         return self.name

@@ -1,47 +1,108 @@
-/* Kompaniya tarifi: joriy (yoki avtomatik) tarif, oylik to'lov hisobi, 1/3/6/12 oyga to'lov, hisob-faktura va tarix.
-   Faqat kompaniya egasi va Direktor ko'radi. Muddat tugagan (faqat ko'rish) kompaniya ham shu yerda to'lay oladi. */
-import { useEffect, useRef, useState } from 'react'
+/* Kompaniya tarifi (balans modeli): tarif va o'rinlarni kompaniya o'zi tanlaydi, to'lov balansga tushadi va darhol ishlaydi,
+   har kuni kunlik narx yechiladi. Faqat kompaniya egasi va Direktor ko'radi; muddat tugagan kompaniya ham shu yerda to'laydi. */
+import { useEffect, useMemo, useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { Badge, Loading, toast, useFetch } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
-import { date, money } from '../../format'
+import { date, money, num } from '../../format'
 import { t } from '../../i18n'
 import Icon from '../../components/Icon'
 
-const STATUS_KIND = { active: 'ok', trial: 'trial', expired: 'low', blocked: 'low' }
-const INV_KIND = { pending: 'pending', paid: 'ok', cancelled: 'neutral' }
+const STATUS_KIND = { active: 'ok', trial: 'trial', blocked: 'low' }
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
+const fee = (p, extra) => p.base_price + extra * p.extra_user_price
 
-function addMonths(iso, months) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate()
-  const end = new Date(Date.UTC(y, m - 1 + months, Math.min(d, last)))
-  end.setUTCDate(end.getUTCDate() - 1)
-  return end.toISOString().slice(0, 10)
-}
-
-/* Oylik to'lov qanday hisoblandi: asosiy narx (N tagacha) + qo'shimcha foydalanuvchilar */
-export function FeeBreakdown({ plan }) {
-  if (!plan) return null
+/* ---- Tarifni tanlash: kartalar + qo'shimcha o'rinlar ---- */
+function PlanPicker({ data, onDone }) {
+  const cur = data.auto ? null : data.plan
+  const [sel, setSel] = useState(() => cur?.id || data.best_plan)
+  const p = data.plans.find((x) => x.id === sel)
+  const [extra, setExtra] = useState(() => (cur && p?.id === cur.id ? data.extra_users : p?.min_extra || 0))
+  const [busy, setBusy] = useState(false)
+  const pick = (x) => {
+    if (!x.fits) return
+    setSel(x.id)
+    setExtra(cur && x.id === cur.id ? Math.max(data.extra_users, x.min_extra) : x.min_extra)
+  }
+  if (!p) return null
+  const sells = p.extra_user_price > 0
+  const max = p.max_extra ?? 999
+  const next = fee(p, extra)
+  const unchanged = cur && cur.id === p.id && extra === data.extra_users
+  const cheaper = data.monthly_fee != null && next < data.monthly_fee && !data.auto && data.status !== 'trial'
+  const apply = async () => {
+    setBusy(true)
+    try {
+      const { data: r } = await api.post('/billing/plan/', { plan: p.id, extra_users: extra })
+      toast(r.applied === 'now' ? t('Tarif qo\'llandi') : t('Tarif {d} dan almashadi', { d: date(r.on) }))
+      onDone()
+    } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
+  }
   return (
-    <span className="muted" style={{ fontWeight: 400 }}>
-      {t('{n} foydalanuvchigacha {s}', { n: plan.included_users, s: money(plan.base_price) })}
-      {plan.extra_users > 0 && <> + {t('{n} qo\'shimcha × {p}', { n: plan.extra_users, p: money(plan.extra_user_price) })}</>}
-    </span>
+    <div className="card">
+      <h3 className="h-ic"><Icon name="plans" />{t('Tarifni tanlash')}</h3>
+      <div className="plan-cards" role="radiogroup" aria-label={t('Tarif')}>
+        {data.plans.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={sel === x.id} disabled={!x.fits}
+            className={'plan-card' + (sel === x.id ? ' on' : '')} onClick={() => pick(x)}>
+            <span className="pc-head">
+              <b>{x.name}</b>
+              {cur?.id === x.id && <Badge kind="ok">{t('Hozirgi')}</Badge>}
+              {cur?.id !== x.id && data.best_plan === x.id && <Badge kind="new">{t('Sizga mos')}</Badge>}
+            </span>
+            <span className="pc-price">{money(x.base_price)} <small>/ {t('oy')}</small></span>
+            <span className="pc-line"><Icon name="team" size={15} />{t('{n} foydalanuvchi narxga kiradi', { n: x.included_users })}</span>
+            {x.extra_user_price > 0 && <span className="pc-line"><Icon name="user-plus" size={15} />{t("har bir qo'shimcha +{s}", { s: money(x.extra_user_price) })}</span>}
+            <span className="pc-line muted">{x.max_users ? t('{n} tagacha', { n: x.max_users }) : t('cheksiz')}</span>
+            {!x.fits && <span className="pc-why">{t("{n} foydalanuvchiga sig'maydi", { n: data.active_users })}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="plan-config">
+        {sells ? (
+          <div className="seat-row">
+            <div>
+              <b>{t("Qo'shimcha foydalanuvchilar")}</b>
+              <div className="muted small">{t('Jami o\'rin: {n} · hozir faol: {a}', { n: p.included_users + extra, a: data.active_users })}</div>
+            </div>
+            <div className="stepper" role="group" aria-label={t("Qo'shimcha foydalanuvchilar")}>
+              <button type="button" className="icon-act" aria-label={t('Kamaytirish')} disabled={extra <= p.min_extra} onClick={() => setExtra(extra - 1)}>−</button>
+              <output aria-live="polite">{extra}</output>
+              <button type="button" className="icon-act" aria-label={t('Ko\'paytirish')} disabled={extra >= max} onClick={() => setExtra(extra + 1)}><Icon name="plus" size={15} /></button>
+            </div>
+          </div>
+        ) : <div className="muted small">{t('Jami o\'rin: {n} · hozir faol: {a}', { n: p.included_users, a: data.active_users })}</div>}
+        <div className="plan-total">
+          <div>
+            <div className="muted small">{t('Yangi oylik to\'lov')}</div>
+            <div className="plan-fee">{money(next)}</div>
+            {extra > 0 && <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)}</div>}
+          </div>
+          <button type="button" className="btn primary" disabled={busy || unchanged} onClick={apply}>
+            <Icon name="check" size={16} />{unchanged ? t('Hozirgi tarif') : t('Tarifni qo\'llash')}
+          </button>
+        </div>
+        {!unchanged && <p className="hint" style={{ margin: 0 }}>{cheaper
+          ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
+          : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>}
+      </div>
+    </div>
   )
 }
 
-function PayBox({ data, onChanged }) {
+/* ---- Balansni to'ldirish: paket (chegirma bonus bo'lib tushadi) yoki ixtiyoriy summa ---- */
+function TopUp({ data, onChanged }) {
   const [months, setMonths] = useState(1)
+  const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
   const inv = data.pending
-  const q = data.quotes.find((x) => x.months === months) || data.quotes[0]
-  const full = data.monthly_fee * months
-
   const create = async () => {
     setBusy(true)
     try {
-      await api.post('/billing/invoices/', { months })
+      await api.post('/billing/invoices/', custom ? { amount: Number(custom) } : { months })
       toast(t('Hisob-faktura yaratildi — to\'lov usulini tanlang'))
+      setCustom('')
       onChanged()
     } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
   }
@@ -65,10 +126,9 @@ function PayBox({ data, onChanged }) {
           <button type="button" className="btn small ghost" onClick={cancel}><Icon name="close" size={15} />{t('Hisob-fakturani bekor qilish')}</button>
         </div>
         <dl className="kv">
-          <dt>{t('Summa')}</dt><dd className="bold">{money(inv.amount)}</dd>
-          <dt>{t('Davr')}</dt>
-          <dd>{t('{n} oy', { n: inv.months })}{inv.discount_pct > 0 && <> · <Badge kind="ok">−{inv.discount_pct}%</Badge></>}
-            <span className="muted"> · {inv.plan_name}, {t('{n} foydalanuvchi', { n: inv.users })}</span></dd>
+          <dt>{t("To'lanadi")}</dt><dd className="bold">{money(inv.amount)}</dd>
+          <dt>{t('Balansga tushadi')}</dt>
+          <dd>{money(inv.credit)}{Number(inv.credit) > Number(inv.amount) && <> · <Badge kind="ok">{t('bonus {s}', { s: money(inv.credit - inv.amount) })}</Badge></>}</dd>
         </dl>
         <h4 className="plan-sub">{t("To'lov usuli")}</h4>
         <div className="plan-methods">
@@ -85,91 +145,74 @@ function PayBox({ data, onChanged }) {
           {data.bank_details
             ? <pre>{data.bank_details}</pre>
             : <p className="muted" style={{ margin: '4px 0' }}>{t("Rekvizitlarni integratordan oling.")}</p>}
-          <p style={{ margin: '4px 0 0' }}>{t("To'lov maqsadiga hisob-faktura raqamini yozing: {n}. Pul tushgach, muddat avtomatik uzaytiriladi.", { n: inv.number })}</p>
+          <p style={{ margin: '4px 0 0' }}>{t("To'lov maqsadiga hisob-faktura raqamini yozing: {n}. Pul tushishi bilan balansga qo'shiladi va tizim darhol ishlaydi.", { n: inv.number })}</p>
         </div>
       </div>
     )
   }
 
+  const q = data.packages.find((x) => x.months === months) || data.packages[0]
+  const sum = custom ? Number(custom) : q?.credit || 0
   return (
     <div className="card plan-pay">
-      <h3 className="h-ic"><Icon name="card" />{t("To'lov qilish")}</h3>
-      <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
-        {data.quotes.map((x) => (
-          <button key={x.months} type="button" role="radio" aria-checked={months === x.months}
-            className={'plan-period' + (months === x.months ? ' on' : '')} onClick={() => setMonths(x.months)}>
-            <span className="pp-m">{t('{n} oy', { n: x.months })}</span>
-            <span className="pp-a">{money(x.amount)}</span>
-            {x.discount_pct > 0 ? <span className="pp-d">−{x.discount_pct}%</span> : <span className="pp-d muted">{t('chegirmasiz')}</span>}
-          </button>
-        ))}
+      <h3 className="h-ic"><Icon name="card" />{t("Balansni to'ldirish")}</h3>
+      {data.packages.length > 0 && (
+        <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
+          {data.packages.map((x) => (
+            <button key={x.months} type="button" role="radio" aria-checked={!custom && months === x.months}
+              className={'plan-period' + (!custom && months === x.months ? ' on' : '')} onClick={() => { setMonths(x.months); setCustom('') }}>
+              <span className="pp-m">{t('{n} oy', { n: x.months })}</span>
+              <span className="pp-a">{money(x.amount)}</span>
+              {x.discount_pct > 0
+                ? <span className="pp-d">{t('+{s} bonus', { s: money(x.credit - x.amount) })}</span>
+                : <span className="pp-d muted">{t('bonussiz')}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="topup-custom">
+        <label htmlFor="topup-sum">{t('Yoki boshqa summa')}</label>
+        <input id="topup-sum" inputMode="numeric" value={custom ? num(custom) : ''} placeholder={t("so'm")}
+          onChange={(e) => setCustom(e.target.value.replace(/\D/g, ''))} />
       </div>
       <dl className="kv" style={{ marginTop: 14 }}>
-        <dt>{t('Yangi muddat')}</dt><dd>{date(data.next_period_start)} — {date(addMonths(data.next_period_start, months))}</dd>
-        <dt>{t("To'lanadi")}</dt>
-        <dd className="bold">{money(q.amount)}
-          {q.discount_pct > 0 && <span className="muted" style={{ fontWeight: 400 }}> · <s>{money(full)}</s> {t('tejaladi {s}', { s: money(full - q.amount) })}</span>}</dd>
+        <dt>{t("To'lanadi")}</dt><dd className="bold">{money(custom ? Number(custom) : q?.amount)}</dd>
+        <dt>{t('Balansga tushadi')}</dt><dd>{money(sum)}</dd>
+        {data.daily_fee > 0 && <><dt>{t('Yetadi')}</dt><dd>{t('~{n} kun', { n: Math.floor(sum / data.daily_fee) })}</dd></>}
       </dl>
-      {data.status === 'trial' && !data.read_only && <p className="hint">{t("Bepul oy kuymaydi: to'langan muddat bepul oy tugagan kundan boshlanadi.")}</p>}
       <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
-        <button type="button" className="btn primary" disabled={busy} onClick={create}><Icon name="invoice" size={16} />{busy ? t('Yaratilmoqda…') : t('Hisob-faktura yaratish')}</button>
+        <button type="button" className="btn primary" disabled={busy || !sum} onClick={create}>
+          <Icon name="invoice" size={16} />{busy ? t('Yaratilmoqda…') : t('Hisob-faktura yaratish')}
+        </button>
       </div>
     </div>
   )
 }
 
-function Plans({ data }) {
-  return (
-    <div className="card">
-      <h3 className="h-ic"><Icon name="plans" />{t('Tariflar')}</h3>
-      <div className="table-wrap">
-        <table className="t">
-          <thead><tr><th>{t('Tarif')}</th><th>{t('Narx')}</th><th>{t('Chegara')}</th><th className="num">{t('Sizga oyiga')}</th><th /></tr></thead>
-          <tbody>
-            {data.plans.map((p) => (
-              <tr key={p.id} className={p.fits ? '' : 'muted'}>
-                <td className="bold">{p.name}</td>
-                <td>{t('{n} foydalanuvchigacha {s}', { n: p.included_users, s: money(p.base_price) })}
-                  {p.extra_user_price > 0 && <div className="muted small">{t("har bir qo'shimcha +{s}", { s: money(p.extra_user_price) })}</div>}</td>
-                <td>{p.max_users ? t('{n} tagacha', { n: p.max_users }) : t('cheksiz')}</td>
-                <td className="num bold">{p.fits ? money(p.fee) : '—'}</td>
-                <td>
-                  {data.plan?.id === p.id && <Badge kind="ok">{t('Hozirgi')}</Badge>}
-                  {data.plan?.id !== p.id && data.best_plan === p.id && <Badge kind="new">{t('Sizga mos')}</Badge>}
-                  {!p.fits && <span className="muted small">{t("{n} foydalanuvchiga sig'maydi", { n: data.active_users })}</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="hint">{data.auto
-        ? t("Avtomatik rejim: har oy faol foydalanuvchilar soniga mos eng arzon tarif olinadi. Foydalanuvchi qo'shilsa yoki bloklansa — narx o'zi o'zgaradi.")
-        : t('Tarifni almashtirish uchun integratorga murojaat qiling.')}</p>
-    </div>
-  )
-}
-
-function Invoices({ stamp }) {
-  const { data } = useFetch('/billing/invoices/', { stamp })
+/* ---- Balans tarixi: to'ldirishlar alohida, kunlik yechishlar oylar bo'yicha ---- */
+function History({ stamp }) {
+  const { data } = useFetch('/billing/history/', { stamp })
   if (!data?.length) return null
   return (
     <div className="card">
-      <h3 className="h-ic"><Icon name="history" />{t("To'lovlar tarixi")}</h3>
+      <h3 className="h-ic"><Icon name="history" />{t('Balans tarixi')}</h3>
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th>{t('Raqam')}</th><th>{t('Sana')}</th><th>{t('Tarif')}</th><th>{t('Davr')}</th><th className="num">{t('Summa')}</th><th>{t('Holat')}</th></tr></thead>
+          <thead><tr><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Izoh')}</th><th className="num">{t('Summa')}</th><th className="num">{t('Qoldiq')}</th></tr></thead>
           <tbody>
-            {data.map((i) => (
-              <tr key={i.id}>
-                <td className="bold">{i.number}</td>
-                <td>{date(i.created_at)}</td>
-                <td>{i.plan_name} <span className="muted small">· {t('{n} foyd.', { n: i.users })}</span></td>
-                <td>{i.period_start ? `${date(i.period_start)} — ${date(i.period_end)}` : t('{n} oy', { n: i.months })}</td>
-                <td className="num">{money(i.amount)}</td>
-                <td><Badge kind={INV_KIND[i.status]}>{i.status_display}</Badge>{i.status === 'paid' && <span className="muted small"> {i.method_display}</span>}</td>
-              </tr>
-            ))}
+            {data.map((r) => {
+              const isCharge = r.kind === 'charge'
+              const [y, m] = (r.month || '').split('-')
+              return (
+                <tr key={r.id}>
+                  <td className="nowrap">{isCharge ? `${t(MONTHS[Number(m) - 1])} ${y}` : date(r.date)}</td>
+                  <td><Badge kind={isCharge ? 'neutral' : r.kind === 'topup' ? 'ok' : 'new'}>{r.kind_display}</Badge></td>
+                  <td className="small">{isCharge ? `${date(r.date_from)} — ${date(r.date_to)} · ${t('{n} kun', { n: r.days })} · ${r.plans.join(', ')}` : r.note}</td>
+                  <td className={'num bold ' + (r.amount < 0 ? '' : 'green')}>{r.amount > 0 ? '+' : ''}{money(r.amount)}</td>
+                  <td className="num muted">{money(r.balance_after)}</td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -181,49 +224,67 @@ export default function CompanyPlan() {
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/billing/', { stamp })
   const ref = useRef(null)
+  const reload = () => setStamp((s) => s + 1)
   useEffect(() => {
     if (data && window.location.hash === '#tarif') ref.current?.scrollIntoView({ block: 'start' })
   }, [data])
+  const pct = useMemo(() => (data?.user_limit ? Math.min(100, Math.round((data.active_users / data.user_limit) * 100)) : 0), [data])
   if (!data) return <div id="tarif"><Loading error={error} /></div>
   const p = data.plan
-  const pct = data.max_users ? Math.min(100, Math.round((data.active_users / data.max_users) * 100)) : 0
+  const sc = data.scheduled
+  const cancelScheduled = async () => {
+    try { await api.delete('/billing/plan/'); toast(t('Rejalashtirilgan almashtirish bekor qilindi')); reload() } catch (err) { toast(errorText(err), true) }
+  }
+  const low = data.covered_days != null && data.covered_days <= 5 && data.status !== 'trial'
   return (
     <section id="tarif" ref={ref} className="company-plan" aria-labelledby="tarif-h">
       <div className="card">
-        <div className="card-head" style={{ flexWrap: 'wrap' }}>
+        <div className="card-head" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div>
             <div className="muted small">{t('Kompaniya tarifi')}</div>
             <h2 id="tarif-h" style={{ margin: '2px 0 0', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {p ? p.name : t('Tarif topilmadi')}
               {data.auto && p && <Badge kind="new">{t('Avtomatik')}</Badge>}
-              <Badge kind={data.read_only ? 'low' : STATUS_KIND[data.status] || 'neutral'}>{data.read_only ? t('Muddat tugagan') : data.status_display}</Badge>
+              <Badge kind={data.read_only ? 'low' : STATUS_KIND[data.status] || 'neutral'}>{data.read_only ? t("To'lov kerak") : data.status_display}</Badge>
             </h2>
           </div>
-          {data.monthly_fee != null && (
-            <div style={{ textAlign: 'right' }}>
-              <div className="muted small">{t("Oylik to'lov")}</div>
-              <div className="plan-fee">{money(data.monthly_fee)}</div>
-            </div>
-          )}
+          <div className="plan-balance">
+            <div className="muted small">{t('Balans')}</div>
+            <div className={'plan-fee' + (data.read_only || low ? ' red' : '')}>{money(data.balance)}</div>
+          </div>
         </div>
         <dl className="kv">
-          <dt>{data.status === 'trial' ? t('Bepul muddat') : t("To'langan muddat")}</dt>
-          <dd>{data.access_until
-            ? (data.read_only ? t('{d} da tugagan — hozir faqat ko\'rish mumkin', { d: date(data.access_until) }) : t('{d} gacha · {n} kun qoldi', { d: date(data.access_until), n: Math.max(0, data.days_left) }))
-            : '—'}</dd>
-          <dt>{t("Faol foydalanuvchilar")}</dt>
-          <dd>
-            <b>{data.active_users}</b>{data.max_users ? <span className="muted"> / {data.max_users}</span> : null}
-            {data.max_users > 0 && <div className="progress-line" style={{ maxWidth: 240, marginTop: 6 }} role="progressbar" aria-label={t('Foydalanuvchilar chegarasi')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--red)' : pct >= 85 ? 'var(--amber)' : undefined }} /></div>}
+          {data.status === 'trial' && data.trial_ends && <><dt>{t('Bepul muddat')}</dt>
+            <dd>{data.read_only ? t('{d} da tugagan', { d: date(data.trial_ends) }) : t('{d} gacha', { d: date(data.trial_ends) })}</dd></>}
+          <dt>{t('Balans yetadi')}</dt>
+          <dd className={low || data.read_only ? 'red bold' : ''}>
+            {data.read_only ? t("Balans tugagan — hozir faqat ko'rish mumkin")
+              : data.covered_until ? t('{d} gacha · ~{n} kun', { d: date(data.covered_until), n: Math.max(0, data.covered_days) }) : '—'}
           </dd>
-          {p && <><dt>{t('Hisob')}</dt><dd><FeeBreakdown plan={p} /></dd></>}
+          <dt>{t('Foydalanuvchilar')}</dt>
+          <dd>
+            <b>{data.active_users}</b>{data.user_limit ? <span className="muted"> / {t('{n} o\'rin', { n: data.user_limit })}</span> : null}
+            {data.user_limit > 0 && <div className="progress-line" style={{ maxWidth: 240, marginTop: 6 }} role="progressbar" aria-label={t('Foydalanuvchilar chegarasi')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--amber)' : undefined }} /></div>}
+          </dd>
+          {p && <><dt>{t("Oylik to'lov")}</dt><dd><b>{money(data.monthly_fee)}</b>
+            <span className="muted"> · {t('{n} foydalanuvchigacha {s}', { n: p.included_users, s: money(p.base_price) })}
+              {data.billable_extra > 0 && <> + {data.billable_extra} × {money(p.extra_user_price)}</>}</span></dd></>}
+          {data.daily_fee > 0 && <><dt>{t('Kunlik yechiladi')}</dt><dd>{money(data.daily_fee)}</dd></>}
         </dl>
-        <p className="hint">{t("To'lov faqat tizimga kiradigan (faol) foydalanuvchilar soniga qarab hisoblanadi. Ishdan ketgan xodimning loginini bloklasangiz, u to'lovga kirmaydi. Login'siz xodimlar (tabel, ishbay) bepul.")}</p>
+        {sc && (
+          <div className="plan-note">
+            <Icon name="calendar" size={16} />
+            <span>{t('{d} dan: {p}{e} — {s} / oy', { d: date(sc.on), p: sc.plan_name, e: sc.extra_users ? ` + ${sc.extra_users}` : '', s: money(sc.fee) })}</span>
+            <button type="button" className="link-btn" onClick={cancelScheduled}>{t('Bekor qilish')}</button>
+          </div>
+        )}
+        <p className="hint">{data.auto
+          ? t("Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarif va o'rinlarni o'zingiz tanlashingiz mumkin.")
+          : t("To'lov balansga tushadi va darhol ishlaydi. Har kuni oylik narxning bir kunlik ulushi yechiladi; balans tugasa, tizim faqat ko'rish rejimiga o'tadi, ma'lumotlar saqlanadi.")}</p>
       </div>
-      {p ? <PayBox data={data} onChanged={() => setStamp((s) => s + 1)} />
-        : <div className="card"><p style={{ margin: 0 }}>{t("Foydalanuvchilar soniga mos tarif yo'q. Integrator bilan bog'laning.")}</p></div>}
-      <Plans data={data} />
-      <Invoices stamp={stamp} />
+      <TopUp data={data} onChanged={reload} />
+      <PlanPicker key={`${data.plan?.id}-${data.extra_users}-${stamp}`} data={data} onDone={reload} />
+      <History stamp={stamp} />
     </section>
   )
 }

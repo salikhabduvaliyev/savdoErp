@@ -22,7 +22,7 @@ const Check = () => <Svg w={2.4}><path d="m5 12 5 5L20 7" /></Svg>
 
 const MODULES = [
   ['orders', 'Buyurtma va smeta', "Smeta, kanban va kalendar ko'rinishi.", ['Smetadan tannarx avtomatik', 'Avans va qarz nazorati']],
-  ['factory', 'Ishlab chiqarish', "Texkarta, bosqichlar va bo'lim ekrani.", ["Material me'yori va chiqimi", 'Ishbay haq avtomatik']],
+  ['factory', 'Ishlab chiqarish', "Texjarayon, bosqichlar va bo'lim ekrani.", ['Buyurtmaga material berish va qaytarish', 'Ishbay haq avtomatik']],
   ['box', 'Ombor', 'Qoldiq, rezerv, kirim-chiqim va inventarizatsiya.', ['Minimal qoldiq ogohlantirishi', "Omborlar orasida ko'chirish"]],
   ['card', 'Moliya', 'Kassa va bank, o\'zaro hisob-kitob, pul oqimi.', ['Foyda-zarar hisoboti', 'Hujjat sanasidagi kurs bilan']],
   ['bag', 'Savdo va xarid', 'Tovar, sotuv, qaytarish va yetkazuvchilar.', ['Buyurtmadan bir bosishda sotuv', 'Xarid narxi va tannarx']],
@@ -32,8 +32,8 @@ const MODULES = [
 const FAQ = [
   ['Foydalanuvchi deganda kim hisoblanadi?', "Tizimga login bilan kiradigan har bir xodim. Faqat tabel, ishbay va oylikda turgan sex ishchilari (login'siz) to'lovga kirmaydi."],
   ['Birinchi oy bepulmi?', "Ha. Ariza tasdiqlangan kundan boshlab birinchi oy bepul — shu vaqtda integrator tizimni korxonangizga moslab sozlaydi."],
-  ["To'lov kechiksa ma'lumotlarim nima bo'ladi?", "Hech narsa o'chmaydi. Tizim faqat ko'rish rejimiga o'tadi, to'lovdan keyin ish to'xtagan joyidan davom etadi."],
-  ["Xodim qo'shilsa yoki ketsa to'lov o'zgaradimi?", "Ha, to'lov faol foydalanuvchilar soniga qarab hisoblanadi. Ketgan xodimning loginini bloklasangiz, u to'lovga kirmaydi — tarixi saqlanadi."],
+  ["To'lov kechiksa ma'lumotlarim nima bo'ladi?", "Hech narsa o'chmaydi. Balans tugasa tizim ko'rish rejimiga o'tadi; balans to'ldirilishi bilan darhol ochiladi va ish to'xtagan joyidan davom etadi."],
+  ["Xodim qo'shilsa yoki ketsa to'lov o'zgaradimi?", "Tarifga kiradigan o'rinlardan ko'p xodim qo'shish uchun qo'shimcha o'rin olinadi — narx shu kundan kunlik hisoblanadi. Ketgan xodimning loginini bloklasangiz, o'rin bo'shaydi, tarixi saqlanadi."],
   ["Bir nechta filial bilan ishlasa bo'ladimi?", "Ha. Buyurtma, ombor, kassa va xodimlar filialga bog'lanadi, foydalanuvchiga faqat ruxsat etilgan filiallar ko'rinadi."],
   ["Dollar va so'mdagi qarzlar aralashib ketmaydimi?", "Yo'q. Har bir summa o'z valyutasida yuritiladi, hisobotlarda ikkalasi alohida ko'rsatiladi."],
   ["Telefondan ishlasa bo'ladimi?", 'Ha, tizim brauzerda ishlaydi va mobil ekranga moslashgan.'],
@@ -291,7 +291,7 @@ export default function Landing() {
             </div>
             <div className="steps four">
               {[['Ariza va tanishuv', "Ariza qoldirasiz, korxonangizga kelamiz yoki onlayn ko'rsatamiz."],
-                ['Sozlash', 'Filiallar, omborlar, rollar, texkartalar va hisob-kitob qoidalari.'],
+                ['Sozlash', 'Filiallar, omborlar, rollar, texjarayon bosqichlari va hisob-kitob qoidalari.'],
                 ["Ma'lumot ko'chirish", "Ombor qoldiqlari, mijozlar va qarzlar Excel'dan yuklanadi."],
                 ["O'qitish va qo'llab-quvvatlash", "Har bir bo'lim xodimi o'z ekranida o'qitiladi, keyin yonida turamiz."]].map(([h, p], i) => (
                 <div key={h} className="step rv" style={{ '--d': `${i * 0.08}s` }}><h3>{h}</h3><p>{p}</p></div>
@@ -305,7 +305,7 @@ export default function Landing() {
             <div className="sec-head rv">
               <div className="eyebrow">Narxlar</div>
               <h2>Jamoangiz hajmiga mos tarif</h2>
-              <p>Har tarifga ma&apos;lum sondagi foydalanuvchi kiradi, undan keyingi har biri alohida. Tizim xodimlar soniga qarab eng arzon tarifni o&apos;zi tanlaydi — oldindan bir necha oyga to&apos;lansa chegirma.</p>
+              <p>Har tarifga ma&apos;lum sondagi foydalanuvchi kiradi, undan keyingi har biri alohida. Tarifni o&apos;zingiz tanlaysiz yoki tizim xodimlar soniga qarab eng arzonini tanlaydi. To&apos;lov balansga tushadi va darhol ishlaydi, har kuni kunlik narx yechiladi — oldindan bir necha oyga to&apos;lansa bonus.</p>
             </div>
             <Pricing />
           </div>

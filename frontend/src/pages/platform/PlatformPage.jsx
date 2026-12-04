@@ -10,11 +10,76 @@ import Icon, { IconBtn } from '../../components/Icon'
 import Invoices from './Invoices'
 
 /* Tarif bo'yicha oylik to'lov: asosiy narx + (foydalanuvchilar − narxga kiradiganlar) × qo'shimcha narx */
-const planFee = (p, n) => Number(p.base_price) + Math.max(0, n - p.included_users) * Number(p.extra_user_price)
+const planFee = (p, n, extra = 0) => Number(p.base_price) + Math.max(Number(extra) || 0, n - p.included_users, 0) * Number(p.extra_user_price)
 const fits = (p, n) => !p.max_users || n <= p.max_users
 /* Avtomatik: faol va saytdagi tariflardan foydalanuvchilar soniga sig'adigan eng arzoni (serverdagi Plan.best_for bilan bir xil) */
 const bestPlan = (plans, n) => plans.filter((p) => p.is_active && p.is_public && fits(p, n))
   .sort((a, b) => planFee(a, n) - planFee(b, n) || a.order - b.order || a.id - b.id)[0]
+
+const KINDS = [['topup', t("To'lov (qo'lda)")], ['bonus', t('Bonus')], ['adjust', t('Tuzatish (+/−)')]]
+const KIND_LABEL = { topup: t("To'lov"), charge: t('Yechildi'), bonus: t('Bonus'), adjust: t('Tuzatish') }
+
+/* Kompaniya balansi: qo'lda to'ldirish, bonus, tuzatish va harakatlar tarixi */
+function Balance({ company, onChanged }) {
+  const { data, error, reload } = useFetch(`/billing/platform/companies/${company.id}/balance/`)
+  const [f, setF] = useState({ amount: '', kind: 'topup', note: '' })
+  const [err, setErr] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const add = async (e) => {
+    e.preventDefault()
+    setErr(null)
+    setBusy(true)
+    try {
+      await api.post(`/billing/platform/companies/${company.id}/balance/`, { ...f, amount: Number(f.amount) })
+      toast(t("Balans yangilandi"))
+      setF({ amount: '', kind: f.kind, note: '' })
+      reload()
+      onChanged()
+    } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
+  }
+  if (!data) return <Loading error={error} />
+  return (
+    <>
+      <div className="stats">
+        <Stat label={t('Balans')} value={money(data.balance)} valueClass={Number(data.balance) > 0 ? 'green' : ''} />
+        <Stat label={t('Oylik to\'lov')} value={company.monthly_fee !== null ? money(company.monthly_fee) : '—'} />
+        <Stat label={t('Yetadi (gacha)')} value={company.covered_until ? date(company.covered_until) : '—'} />
+        <Stat label={t("O'rinlar")} value={company.seats ? `${company.active_users} / ${company.seats}` : company.active_users} />
+      </div>
+      {err && <div className="error">{err}</div>}
+      <form className="form" onSubmit={add}>
+        <Field label={t('Summa')}><NumInput required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label={t('Turi')}>
+          <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label={t('Izoh')} full><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={t("Masalan: bank o'tkazmasi, 12-son to'lov topshiriqnomasi")} /></Field>
+        <div className="full form-actions">
+          <button className="btn primary" disabled={busy}><Icon name="plus" size={16} />{t("Balansga qo'shish")}</button>
+        </div>
+      </form>
+      <p className="hint">{t("Pul darhol balansga tushadi; muddati tugagan kompaniya shu zahoti ochiladi. Manfiy summa faqat «Tuzatish» uchun.")}</p>
+      <div className="table-wrap" style={{ marginTop: 14 }}>
+        <table className="t">
+          <thead><tr><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Izoh')}</th><th className="num">{t('Summa')}</th><th className="num">{t('Balans')}</th></tr></thead>
+          <tbody>
+            {data.rows.map((r) => (
+              <tr key={r.id}>
+                <td className="dt-cell">{dateTime(r.date)}</td>
+                <td><Badge kind={Number(r.amount) < 0 ? 'low' : 'ok'}>{KIND_LABEL[r.kind] || r.kind_display}</Badge></td>
+                <td className="small">{r.kind === 'charge' ? `${date(r.date_from)} — ${date(r.date_to)} · ${t('{n} kun', { n: r.days })}${r.plans?.length ? ' · ' + r.plans.join(', ') : ''}` : r.note}</td>
+                <td className={'num nowrap ' + (Number(r.amount) < 0 ? 'red' : 'green')}>{money(r.amount)}</td>
+                <td className="num nowrap">{money(r.balance_after)}</td>
+              </tr>
+            ))}
+            {!data.rows.length && <tr><td colSpan={5} className="empty">{t("Balans harakatlari yo'q")}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
 
 const STATUS = [['pending', t("Tasdiq kutilmoqda")], ['trial', t("Sinov muddati")], ['active', t("Faol (to'langan)")], ['blocked', t("Bloklangan")]]
 
@@ -81,20 +146,20 @@ function CompanyUsers({ company }) {
   )
 }
 
-function Manage({ c, plans, onClose, onSaved }) {
+function Manage({ c, plans, onClose, onSaved, onRefresh }) {
   const [v, setV] = useState({ status: c.status, trial_ends: c.trial_ends || '', paid_until: c.paid_until || '',
-    max_users: c.max_users, platform_note: c.platform_note, plan: c.plan || '' })
+    max_users: c.max_users, platform_note: c.platform_note, plan: c.plan || '', extra_users: c.extra_users || 0 })
   const n = c.active_users
   const chosen = plans.find((p) => String(p.id) === String(v.plan))
   const plan = chosen || bestPlan(plans, n)
-  const extra = plan ? Math.max(0, n - plan.included_users) : 0
+  const extra = plan ? Math.max(chosen ? Number(v.extra_users) || 0 : 0, n - plan.included_users, 0) : 0
   const [days, setDays] = useState(30)
   const [tab, setTab] = useState('sub')
   const [error, setError] = useState(null)
   const save = async (e) => {
     e.preventDefault()
     try {
-      const body = { ...v, plan: v.plan ? Number(v.plan) : null, trial_ends: v.trial_ends || null, paid_until: v.paid_until || null }
+      const body = { ...v, extra_users: Number(v.extra_users) || 0, plan: v.plan ? Number(v.plan) : null, trial_ends: v.trial_ends || null, paid_until: v.paid_until || null }
       if (String(v.plan) !== String(c.plan || '') && Number(v.max_users) === Number(c.max_users)) delete body.max_users  // chegara tarifdan olinsin
       await api.patch(`/auth/platform/companies/${c.id}/`, body)
       onSaved()
@@ -103,7 +168,7 @@ function Manage({ c, plans, onClose, onSaved }) {
   const extend = async () => {
     try {
       await api.post(`/auth/platform/companies/${c.id}/extend/`, { days })
-      toast(`Obuna ${days} kunga uzaytirildi`)
+      toast(t("{n} kun bepul berildi", { n: days }))
       onSaved()
     } catch (err) { setError(errorText(err)) }
   }
@@ -119,19 +184,22 @@ function Manage({ c, plans, onClose, onSaved }) {
       <div className="tabs">
         <button type="button" className={'btn' + (tab === 'sub' ? ' active' : '')} onClick={() => setTab('sub')}><Icon name="timer" size={16} />{t('Obuna')}</button>
         <button type="button" className={'btn' + (tab === 'users' ? ' active' : '')} onClick={() => setTab('users')}><Icon name="team" size={16} />{t('Foydalanuvchilar')} ({c.users_count})</button>
-        <button type="button" className={'btn' + (tab === 'invoices' ? ' active' : '')} onClick={() => setTab('invoices')}><Icon name="card" size={16} />{t("To'lovlar")}</button>
+        <button type="button" className={'btn' + (tab === 'balance' ? ' active' : '')} onClick={() => setTab('balance')}><Icon name="bank" size={16} />{t('Balans')}</button>
+        <button type="button" className={'btn' + (tab === 'invoices' ? ' active' : '')} onClick={() => setTab('invoices')}><Icon name="card" size={16} />{t("Hisob-fakturalar")}</button>
       </div>
+      {tab === 'balance' && <Balance company={c} onChanged={onRefresh} />}
       {tab === 'users' && <CompanyUsers company={c} />}
       {tab === 'invoices' && <Invoices company={c.id} onPaid={onSaved} />}
       {tab === 'sub' && <>
       <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 14 }}>
         <div className="filters">
-          <b>{t("Tezkor uzaytirish:")}</b>
+          <b>{t("Bepul kun berish:")}</b>
           {[30, 90, 180, 365].map((d) => (
             <button key={d} type="button" className={'chip' + (days === d ? ' on' : '')} onClick={() => setDays(d)}>{d} kun</button>
           ))}
-          <button type="button" className="btn primary small" onClick={extend}><Icon name="calendar" size={15} />{t("Uzaytirish")}</button>
+          <button type="button" className="btn primary small" onClick={extend}><Icon name="gift" size={15} />{t("Berish")}</button>
         </div>
+        <small className="muted">{t("Balansdan yechish shu kunlarga suriladi, balansga tegmaydi.")}</small>
       </div>
       <form className="form" onSubmit={save}>
         <Field label={t("Holat")}>
@@ -147,12 +215,17 @@ function Manage({ c, plans, onClose, onSaved }) {
           <small className="muted">{plan
             ? <>{!chosen && <>{t('Hozir: {p}', { p: plan.name })} · </>}{t("Oylik to'lov")}: <b>{money(planFee(plan, n))}</b>
               {extra > 0 && <> = {money(plan.base_price)} + {extra} × {money(plan.extra_user_price)}</>}
+              {chosen && Number(v.extra_users) > 0 && <> · {t("{n} qo'shimcha o'rin", { n: v.extra_users })}</>}
               {chosen && !fits(chosen, n) && <span className="red"> · {t('{n} foydalanuvchi tarif chegarasidan ko\'p', { n })}</span>}</>
             : t("Foydalanuvchilar soniga mos ochiq tarif yo'q")}</small>
         </Field>
+        {chosen && Number(chosen.extra_user_price) > 0 && (
+          <Field label={t("Qo'shimcha o'rinlar (sotib olingan)")}><NumInput min="0" value={v.extra_users} onChange={(e) => setV({ ...v, extra_users: e.target.value })} /></Field>
+        )}
         <Field label={t("Foydalanuvchilar chegarasi (0 — cheklanmagan)")}><NumInput min="0" value={v.max_users} onChange={(e) => setV({ ...v, max_users: e.target.value })} /></Field>
         <Field label={t("Sinov tugash sanasi")}><DateInput value={v.trial_ends} onChange={(e) => setV({ ...v, trial_ends: e.target.value })} /></Field>
-        <Field label={t("To'langan muddat (gacha)")}><DateInput value={v.paid_until} onChange={(e) => setV({ ...v, paid_until: e.target.value })} /></Field>
+        <Field label={t("To'langan muddat (gacha)")}><DateInput value={v.paid_until} onChange={(e) => setV({ ...v, paid_until: e.target.value })} />
+          <small className="muted">{t("O'zgartirilsa, balansdan yechish shu kundan keyin boshlanadi")}</small></Field>
         <Field label={t("Izoh")} full><textarea rows={2} value={v.platform_note} onChange={(e) => setV({ ...v, platform_note: e.target.value })} /></Field>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t("Yopish")}</button>
@@ -235,7 +308,7 @@ export default function PlatformPage({ view = 'companies' }) {
         </div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th>{t("Kompaniya")}</th><th>{t("Egasi")}</th><th>{t("Ro'yxatdan o'tgan")}</th><th>{t("Holat")}</th><th>{t("Muddat")}</th><th className="num">{t("Qoldi")}</th><th className="num">{t("Foyd.")}</th><th>{t("Tarif")}</th><th className="num">{t("Oylik to'lov")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Kompaniya")}</th><th>{t("Egasi")}</th><th>{t("Ro'yxatdan o'tgan")}</th><th>{t("Holat")}</th><th>{t("Muddat")}</th><th className="num">{t("Qoldi")}</th><th className="num">{t("Foyd.")}</th><th>{t("Tarif")}</th><th className="num">{t("Oylik to'lov")}</th><th className="num">{t('Balans')}</th><th /></tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id} className="clickable" onClick={() => setSel(c)}>
@@ -245,19 +318,21 @@ export default function PlatformPage({ view = 'companies' }) {
                   <td><Badge kind={c.is_accessible || c.status === 'pending' ? c.status : 'low'}>{c.is_accessible || c.status === 'pending' ? c.status_display : (c.status === 'blocked' ? 'Bloklangan' : 'Muddati tugagan')}</Badge></td>
                   <td>{date(c.access_until)}</td>
                   <td className={'num ' + (c.days_left <= 3 ? 'red bold' : '')}>{c.access_until ? t('{n} kun', { n: c.days_left }) : '—'}</td>
-                  <td className="num">{c.users_count}{c.max_users ? ` / ${c.max_users}` : ''}</td>
+                  <td className="num">{c.active_users}{c.seats ? ` / ${c.seats}` : ''}</td>
                   <td className="small">{c.plan_name || <span className="muted">—</span>}</td>
                   <td className="num nowrap">{c.monthly_fee !== null ? money(c.monthly_fee) : <span className="muted">—</span>}</td>
+                  <td className={'num nowrap ' + (Number(c.balance) > 0 ? 'green' : 'muted')}>{money(c.balance)}</td>
                   <td className="num"><span className="link-btn link-ic"><Icon name="settings" size={15} />{t("Boshqarish")}</span></td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={10} className="empty">{t("Kompaniyalar yo'q")}</td></tr>}
+              {!rows.length && <tr><td colSpan={11} className="empty">{t("Kompaniyalar yo'q")}</td></tr>}
             </tbody>
           </table>
         )}
       </div>
       </>}
-      {sel && <Manage c={sel} plans={plans.data || []} onClose={() => setSel(null)} onSaved={() => { setSel(null); setStamp((s) => s + 1); toast('Saqlandi') }} />}
+      {sel && <Manage c={rows.find((x) => x.id === sel.id) || sel} plans={plans.data || []} onClose={() => setSel(null)} onRefresh={done}
+        onSaved={() => { setSel(null); done(); toast(t('Saqlandi')) }} />}
     </>
   )
 }

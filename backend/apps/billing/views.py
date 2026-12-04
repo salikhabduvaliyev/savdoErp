@@ -4,7 +4,10 @@ Kompaniya (egasi yoki Direktor): /api/billing/ — tarif, narx hisobi, hisob-fak
 Muddati tugagan (faqat ko'rish rejimidagi) kompaniya ham shu yerda to'lay oladi — boshqa POST'lar yopiq bo'lsa ham.
 Platforma admini: /api/billing/platform/invoices/ — barcha hisob-fakturalar, "to'landi" deb belgilash (bank o'tkazmasi).
 """
+from decimal import Decimal, InvalidOperation
+
 from django.conf import settings
+from django.utils import timezone
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, viewsets
@@ -17,7 +20,7 @@ from apps.core.models import Company, Plan
 from apps.core.tenancy import set_context
 
 from . import services
-from .models import Invoice
+from .models import BalanceEntry, Invoice
 from .providers import PROVIDERS
 
 
@@ -36,11 +39,17 @@ class BillingAdmin(BasePermission):
         return u.is_company_admin
 
 
-def plan_dict(p, users):
+def plan_dict(p, users, company=None):
+    """Tarif kartasi: hozirgi faol foydalanuvchilar uchun kerakli qo'shimcha o'rin va oylik narx."""
+    need = max(0, users - p.included_users)
+    sells_extra = p.extra_user_price > 0
+    fits = (not p.max_users or users <= p.max_users) and (sells_extra or need == 0)
     return {"id": p.id, "name": p.name, "tagline": p.tagline, "base_price": int(p.base_price), "included_users": p.included_users,
             "extra_user_price": int(p.extra_user_price), "max_users": p.max_users, "features": p.features,
             "discount_3": p.discount_3, "discount_6": p.discount_6, "discount_12": p.discount_12,
-            "fits": p.fits(users), "fee": int(p.monthly_fee(users)), "extra_users": p.extra_users(users)}
+            "min_extra": need if sells_extra else 0,
+            "max_extra": (max(0, p.max_users - p.included_users) if p.max_users else None) if sells_extra else 0,
+            "fits": fits, "fee": int(p.base_price + (need if sells_extra else 0) * p.extra_user_price)}
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -51,36 +60,101 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = ["id", "number", "company", "company_name", "plan", "plan_name", "months", "users", "monthly_fee", "discount_pct",
-                  "amount", "status", "status_display", "method", "method_display", "provider_txn_id", "period_start", "period_end",
-                  "note", "created_at", "paid_at"]
+                  "amount", "credit", "status", "status_display", "method", "method_display", "provider_txn_id", "note",
+                  "created_at", "paid_at"]
         read_only_fields = fields
+
+
+def money(x):
+    return None if x is None else float(x)
+
+
+def summary_data(c):
+    users = c.active_users
+    plan = c.effective_plan(users)
+    fee = c.monthly_fee(users)
+    day = services.daily_fee(fee)
+    until = services.forecast_until(c, day)
+    plans = list(Plan.objects.filter(Q(is_active=True, is_public=True) | Q(pk=c.plan_id)))
+    best = Plan.best_for(users, [p for p in plans if p.is_active and p.is_public])
+    pending = Invoice.objects.filter(company=c, status=Invoice.Status.PENDING).first()
+    nxt = None
+    if c.next_change_on:
+        np = c.next_plan or c.plan
+        nxt = {"plan": np.id if np else None, "plan_name": np.name if np else "", "extra_users": c.next_extra_users,
+               "on": c.next_change_on, "fee": money(c.monthly_fee(users, plan=np, extra=c.next_extra_users)) if np else None}
+    return {
+        "company": c.name, "status": c.status, "status_display": c.get_status_display(), "access_until": c.access_until,
+        "days_left": c.days_left, "is_accessible": c.is_accessible, "read_only": c.read_only, "trial_ends": c.trial_ends,
+        "auto": not c.plan_id, "active_users": users, "extra_users": c.extra_users if c.plan_id else plan.extra_users(users) if plan else 0,
+        "billable_extra": (c.billable_extra(users) if c.plan_id else (plan.extra_users(users) if plan else 0)),
+        "seats": c.seats, "user_limit": c.user_limit,
+        "plan": plan_dict(plan, users) if plan else None,
+        "monthly_fee": money(fee), "daily_fee": money(day), "balance": money(c.balance),
+        "charged_through": c.charged_through, "covered_until": until,
+        "covered_days": (until - timezone.localdate()).days if until else None,
+        "scheduled": nxt, "best_plan": best.id if best else None,
+        "packages": [{"months": q["months"], "discount_pct": q["discount_pct"], "amount": int(q["amount"]), "credit": int(q["credit"])}
+                     for q in (services.package(c, m, users) for m in services.PERIODS) if q],
+        "plans": [plan_dict(p, users) for p in plans],
+        "providers": [{"code": p.code, "name": p.name, "enabled": p.enabled()} for p in PROVIDERS.values()],
+        "pending": InvoiceSerializer(pending).data if pending else None,
+        "bank_details": settings.BILLING_BANK_DETAILS,
+    }
 
 
 @api_view(["GET"])
 @permission_classes([BillingAdmin])
 def summary(request):
-    """Kompaniya tarifi: joriy (yoki avtomatik) tarif, foydalanuvchilar, oylik to'lov, 1/3/6/12 oyga narx, to'lov usullari."""
+    """Kompaniya tarifi: tarif va o'rinlar, balans va u qachongacha yetadi, to'ldirish paketlari, tariflar, to'lov usullari."""
+    c = Company.objects.get(pk=request.user.company_id)
+    c = services.settle(c)
+    return Response(summary_data(Company.objects.select_related("plan", "next_plan").get(pk=c.pk)))
+
+
+@api_view(["POST", "DELETE"])
+@permission_classes([BillingAdmin])
+def change_plan(request):
+    """Tarifni tanlash: {plan, extra_users}. Qimmatroq — darhol, arzonroq — keyingi oyning 1-kunidan. DELETE — rejani bekor qilish."""
     c = Company.objects.select_related("plan").get(pk=request.user.company_id)
-    users = c.active_users
-    plan = c.effective_plan(users)
-    plans = list(Plan.objects.filter(Q(is_active=True, is_public=True) | Q(pk=c.plan_id)))
-    best = Plan.best_for(users, [p for p in plans if p.is_active and p.is_public])
-    pending = Invoice.objects.filter(company=c, status=Invoice.Status.PENDING).first()
-    return Response({
-        "company": c.name, "status": c.status, "status_display": c.get_status_display(), "access_until": c.access_until,
-        "days_left": c.days_left, "is_accessible": c.is_accessible, "read_only": c.read_only,
-        "auto": not c.plan_id, "active_users": users, "max_users": c.max_users,
-        "plan": plan_dict(plan, users) if plan else None,
-        "monthly_fee": int(plan.monthly_fee(users)) if plan else None,
-        "best_plan": best.id if best else None,
-        "next_period_start": services.next_period_start(c),
-        "quotes": [{"months": q["months"], "discount_pct": q["discount_pct"], "amount": int(q["amount"])}
-                   for q in (services.quote(c, m, users, plan) for m in services.PERIODS) if q],
-        "plans": [plan_dict(p, users) for p in plans],
-        "providers": [{"code": p.code, "name": p.name, "enabled": p.enabled()} for p in PROVIDERS.values()],
-        "pending": InvoiceSerializer(pending).data if pending else None,
-        "bank_details": settings.BILLING_BANK_DETAILS,
-    })
+    if request.method == "DELETE":
+        services.cancel_scheduled(c)
+        return Response(summary_data(Company.objects.select_related("plan").get(pk=c.pk)))
+    plan = get_object_or_404(Plan, pk=request.data.get("plan"))
+    try:
+        res = services.change_plan(c, plan, request.data.get("extra_users", 0))
+    except (TypeError, ValueError) as e:
+        raise serializers.ValidationError(str(e)) from None
+    return Response({**res, "summary": summary_data(Company.objects.select_related("plan", "next_plan").get(pk=c.pk))})
+
+
+def history_rows(company_id):
+    """Balans tarixi: to'ldirish/bonus/tuzatish alohida, kunlik yechishlar oylar bo'yicha jamlangan."""
+    rows, months = [], {}
+    for e in BalanceEntry.objects.filter(company_id=company_id).order_by("-created_at", "-id")[:2000]:
+        if e.kind != BalanceEntry.Kind.CHARGE:
+            rows.append({"id": f"e{e.id}", "kind": e.kind, "kind_display": e.get_kind_display(), "date": e.created_at,
+                         "amount": float(e.amount), "balance_after": float(e.balance_after), "note": e.note, "method": e.method})
+            continue
+        key = e.date_to.strftime("%Y-%m")
+        m = months.get(key)
+        if m is None:
+            m = months[key] = {"id": f"m{key}", "kind": "charge", "kind_display": e.get_kind_display(), "date": e.created_at,
+                               "month": key, "amount": 0.0, "days": 0, "plans": [], "balance_after": float(e.balance_after),
+                               "date_from": e.date_from, "date_to": e.date_to}
+            rows.append(m)
+        m["amount"] += float(e.amount)
+        m["days"] += e.days
+        m["date_from"] = min(m["date_from"], e.date_from)
+        if e.plan_name and e.plan_name not in m["plans"]:
+            m["plans"].append(e.plan_name)
+    return rows[:200]
+
+
+@api_view(["GET"])
+@permission_classes([BillingAdmin])
+def history(request):
+    return Response(history_rows(request.user.company_id))
 
 
 class CompanyInvoiceViewSet(viewsets.ReadOnlyModelViewSet):
@@ -95,10 +169,13 @@ class CompanyInvoiceViewSet(viewsets.ReadOnlyModelViewSet):
         return get_object_or_404(Invoice, company_id=self.request.user.company_id, pk=self.kwargs["pk"])
 
     def create(self, request):
-        """Yangi hisob-faktura: {months: 1|3|6|12}. Ochiq eski hisob-faktura bekor qilinadi."""
+        """Balansni to'ldirish: {months: 1|3|6|12} (chegirma bonus bilan) yoki {amount}. Ochiq eskisi bekor qilinadi."""
         try:
-            months = int(request.data.get("months", 1))
-            inv = services.create_invoice(Company.objects.get(pk=request.user.company_id), months, request.user)
+            c = Company.objects.select_related("plan").get(pk=request.user.company_id)
+            if request.data.get("amount") not in (None, ""):
+                inv = services.create_invoice(c, amount=request.data["amount"], user=request.user)
+            else:
+                inv = services.create_invoice(c, months=int(request.data.get("months", 1)), user=request.user)
         except (TypeError, ValueError) as e:
             raise serializers.ValidationError(str(e)) from None
         return Response(InvoiceSerializer(inv).data, status=201)
@@ -148,8 +225,29 @@ class PlatformInvoiceViewSet(viewsets.ReadOnlyModelViewSet):
         method = request.data.get("method") or Invoice.Method.BANK
         if method not in (Invoice.Method.BANK, Invoice.Method.MANUAL):
             raise serializers.ValidationError("Qo'lda faqat bank o'tkazmasi yoki naqd belgilanadi")
-        inv = services.apply_payment(inv, method, note=(request.data.get("note") or "").strip())
+        inv = services.apply_payment(inv, method, note=(request.data.get("note") or "").strip(), user=request.user)
         return Response(InvoiceSerializer(inv).data)
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsPlatformAdmin])
+def platform_balance(request, company_id):
+    """Platforma: kompaniya balansi tarixi (GET) va balansga qo'shish/ayirish (POST {amount, kind: topup|bonus|adjust, note})."""
+    c = get_object_or_404(Company, pk=company_id)
+    if request.method == "POST":
+        try:
+            amount = Decimal(str(request.data.get("amount")))
+        except (InvalidOperation, TypeError):
+            raise serializers.ValidationError({"amount": "Summani kiriting"}) from None
+        kind = request.data.get("kind") or BalanceEntry.Kind.TOPUP
+        if kind not in BalanceEntry.Kind.values or kind == BalanceEntry.Kind.CHARGE or not amount:
+            raise serializers.ValidationError("Turi: to'ldirish, bonus yoki tuzatish; summa 0 bo'lmasin")
+        if amount < 0 and kind != BalanceEntry.Kind.ADJUST:
+            raise serializers.ValidationError("Ayirish faqat \"tuzatish\" bilan")
+        services.credit(c, amount, kind, note=(request.data.get("note") or "").strip(),
+                        method=Invoice.Method.MANUAL if kind == BalanceEntry.Kind.TOPUP else "", user=request.user)
+        c.refresh_from_db()
+    return Response({"balance": float(c.balance), "rows": history_rows(c.pk)})
 
 
 @api_view(["POST"])

@@ -5,7 +5,7 @@ import { useTitle } from './motion'
 import Icon from '../../components/Icon'
 import './tour.css'
 
-/* Tizim bilan tanishuv: bitta buyurtma (№1048) 9 qadamda — bo'limdan bo'limga qanday o'tishi.
+/* Tizim bilan tanishuv: bitta buyurtma (№1048) 10 qadamda — bo'limdan bo'limga qanday o'tishi.
    Qadam URL'da (#3) — havolani yuborsa, o'sha qadam ochiladi. ←/→ bilan o'tiladi. */
 export default function Tour() {
   useTitle('Tizim bilan tanishuv — FinoraSystems Akfa ERP')
@@ -85,7 +85,7 @@ export default function Tour() {
           <div className="story">
             <small>Bitta buyurtma misolida</small>
             <b>№1048 · Jasur Karimov</b>
-            <p>4 ta deraza, balkon bloki va kirish eshigi. Buyurtma qabul qilingandan oylik hisoblanguncha qaysi bo&apos;limdan qanday o&apos;tishini kuzating.</p>
+            <p>PVX deraza va alyumin eshik, jami 15 kv. Buyurtma qabul qilingandan oylik hisoblanguncha qaysi bo&apos;limdan qanday o&apos;tishini kuzating.</p>
           </div>
           <ol className="steps" ref={listRef}>
             {PANELS.map((x, i) => (

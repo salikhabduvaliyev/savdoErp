@@ -71,7 +71,7 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
-        """Arizani tasdiqlash: kompaniya ochiladi, 14 kunlik sinov shu kundan boshlanadi."""
+        """Arizani tasdiqlash: kompaniya ochiladi, birinchi oy bepul, shu kundan boshlanadi."""
         c = self.get_object()
         if c.status != Company.Status.PENDING:
             raise serializers.ValidationError("Bu kompaniya ariza holatida emas")

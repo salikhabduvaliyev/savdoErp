@@ -475,7 +475,7 @@ class ApiTests(TestCase):
         self.assertEqual(self.api.get("/api/orders/").status_code, 403)  # biznes ma'lumotlari yopiq
         r = self.api.post(f"/api/auth/platform/companies/{c3.id}/approve/", format="json")
         self.assertEqual(r.json()["status"], "trial")
-        self.assertEqual(r.json()["days_left"], 14)  # sinov tasdiqlangan kundan
+        self.assertEqual(r.json()["days_left"], 30)  # birinchi oy bepul, tasdiqlangan kundan
         self.assertEqual(self.api.post(f"/api/auth/platform/companies/{c3.id}/approve/").status_code, 400)
         self.api.force_authenticate(None)
         r = self.api.post("/api/auth/login/", {"username": "owner3", "password": "Parol12345!"}, format="json")

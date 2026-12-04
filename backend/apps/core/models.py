@@ -115,7 +115,7 @@ class Company(models.Model):
         ACTIVE = "active", "Faol (to'langan)"
         BLOCKED = "blocked", "Bloklangan"
 
-    TRIAL_DAYS = 14
+    TRIAL_DAYS = 30  # birinchi oy bepul
 
     name = models.CharField("Qisqa nomi", max_length=200)
     login_suffix = models.CharField("Login qo'shimchasi", max_length=40, unique=True, null=True, blank=True,

@@ -16,7 +16,6 @@ export function AuthHero() {
         <ul>
           <li>{t("Bir nechta filial va rollar bo'yicha huquqlar")}</li>
           <li>{t("Har bir buyurtma tannarxi va foydasi")}</li>
-          <li>{t("14 kun bepul sinov")}</li>
         </ul>
       </div>
       <div style={{ fontSize: 12, opacity: 0.6 }}>{t("© FinoraSystems Akfa ERP")}</div>

@@ -226,7 +226,7 @@ class RegisterThrottle(AnonRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([RegisterThrottle])
 def register(request):
-    """Yangi kompaniya arizasi: platforma admini tasdiqlaguncha kirib bo'lmaydi, 14 kunlik sinov tasdiqlangan kundan."""
+    """Yangi kompaniya arizasi: platforma admini tasdiqlaguncha kirib bo'lmaydi, birinchi oy bepul, tasdiqlangan kundan."""
     s = RegisterSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     company, owner = register_company(**s.validated_data, akfa_defaults=True, pending=True)

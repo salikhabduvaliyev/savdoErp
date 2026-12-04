@@ -37,7 +37,7 @@ export default function Register() {
           <div className="box" role="status" style={{ maxWidth: 480 }}>
             <h1 style={{ fontSize: 24 }}>{t("Arizangiz qabul qilindi")}</h1>
             <p className="muted" style={{ marginTop: 8 }}>
-              {t("«{c}» kompaniyasi arizasi platforma administratoriga yuborildi. Tasdiqlangach, {u} login va parolingiz bilan kirasiz — 14 kunlik sinov shu kundan boshlanadi.", { c: sent.company, u: sent.username })}
+              {t("«{c}» kompaniyasi arizasi platforma administratoriga yuborildi. Tasdiqlangach, {u} login va parolingiz bilan kirasiz.", { c: sent.company, u: sent.username })}
             </p>
             <Link className="btn primary big" style={{ width: '100%', marginTop: 20 }} to="/login">{t("Kirish sahifasiga o'tish")}</Link>
           </div>
@@ -52,7 +52,7 @@ export default function Register() {
       <div className="side">
         <form className="box" onSubmit={submit} style={{ maxWidth: 480 }}>
           <h1 style={{ fontSize: 24 }}>{t("Kompaniyani ro'yxatdan o'tkazish")}</h1>
-          <p className="muted" style={{ marginTop: 4 }}>{t("Ariza administrator tasdiqlagach ochiladi. 14 kun bepul, karta talab qilinmaydi.")}</p>
+          <p className="muted" style={{ marginTop: 4 }}>{t("Ariza platforma administratori tasdiqlagach ochiladi.")}</p>
           {error && <div className="error">{error}</div>}
           <div className="form" style={{ marginTop: 14 }}>
             <Field label={t("Kompaniya nomi")} full><input value={v.company_name} onChange={set('company_name')} required autoFocus /></Field>

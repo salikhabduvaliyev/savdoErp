@@ -2103,5 +2103,8 @@
   "Kompaniyangiz arizasi ko'rib chiqilmoqda. Platforma administratori tasdiqlagach, shu login va parol bilan kirasiz.": "Заявка вашей компании на рассмотрении. После подтверждения администратором платформы войдите с этим логином и паролем.",
   "Bu kompaniya ariza holatida emas": "Эта компания не в статусе заявки",
   "Kompaniya ochish": "Открыть компанию",
-  "Kompaniyangiz hali ro'yxatdan o'tmaganmi?": "Ваша компания ещё не зарегистрирована?"
+  "Kompaniyangiz hali ro'yxatdan o'tmaganmi?": "Ваша компания ещё не зарегистрирована?",
+  "«{n}» kompaniyasi ochilsinmi?\nBirinchi oy bepul — bugundan boshlanadi.": "Открыть компанию «{n}»?\nПервый месяц бесплатно — с сегодняшнего дня.",
+  "«{c}» kompaniyasi arizasi platforma administratoriga yuborildi. Tasdiqlangach, {u} login va parolingiz bilan kirasiz.": "Заявка компании «{c}» отправлена администратору платформы. После подтверждения войдите с логином {u} и своим паролем.",
+  "Ariza platforma administratori tasdiqlagach ochiladi.": "Доступ открывается после подтверждения администратором платформы."
 }

@@ -146,7 +146,7 @@ export default function PlatformPage() {
   const pending = rows.filter((c) => c.status === 'pending')
   const done = () => setStamp((s) => s + 1)
   const approve = async (c) => {
-    if (!(await confirmDialog(t("«{n}» kompaniyasi ochilsinmi?\n14 kunlik sinov bugundan boshlanadi.", { n: c.name }), { okText: t('Tasdiqlash') }))) return
+    if (!(await confirmDialog(t("«{n}» kompaniyasi ochilsinmi?\nBirinchi oy bepul — bugundan boshlanadi.", { n: c.name }), { okText: t('Tasdiqlash') }))) return
     try { await api.post(`/auth/platform/companies/${c.id}/approve/`); toast(t('Kompaniya ochildi')); done() } catch (e) { toast(errorText(e), true) }
   }
   const reject = async (c) => {

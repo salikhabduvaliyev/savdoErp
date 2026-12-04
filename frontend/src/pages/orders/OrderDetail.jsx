@@ -16,7 +16,7 @@ import Icon from '../../components/Icon'
 import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 import { CrewPay, employeeIds, EmployeeNames, useCustomFields } from '../../components/CustomFields'
-import { SearchSelect } from '../../components/Controls'
+import { SearchSelect, DropMenu } from '../../components/Controls'
 
 const TAB_KEYS = ['items', 'estimate', 'tasks', 'payments', 'materials', 'files']
 
@@ -89,7 +89,8 @@ export default function OrderDetail() {
       <div className="page-head">
         <Link to="/orders" className="muted">{tr("← Buyurtmalar")}</Link>
         <h1>Buyurtma {o.number}</h1>
-        <StateBadge order={o} />
+        {/* holat bitta joyda: o'zgartira oladiganga — ro'yxat (pastda), qolganlarga — belgi */}
+        {!canEdit(user, 'orders.status') && <StateBadge order={o} />}
         {o.stage && <span className="stage-chip current">● {tr('Hozir')}: {o.stage}</span>}
         {o.is_overdue && <span className="badge b-low">{o.overdue_days} kun kechikkan</span>}
         <span className="grow" />
@@ -98,11 +99,10 @@ export default function OrderDetail() {
             <input type="checkbox" checked={!!o.reserve} disabled={!canEdit(user, 'orders.reserve')} onChange={(e) => toggleReserve(e.target.checked)} /> {tr('Rezerv')}
           </label>
         )}
-        {canEdit(user, 'orders.status') && <select className="chip" value={o.state || ''} onChange={(e) => setStatus(e.target.value)}>
+        {canEdit(user, 'orders.status') && <select className="chip" aria-label={tr('Holat')} value={o.state || ''} onChange={(e) => setStatus(e.target.value)}>
           {states.map((s) => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}
         </select>}
-        {canEdit(user, 'orders') && <button className="btn icon-only" onClick={() => setEdit(true)} title={tr("Tahrirlash")}><Icon name="edit" size={16} /></button>}
-        {canDelete(user, 'orders') && <button className="icon-act danger" title={tr("Buyurtmani o'chirish")} onClick={removeOrder}><Icon name="delete" size={18} /></button>}
+        {canEdit(user, 'orders') && <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" size={16} /> {tr("Tahrirlash")}</button>}
         {(() => {
           // faqat ishlab chiqarish maydonlari zayavka bo'ladi; texjarayon — ish boshlanganda
           const active = (jobs.data?.results || jobs.data || []).filter((j) => !['cancelled'].includes(j.status))
@@ -118,16 +118,21 @@ export default function OrderDetail() {
         {can(user, 'production.orders') && o.production_orders?.map((po) => <Link key={po.id} className="btn" to={`/production?tab=orders&po=${po.id}`}><Icon name="production" size={16} /> {tr('Ishlab chiqarish')} №{po.number}</Link>)}
         {o.status !== 'cancelled' && canCreate(user, 'sales') && (
           o.production_pending?.length
-            ? <span className="badge b-in_production" title={o.production_pending.join(', ')}>{tr('Ishlab chiqarishda — tugagach sotiladi')}</span>
+            ? <button className="btn success" disabled title={`${tr('Ishlab chiqarishda — tugagach sotiladi')}: ${o.production_pending.join(', ')}`}><Icon name="sales" size={16} /> {tr('Sotuvga berish')}</button>
             : <button className="btn success" onClick={makeSale}><Icon name="sales" size={16} /> {o.is_sold ? tr('Sotuvni ochish') : tr('Sotuvga berish')}</button>
         )}
+        {/* kam ishlatiladigan va xavfli amal — menyuda (tasodifan bosilmasin) */}
+        {canDelete(user, 'orders') && <DropMenu label={tr('Yana')} icon="more" align="right" items={[[tr("Buyurtmani o'chirish"), removeOrder]]} />}
       </div>
+      {o.status !== 'cancelled' && o.production_pending?.length > 0 && canCreate(user, 'sales') && (
+        <div className="hint" style={{ marginTop: -6, marginBottom: 12 }}>{tr('Ishlab chiqarishda — tugagach sotiladi')}: {o.production_pending.join(', ')}</div>
+      )}
 
       <div className="stats">
         <Stat label={tr("Mijoz")} value={o.client_name} sub={`Sana: ${dateTime(o.date, o.time || o.created_at)} · Sotuvchi: ${o.manager_name || '—'}`} />
         {seeMoney && <Stat label={cfields.some((f) => f.is_contract) ? tr('Shartnoma summasi') : tr("Summa")} value={money(o.amount, o.currency)} sub={`To'langan: ${money(o.paid, o.currency)}`} />}
-        {seeMoney && <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.sale_debt ?? o.debt, o.currency)} valueClass={Number(o.sale_debt ?? o.debt) > 0 ? 'red' : 'green'}
-          sub={can(user, 'counterparties.balance') ? <><span className="muted">{tr("Kontragent bo'yicha umumiy")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></> : null} />}
+        {seeMoney && <Stat label={tr("Qarz (shu buyurtma)")} value={money(o.sale_debt ?? o.debt, o.currency)} valueClass={Number(o.sale_debt ?? o.debt) > 0 ? 'red' : ''}
+          sub={can(user, 'counterparties.balance') ? <><span className="muted">{tr("Mijozning umumiy balansi (barcha hujjatlar)")}:</span><PartyBalance counterparty={o.client} currency={o.currency} stamp={stamp} /></> : null} />}
         <Stat
           label={tr("Muddatlar")}
           value={date(o.plan_date)}
@@ -233,8 +238,8 @@ export default function OrderDetail() {
       {tab === 'payments' && (
         <>
           {canCreate(user, 'orders.payments') && <div className="filters" style={{ marginBottom: 10 }}>
-            <button className="btn primary" onClick={() => setPay('client_payment')}>{tr("+ Mijoz to'lovi")}</button>
-            <button className="btn" onClick={() => setPay('expense')}>{tr("+ Buyurtma xarajati")}</button>
+            <button className="btn primary" onClick={() => setPay('client_payment')}><Icon name="plus" size={16} /> {tr("Mijoz to'lovi")}</button>
+            <button className="btn" onClick={() => setPay('expense')}><Icon name="plus" size={16} /> {tr("Buyurtma xarajati")}</button>
           </div>}
           <div className="table-wrap">
             <table className="t">
@@ -297,7 +302,7 @@ function MaterialAdjust({ order, rows, onDone }) {
           options={list.map((m) => ({ value: m.id, label: m.name, sub: `${m.code || ''} · ${tr('omborda')} ${m.stock_qty ?? 0} ${tr(m.unit_display || '')}` }))} />
       </div>
       <input inputMode="decimal" style={{ width: 110 }} placeholder={tr('Miqdor')} value={q} onChange={(e) => setQ(e.target.value.replace(',', '.'))} />
-      <button className="btn small primary" disabled={!ok || busy} onClick={() => go(1)}>+ {tr('Berish')}</button>
+      <button className="btn small primary" disabled={!ok || busy} onClick={() => go(1)}><Icon name="plus" size={15} /> {tr('Berish')}</button>
       <button className="btn small" disabled={!ok || busy || Number(q) > given} title={tr("Berilganidan ko'p qaytarib bo'lmaydi")} onClick={() => go(-1)}>− {tr('Omborga qaytarish')}</button>
       {mat && <span className="small muted">{tr('Berilgan')}: {qty(given)}</span>}
     </div>

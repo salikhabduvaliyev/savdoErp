@@ -239,12 +239,12 @@ export default function Layout({ platform = false }) {
             )
           })}
         </nav>
-        <div className="sb-foot"><span>{t("Akfa ERP · v1.0")}</span></div>
+        <div className="sb-foot"><span className="sb-foot-name">FinoraSystems ERP</span><span className="sb-foot-by">Abduvaliyev Salohiddin</span></div>
       </aside>
       <div className="sb-backdrop" onClick={() => setMobileOpen(false)} />
       <div className="main">
         <header className="topbar">
-          <button className="icon-btn" onClick={toggle} title={collapsed ? 'Menyuni ochish' : "Menyuni yig'ish"} aria-label={t("Menyu")}>
+          <button className="icon-btn" onClick={toggle} title={collapsed ? t('Menyuni ochish') : t("Menyuni yig'ish")} aria-label={collapsed ? t('Menyuni ochish') : t("Menyuni yig'ish")} aria-expanded={!collapsed}>
             <Icon name="sidebar" size={19} />
           </button>
           <span className="title">{t(current?.label)}</span>

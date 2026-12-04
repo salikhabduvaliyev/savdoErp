@@ -29,10 +29,11 @@ export const ORDER_COLUMNS = [
   { key: 'date', label: t("Sana") },
   { key: 'client', label: t("Mijoz"), fixed: true },
   { key: 'amount', label: t("Summa") },
-  { key: 'currency', label: t("Valyuta") },
+  { key: 'currency', label: t("Valyuta"), hidden: true }, // summa belgisi valyutani ko'rsatadi
   { key: 'paid', label: t("To'langan") },
-  { key: 'debt_uzs', label: t("Qarz (so'm)") },
-  { key: 'debt_usd', label: t("Qarz (USD)") },
+  { key: 'debt', label: t("Qarz") }, // buyurtma valyutasida — bitta ustun (jadval sig'adi)
+  { key: 'debt_uzs', label: t("Qarz (so'm)"), hidden: true },
+  { key: 'debt_usd', label: t("Qarz (USD)"), hidden: true },
   { key: 'plan_date', label: t("Reja sana") },
   { key: 'production_date', label: t("Ishlab chiqarish kuni"), hidden: true },
   { key: 'status', label: t("Status") },
@@ -45,7 +46,7 @@ export const ORDER_COLUMNS = [
 
 /** Rolda "Summa, to'langan va qarz" yopiq bo'lsa bu ustunlar bo'lmaydi (serverdan ham kelmaydi) */
 // eslint-disable-next-line react-refresh/only-export-components
-export const MONEY_COLUMNS = ['amount', 'currency', 'paid', 'debt_uzs', 'debt_usd']
+export const MONEY_COLUMNS = ['amount', 'currency', 'paid', 'debt', 'debt_uzs', 'debt_usd']
 
 export default function OrderList({ refs, stamp, view, fields = [], onChanged }) {
   const states = useOrderStates()
@@ -163,6 +164,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                 {show('amount') && <th className="num">{t('Summa')}</th>}
                 {show('currency') && <th>{t('Valyuta')}</th>}
                 {show('paid') && <th className="num">{t("To'langan")}</th>}
+                {show('debt') && <th className="num">{t('Qarz')}</th>}
                 {show('debt_uzs') && <th className="num">{t("Qarz (so'm)")}</th>}
                 {show('debt_usd') && <th className="num">{t('Qarz (USD)')}</th>}
                 {show('plan_date') && <th>{t('Reja sana')}</th>}
@@ -190,6 +192,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                     {show('amount') && <td className="num">{money(o.amount, o.currency)}</td>}
                     {show('currency') && <td>{curLabel(o.currency)}</td>}
                     {show('paid') && <td className="num">{money(o.paid, o.currency)}</td>}
+                    {show('debt') && <td className="num bold">{debt ? money(debt, o.currency) : <span className="muted">0</span>}</td>}
                     {show('debt_uzs') && <td className="num bold">{o.currency === 'UZS' ? (debt ? money(debt, 'UZS') : <span className="muted">0</span>) : <span className="muted">—</span>}</td>}
                     {show('debt_usd') && <td className="num bold">{o.currency === 'USD' ? (debt ? money(debt, 'USD') : <span className="muted">$ 0,00</span>) : <span className="muted">—</span>}</td>}
                     {show('plan_date') && (
@@ -216,6 +219,7 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                 {show('amount') && <td className="num"><MoneyBag bag={data.totals.amount} /></td>}
                 {show('currency') && <td />}
                 {show('paid') && <td className="num"><MoneyBag bag={data.totals.paid} /></td>}
+                {show('debt') && <td className="num bold"><MoneyBag bag={data.totals.debt} /></td>}
                 {show('debt_uzs') && <td className="num">{money(data.totals.debt.UZS, 'UZS')}</td>}
                 {show('debt_usd') && <td className="num">{money(data.totals.debt.USD, 'USD')}</td>}
                 <td colSpan={20} />

@@ -58,8 +58,7 @@ export default function OrdersProfit() {
 
   return (
     <>
-      <div className="page-head"><div><h1>{t('Buyurtmalar foydasi')}</h1>
-        <div className="page-sub">{t("Har bir buyurtma foydasi — buyurtma ichidagi Smeta hisobi bilan bir xil, xarajatlari ayirilgan")}</div></div>
+      <div className="page-head"><h1>{t('Buyurtmalar foydasi')}</h1>
         <span className="grow" />{canDo(user, 'orders.profit', 'export') && <ExportButton build={report} disabled={!data} />}</div>
       <div className="prof-bar">
         <div className="segmented" role="group" aria-label={t('Holat')}>

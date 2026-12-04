@@ -144,13 +144,12 @@ export default function FinancePage() {
   const [form, setForm] = useState(null)
   return (
     <>
-      <div className="page-head">
-        <h1>{tr("Pul")}</h1>
-      </div>
-      <div className="tabs">
+      {/* boshqa bo'limlar kabi: yorliqlar tepada, keyin sarlavha va amallar (Buyurtmalar, Sotuvlar) */}
+      <div className="tabs section-tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === 'tx' && <Payments />}
+      {tab !== 'tx' && <div className="page-head"><h1>{tabs.find(([k]) => k === tab)?.[1]}</h1></div>}
+      {tab === 'tx' && <Payments title={tabs[0]?.[1]} />}
       {tab === 'settle' && <Settlements />}
       {tab === 'adj' && <Adjustments />}
       {tab === 'pnl' && <Pnl />}

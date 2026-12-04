@@ -5,6 +5,7 @@ import { confirmDialog } from '../../components/Confirm'
 import { IconBtn } from '../../components/Icon'
 import { Loading, Modal, toast, useFetch } from '../../components/ui'
 import { t } from '../../i18n'
+import Icon from '../../components/Icon'
 
 export const STATE_KINDS = [
   ['new', t('Yangi')], ['confirmed', t('Tasdiqlandi')], ['in_production', t('Ishlab chiqarishda')],
@@ -131,7 +132,7 @@ export function OrderStatesManager({ onClose }) {
             </tbody>
           </table>
           <div className="table-toolbar" style={{ borderTop: '1px solid var(--border)', borderBottom: 0 }}>
-            <button type="button" className="btn small" onClick={add}>+ {t('Status')}</button>
+            <button type="button" className="btn small" onClick={add}><Icon name="plus" size={15} /> {t('Status')}</button>
           </div>
         </div>
       )}

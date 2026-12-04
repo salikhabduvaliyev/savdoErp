@@ -1,9 +1,9 @@
 // Zamonaviy chiziqli ikonlar (lucide). Nom bo'yicha: <Icon name="edit" />
 import {
-  ArrowLeft, BadgeDollarSign, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Eye, Factory,
-  Filter, Gauge, Info, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
+  ArrowLeft, ArrowLeftRight, BadgeDollarSign, Calculator, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Eye, Factory,
+  Filter, Gauge, HandCoins, Info, ListPlus, KeyRound, LayoutDashboard, LockKeyhole, LogOut, MapPin, Menu, MoreHorizontal, Package, PanelLeft, Pencil,
   Plus, Printer, ReceiptText, RefreshCw, Save, Search, Server, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal,
-  Trash2, TrendingUp, TriangleAlert, Truck, Upload, User, Users, Wallet, Warehouse, X,
+  Trash2, TriangleAlert, Truck, Upload, User, Users, UsersRound, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { t } from '../i18n'
 
@@ -18,7 +18,7 @@ const ICONS = {
   purchases: Truck,
   warehouse: Warehouse,
   finance: Wallet,
-  hr: TrendingUp,
+  hr: HandCoins,
   counterparties: Users,
   company: Building2,
   settings: Settings,
@@ -54,6 +54,10 @@ const ICONS = {
   refresh: RefreshCw,
   more: MoreHorizontal,
   download: Download,
+  transfer: ArrowLeftRight,
+  'list-plus': ListPlus,
+  calculator: Calculator,
+  team: UsersRound,
   upload: Upload,
   alert: TriangleAlert,
   info: Info,

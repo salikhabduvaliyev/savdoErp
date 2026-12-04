@@ -175,7 +175,7 @@ function KpiResults({ month, give = false }) {
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {give && canCreate(user, 'hr.give') && <DropMenu label={tr('+ KPI berish')} items={KIND_LIST.map(([kk, x]) => [x.title, () => setForm({ item: null, kind: kk })])} />}
+          {give && canCreate(user, 'hr.give') && <DropMenu label={tr('KPI berish')} icon="plus" items={KIND_LIST.map(([kk, x]) => [x.title, () => setForm({ item: null, kind: kk })])} />}
           <select value={f.employee} onChange={(e) => setF({ ...f, employee: e.target.value })}>
             <option value="">{tr('Xodim: hammasi')}</option>
             {empList.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}

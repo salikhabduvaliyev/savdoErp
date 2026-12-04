@@ -265,7 +265,7 @@ export function ProcessesTab() {
   return (
     <>
       <div className="table-wrap">
-        <div className="table-toolbar">{canCreate(user, 'production.processes') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Texjarayon")}</button>}</div>
+        <div className="table-toolbar">{canCreate(user, 'production.processes') && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Texjarayon")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Bosqichlar")}</th><th /></tr></thead>
           <tbody>
@@ -301,7 +301,7 @@ export function StagesTab() {
     <>
       <div className="table-wrap">
         <div className="table-toolbar">
-          {canCreate(user, 'production.stages') && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Bosqich")}</button>}
+          {canCreate(user, 'production.stages') && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Bosqich")}</button>}
         </div>
         <table className="t">
           <thead><tr><th>{t("Bosqich")}</th><th>{t("Bajaruvchi xodimlar")}</th><th>{t("Birlik")}</th><th className="num">{t("Ishbay stavka")}</th><th className="num">{t("Xizmat narxi (smeta)")}</th><th /></tr></thead>

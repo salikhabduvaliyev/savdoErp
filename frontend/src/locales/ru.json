@@ -42,7 +42,6 @@
   "7 kun ichida tugaydi": "Истекает в течение 7 дней",
   "A, B — buyurtma sanasidagi kurs; C — xarajat sanasidagi kurs; D — ishbay yozuvi sanasidagi kurs. Rentabellik = foyda / buyurtma summasi.": "A, B — курс на дату заказа; C — курс на дату расхода; D — курс на дату сдельной записи. Рентабельность = прибыль / сумма заказа.",
   "A. Materiallar (ombordan)": "A. Материалы (со склада)",
-  "Akfa ERP · v1.0": "Akfa ERP · v1.0",
   "Artikul": "Артикул",
   "Asos": "Основание",
   "Asosiy": "Главное",
@@ -2078,5 +2077,11 @@
   "{n} tasi pozitsiyalarda bor — o'zgarmaydi": "{n} уже в позициях — не меняются",
   "{n} ta tovar qo'shildi": "Добавлено товаров: {n}",
   "Yangi tovar yo'q — hammasi pozitsiyalarda bor": "Новых товаров нет — все уже в позициях",
-  "Guruhlarni tanlang…": "Выберите группы…"
+  "Guruhlarni tanlang…": "Выберите группы…",
+  "Buyurtma xarajati": "Расход по заказу",
+  "Xodim qo'shish": "Добавить сотрудника",
+  "Menyuni ochish": "Развернуть меню",
+  "Menyuni yig'ish": "Свернуть меню",
+  "Yana": "Ещё",
+  "Mijozning umumiy balansi (barcha hujjatlar)": "Общий баланс клиента (все документы)"
 }

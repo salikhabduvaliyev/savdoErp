@@ -12,6 +12,7 @@ import { t } from '../../i18n'
 import { IconBtn } from '../../components/Icon'
 import { usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
+import Icon from '../../components/Icon'
 
 const COLUMNS = [
   { key: 'name', label: t("Nomi"), fixed: true },
@@ -42,7 +43,7 @@ function GroupsManager({ onClose, onChanged, editable }) {
   const list = (title, rows, url, kind) => (
     <div className="table-wrap" style={{ boxShadow: 'none' }}>
       <div className="table-toolbar"><b>{t(title)}</b><span style={{ flex: 1 }} />
-        {editable && <button className="btn primary small" onClick={() => setForm({ kind, item: null })}>+ {t("Qo'shish")}</button>}</div>
+        {editable && <button className="btn primary small" onClick={() => setForm({ kind, item: null })}><Icon name="plus" size={15} /> {t("Qo'shish")}</button>}</div>
       <table className="t">
         <tbody>
           {(rows || []).map((r) => (
@@ -125,16 +126,13 @@ export default function CounterpartiesPage() {
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>{t('Kontragentlar')}</h1>
-          <div className="page-sub">{t('Mijozlar, yetkazuvchilar, dilerlar — guruhlar bo\'yicha')}</div>
-        </div>
+        <h1>{t('Kontragentlar')}</h1>
         <span className="grow" />
         {canDo(user, 'counterparties', 'import') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')} canCreate={canCreate(user, 'counterparties')}
           onDone={() => setStamp((s) => s + 1)} />}
         {canDo(user, 'counterparties', 'export') && <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />}
         {canEdit(user, 'counterparties.groups') && <button className="btn" onClick={() => setManage(true)}>{t('Guruhlar va holatlar')}</button>}
-        {canCreate(user, 'counterparties') && <button className="btn primary" onClick={() => nav('/counterparties/new')}>+ {t('Kontragent')}</button>}
+        {canCreate(user, 'counterparties') && <button className="btn primary" onClick={() => nav('/counterparties/new')}><Icon name="plus" size={16} /> {t('Kontragent')}</button>}
         <PageSettings view={view} extra={canEdit(user, 'settings.fields') && (
           <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>
         )} />

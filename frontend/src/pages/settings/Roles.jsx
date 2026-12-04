@@ -180,7 +180,7 @@ export default function Roles({ onChanged }) {
       <div className="page-head">
         <div><h1>{t('Rollar va huquqlar')}</h1><div className="page-sub">{t("Har bir bo'lim, uning ichidagi sahifalar va qismlar bo'yicha nima ko'rinishi va nima qilish mumkinligini belgilang")}</div></div>
         <span className="grow" />
-        <button className="btn primary" onClick={() => openNew('')}>{t('+ Rol')}</button>
+        <button className="btn primary" onClick={() => openNew('')}><Icon name="plus" size={16} /> {t('Rol')}</button>
       </div>
       <div className="role-chips">
         {roles.data.map((r) => (

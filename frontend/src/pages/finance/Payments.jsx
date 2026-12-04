@@ -324,7 +324,7 @@ function DropBtn({ label, primary, items }) {
   return <DropMenu label={label} icon="plus" primary={primary} items={items} />
 }
 
-export default function Payments({ onChanged }) {
+export default function Payments({ onChanged, title }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const [showFilter, setShowFilter] = useState(false)
@@ -353,9 +353,10 @@ export default function Payments({ onChanged }) {
   return (
     <>
       <div className="page-head">
+        {title && <h1>{title}</h1>}
         {canCreate(user, 'finance.income') && <DropBtn primary label={t('Kirim')} items={[[t('Kirim orderi (kassa)'), () => setDoc({ direction: 'in', kind: 'cash' })], [t("Kiruvchi to'lov (bank)"), () => setDoc({ direction: 'in', kind: 'bank' })]]} />}
-        {canCreate(user, 'finance.expense') && <DropBtn label={t('Chiqim')} items={[[t('Chiqim orderi (kassa)'), () => setDoc({ direction: 'out', kind: 'cash' })], [t("Chiquvchi to'lov (bank)"), () => setDoc({ direction: 'out', kind: 'bank' })]]} />}
-        {canCreate(user, 'finance.transfer') && <button className="btn" onClick={() => setTransfer(true)}><Icon name="refresh" size={16} /> {t("Ko'chirish")}</button>}
+        {canCreate(user, 'finance.expense') && <DropBtn primary label={t('Chiqim')} items={[[t('Chiqim orderi (kassa)'), () => setDoc({ direction: 'out', kind: 'cash' })], [t("Chiquvchi to'lov (bank)"), () => setDoc({ direction: 'out', kind: 'bank' })]]} />}
+        {canCreate(user, 'finance.transfer') && <button className="btn" onClick={() => setTransfer(true)}><Icon name="transfer" size={16} /> {t("Ko'chirish")}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <span className="grow" />
         <div className="psearch" style={{ maxWidth: 320, minWidth: 220 }}>
@@ -364,7 +365,7 @@ export default function Payments({ onChanged }) {
         </div>
       </div>
       {accounts.data && (
-        <div className="stats">
+        <div className="stats stats-compact">
           {accounts.data.filter((a) => a.is_active).map((a) => <Stat key={a.id} label={a.name} value={money(a.balance, a.currency)} valueClass={Number(a.balance) < 0 ? 'red' : ''} />)}
         </div>
       )}
@@ -395,22 +396,21 @@ export default function Payments({ onChanged }) {
               <tr>
                 <th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th>
                 <th>{t('Hujjat turi')}</th><th>№</th><th>{t('Sana')}</th><th>{t('Kontragent')}</th><th>{t('Hisob')}</th>
-                <th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th>{t('Valyuta')}</th><th>{t('Asos')}</th><th>{t("To'lov maqsadi")}</th>
+                <th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th>{t('Asos')}</th><th>{t("To'lov maqsadi")}</th>
               </tr>
             </thead>
             <tbody>
               {data.results.map((x) => (
                 <tr key={x.id} className="clickable" onClick={() => !x.pair && setDoc({ item: x })}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(x.id)} onChange={() => setSelected((s) => (s.includes(x.id) ? s.filter((y) => y !== x.id) : [...s, x.id]))} /></td>
-                  <td>{t(x.doc_type)}</td>
+                  <td className="nowrap">{t(x.doc_type)}</td>
                   <td><span className="link-like">{String(x.number || '').padStart(5, '0')}</span></td>
                   <td className="dt-cell">{dateTime(x.date, x.time || x.created_at)}</td>
                   <td>{x.counterparty || (x.pair_account ? `→ ${x.pair_account}` : <span className="muted">{user.company?.name || '—'}</span>)}</td>
-                  <td className="small">{x.account_name}</td>
+                  <td className="small nowrap">{x.account_name}</td>
                   <td className="num green">{x.direction === 'in' ? money(x.amount, x.currency) : ''}</td>
                   <td className="num red">{x.direction === 'out' ? money(x.amount, x.currency) : ''}</td>
-                  <td>{curLabel(x.currency)}</td>
-                  <td className="small" onClick={(e) => e.stopPropagation()}>
+                  <td className="small nowrap" onClick={(e) => e.stopPropagation()}>
                     {x.order ? <Link to={`/orders/${x.order}`}>{t('Buyurtma')} №{x.order_number}</Link>
                       : x.sale ? <Link to={`/sales?open=${x.sale}`}>{t('Sotuv')} №{x.sale_number}</Link>
                         : x.stock_doc ? <Link to={`/purchases/supplies?open=${x.stock_doc}`}>{t('Qabul qilish')} №{x.stock_doc_number}</Link> : <span className="muted">—</span>}
@@ -418,10 +418,10 @@ export default function Payments({ onChanged }) {
                   <td className="small muted ellipsis">{[x.category_name || (x.kind !== 'client_payment' && x.kind !== 'expense' ? t(x.kind_display) : ''), x.description].filter(Boolean).join(' · ')}</td>
                 </tr>
               ))}
-              {!data.results.length && <tr><td colSpan={11} className="empty">{t("To'lovlar yo'q")}</td></tr>}
+              {!data.results.length && <tr><td colSpan={10} className="empty">{t("To'lovlar yo'q")}</td></tr>}
             </tbody>
             <tfoot>
-              <tr><td colSpan={6}>{t('Jami (valyuta bo\'yicha)')}</td><td className="num green"><MoneyBag bag={data.in} /></td><td className="num red"><MoneyBag bag={data.out} /></td><td colSpan={3} /></tr>
+              <tr><td colSpan={6}>{t('Jami (valyuta bo\'yicha)')}</td><td className="num green"><MoneyBag bag={data.in} /></td><td className="num red"><MoneyBag bag={data.out} /></td><td colSpan={2} /></tr>
             </tfoot>
           </table>
           {pg.bar(data.count)}

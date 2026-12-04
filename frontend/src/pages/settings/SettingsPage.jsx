@@ -17,8 +17,8 @@ import Roles from './Roles'
 
 const SECTIONS = [
   { grp: 'Shaxsiy', items: [['profile', t("Mening profilim"), 'user']] },
-  { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'user'], ['roles', t("Rollar va huquqlar"), 'roles']] },
-  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'currency'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
+  { grp: 'Jamoa', items: [['users', t("Foydalanuvchilar"), 'team'], ['roles', t("Rollar va huquqlar"), 'roles']] },
+  { grp: 'Tizim', items: [['general', t("Umumiy sozlamalar"), 'sliders'], ['fields', t("Maydonlar"), 'orders'], ['tariffs', t("Tariflar"), 'calculator'], ['rates', t("Valyutalar"), 'currency'], ['refs', t("Ma'lumotnomalar"), 'book']] },
 ]
 
 /** Login / parol / rol / filiallar — Kompaniya → Xodim formasida ham ishlatiladi */
@@ -127,7 +127,7 @@ function Users({ roles, branches, editable }) {
       <div className="page-head">
         <div><h1>{t("Foydalanuvchilar")}</h1><div className="page-sub">{t("Tizimga kira oladigan xodimlar, ularning roli va filiallari")}</div></div>
         <span className="grow" />
-        {editable && <button className="btn primary" onClick={() => setGrant(true)}>{t("+ Foydalanuvchi")}</button>}
+        {editable && <button className="btn primary" onClick={() => setGrant(true)}><Icon name="plus" size={16} /> {t("Foydalanuvchi")}</button>}
       </div>
       <div className="table-wrap">
         <div className="table-toolbar filters">
@@ -360,7 +360,7 @@ function FieldsSection({ editable }) {
       <div className="table-wrap">
         <div className="table-toolbar">
           <b>{t('Maydonlar')}</b><span style={{ flex: 1 }} />
-          {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>+ {t('Yangi maydon')}</button>}
+          {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t('Yangi maydon')}</button>}
         </div>
         <table className="t">
           <thead><tr><th>{t('Maydon')}</th><th>{t("Bog'langan turi")}</th><th>{t('Manba')}</th><th>{t('Holat')}</th>
@@ -435,7 +435,7 @@ function References({ user }) {
       <div className="page-head"><div><h1>{t("Ma'lumotnomalar")}</h1><div className="page-sub">{t("Xarajat moddalari: foyda-zararga ta'sir qiladi yoki qilmaydi. Tovar guruhlari va narx turlari — \"Tovarlar\" bo'limida.")}</div></div></div>
       <div className="table-wrap" style={{ maxWidth: 760 }}>
         <div className="table-toolbar"><b>{t("Xarajat moddalari")}</b><span style={{ flex: 1 }} />
-          {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Qo'shish")}</button>}</div>
+          {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Qo'shish")}</button>}</div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
             <tbody>

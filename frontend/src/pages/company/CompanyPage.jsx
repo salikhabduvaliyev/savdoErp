@@ -213,7 +213,7 @@ function Employees({ rights, user }) {
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Xodim")}</button>}
+          {rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Xodim")}</button>}
           <input placeholder={t("Ism, telefon, lavozim…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })}>
             <option value="">{t("Bo'lim: hammasi")}</option>
@@ -299,7 +299,7 @@ function Departments({ rights }) {
     <>
       {rights.create && (
         <div className="filters" style={{ marginBottom: 10 }}>
-          <button className="btn primary small" onClick={() => setOpen({ item: null })}>{t("+ Bo'lim")}</button>
+          <button className="btn primary small" onClick={() => setOpen({ item: null })}><Icon name="plus" size={15} /> {t("Bo'lim")}</button>
         </div>
       )}
       <div className="table-wrap">
@@ -395,7 +395,7 @@ function DepartmentModal({ item, employees, editable, removable, canStaff, nextS
                 <option value="">{t('— xodim tanlang —')}</option>
                 {others.map((e) => <option key={e.id} value={e.id}>{e.full_name}{e.department_name ? ` (${e.department_name})` : ''}</option>)}
               </select>
-              <button className="btn small primary" disabled={!pick} onClick={() => setDep(pick, item.id)}>{t("+ Xodim qo'shish")}</button>
+              <button className="btn small primary" disabled={!pick} onClick={() => setDep(pick, item.id)}><Icon name="plus" size={15} /> {t("Xodim qo'shish")}</button>
             </div>
           )}
         </>
@@ -414,7 +414,7 @@ function Branches({ rights }) {
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 900 }}>
-        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Filial")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Filial")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Manzil")}</th><th>{t("Telefon")}</th><th>{t("Holat")}</th><th /></tr></thead>
           <tbody>
@@ -458,7 +458,7 @@ export function Warehouses({ rights }) {
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 600 }}>
-        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Ombor")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Ombor")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Filial")}</th><th /></tr></thead>
           <tbody>
@@ -490,7 +490,7 @@ function Accounts({ rights }) {
   return (
     <>
       <div className="table-wrap" style={{ maxWidth: 900 }}>
-        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}>{t("+ Hisob")}</button>}</div>
+        <div className="table-toolbar">{rights.create && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Hisob")}</button>}</div>
         <table className="t">
           <thead><tr><th>{t("Nomi")}</th><th>{t("Filial")}</th><th>{t("Turi")}</th><th>{t("Valyuta")}</th><th className="num">{t("Boshlang'ich qoldiq")}</th><th className="num">{t("Joriy qoldiq")}</th><th>{t("Holat")}</th><th /></tr></thead>
           <tbody>

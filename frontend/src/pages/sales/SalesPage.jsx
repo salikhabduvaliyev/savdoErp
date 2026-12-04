@@ -255,10 +255,7 @@ function SalesList() {
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>{tr("Sotuvlar")}</h1>
-          <div className="page-sub">{tr("Tovar sotish va tayyor buyurtmalarni realizatsiya qilish")}</div>
-        </div>
+        <h1>{tr("Sotuvlar")}</h1>
         {canCreate(user, 'sales') && <button className="btn primary" onClick={() => setForm(true)}><Icon name="plus" size={16} /> {tr("Sotuv")}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}><Icon name="filter" size={15} /> {tr('Filtr')}</button>
         <span className="grow" />
@@ -327,7 +324,7 @@ function SalesList() {
                   <td className="bold"><span className="link-like">{s.number}</span></td>
                   <td className="dt-cell">{dateTime(s.date, s.time || s.created_at)}</td>
                   <td>{s.client_name}</td>
-                  <td className="small">{s.order ? `Buyurtma №${s.order_number}` : <span className="muted">{s.warehouse_name || '—'}</span>}</td>
+                  <td className="small nowrap">{s.order ? `${tr('Buyurtma')} №${s.order_number}` : <span className="muted">—</span>}</td>
                   <td className="num">{money(s.total, s.currency)}</td>
                   <td className="num">{money(s.paid, s.currency)}</td>
                   <td className={'num ' + (Number(s.debt) > 0 ? 'red bold' : 'muted')}>{Number(s.debt) ? money(s.debt, s.currency) : '—'}</td>

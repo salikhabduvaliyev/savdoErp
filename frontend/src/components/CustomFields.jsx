@@ -7,6 +7,7 @@ import { Badge, Field, Loading, Modal, toast, useFetch } from './ui'
 import { IconBtn } from './Icon'
 import { confirmDialog } from './Confirm'
 import { DateInput, NumInput } from './Inputs'
+import Icon from './Icon'
 
 export const FIELD_TYPES = [
   ['text', t("Matn")], ['number', t("Son")], ['date', t("Sana")], ['bool', t("Ha/Yo'q")], ['select', t("Ro'yxatdan tanlash")], ['user', t("Xodim")], ['employees', t("Xodimlar (bir yoki bir nechta)")],
@@ -211,7 +212,7 @@ export function CustomFieldsManager({ entity, editable = true, embedded = false,
     <div className="table-wrap" style={embedded ? undefined : { boxShadow: 'none' }}>
       <div className="table-toolbar">
         <b>{t(ENTITY_LABEL[entity])}: {t("qo'shimcha maydonlar")}</b><span style={{ flex: 1 }} />
-        {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}>+ {t('Maydon')}</button>}
+        {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t('Maydon')}</button>}
       </div>
       <table className="t">
         <thead><tr><th>{t('Nomi')}</th><th>{t('Turi')}</th><th>{t('Variantlar')}</th><th>{t('Belgilar')}</th><th /></tr></thead>

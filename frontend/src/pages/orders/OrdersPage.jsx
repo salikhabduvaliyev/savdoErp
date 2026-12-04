@@ -11,6 +11,7 @@ import OrderKanban from './OrderKanban'
 import OrdersProfit from './OrdersProfit'
 import OrderList, { MONEY_COLUMNS, ORDER_COLUMNS } from './OrderList'
 import { OrderStatesManager } from './OrderStates'
+import Icon from '../../components/Icon'
 
 const VIEWS = [
   ['list', t("Ro'yxat")],
@@ -18,8 +19,9 @@ const VIEWS = [
   ['calendar', t("Kalendar")],
 ]
 const SECTIONS = [
-  { key: 'stats', label: t("Moliya kartochkalari (qarz, kassa)") },
-  { key: 'filters', label: t("Filtrlar paneli") },
+  // standart holatda yopiq: kartalar butun kompaniya bo'yicha (Moliyada bor), filtr — "Filtr" tugmasi bilan ochiladi
+  { key: 'stats', label: t("Moliya kartochkalari (qarz, kassa)"), hidden: true },
+  { key: 'filters', label: t("Filtrlar paneli"), hidden: true },
 ]
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -73,8 +75,8 @@ function OrdersMain() {
     <>
       <div className="page-head">
         <h1>{t('Buyurtmalar')}</h1>
-        {canCreate(user, 'orders') && <button className="btn primary" onClick={() => setShowForm(true)}>+ {t('Buyurtma')}</button>}
-        <button className={'btn' + (view.show('filters') ? ' active' : '')} onClick={() => view.toggle('filters')}>{t('Filtr')}</button>
+        {canCreate(user, 'orders') && <button className="btn primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> {t('Buyurtma')}</button>}
+        <button className={'btn' + (view.show('filters') ? ' active' : '')} onClick={() => view.toggle('filters')}><Icon name="filter" size={15} /> {t('Filtr')}</button>
         <div className="segmented">
           {VIEWS.map(([k, l]) => (
             <button key={k} className={mode === k ? 'active' : ''} onClick={() => switchView(k)}>{t(l)}</button>

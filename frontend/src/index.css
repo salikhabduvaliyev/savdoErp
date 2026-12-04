@@ -10,7 +10,7 @@
   --border-strong: #cfd7e3;
   --text: #172033;
   --text-2: #3c4860;
-  --muted: #6b778f;
+  --muted: #5f6b82; /* fon (#f1f4f9) ustida 4.9:1, oq ustida 5.4:1 — WCAG AA */
   --primary: #2563eb;
   --primary-600: #1d4fd8;
   --primary-soft: #e8f0fe;
@@ -139,7 +139,9 @@ h3 { font-size: 14px; margin: 0; font-weight: 600; }
 .sb-link.active { background: rgba(59,130,246,.18); color: #fff; }
 .sb-link.active::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #60a5fa; }
 .sb-link.active svg { color: #93c5fd; opacity: 1; }
-.sb-foot { border-top: 1px solid rgba(255,255,255,.07); padding: 10px; font-size: 11px; color: #7488b0; white-space: nowrap; overflow: hidden; }
+.sb-foot { border-top: 1px solid rgba(255,255,255,.07); padding: 10px 12px; color: #7488b0; white-space: nowrap; overflow: hidden; display: grid; gap: 1px; line-height: 1.3; }
+.sb-foot-name { font-size: 12px; font-weight: 600; color: #9fb0d0; }
+.sb-foot-by { font-size: 10.5px; }
 .shell.collapsed .sb-name, .shell.collapsed .sb-link span, .shell.collapsed .sb-group-title, .shell.collapsed .sb-foot span { display: none; }
 .shell.collapsed .sb-link { justify-content: center; padding: 10px; }
 .shell.collapsed .sb-link.active::before { left: -10px; }
@@ -237,10 +239,13 @@ h3 { font-size: 14px; margin: 0; font-weight: 600; }
 :is(.stats, .grid-2, .grid-3, .doc-layout, .form-grid) > .card { margin-top: 0; }
 .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+/* ko'p kartali qator (kassalar): bitta qatorga sig'adi, oxirgisi yolg'iz qolmaydi */
+.stats-compact { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.stats-compact .stat .value { font-size: 18px; }
 .stat { position: relative; overflow: hidden; }
 .stat .label { color: var(--muted); font-size: 12.5px; font-weight: 500; }
 .stat .value { font-size: 21px; font-weight: 700; margin-top: 4px; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
-.stat .value.usd, .usd-line { color: var(--green); }
+.stat .value.usd, .usd-line { color: var(--muted); } /* ikkinchi valyuta — neytral (yashil "foyda" deb o'qilardi) */
 .stat .value + .value { font-size: 17px; margin-top: 0; }
 .stat .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: start; }
@@ -1199,7 +1204,7 @@ input.cell.changed { border-color: var(--amber); background: var(--amber-soft); 
 .th-sort:hover { color: var(--primary); }
 .th-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 /* katta summalar kartochkada kesilmasin */
-.stat .value { overflow-wrap: anywhere; }
+.stat .value { overflow-wrap: normal; } /* summa so'z o'rtasida bo'linmasin */
 @media (max-width: 500px) { .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; } .stat.card { padding: 12px; } .stat .value { font-size: 17px; } .stat .value + .value { font-size: 14px; } }
 /* vedomost: bajarilgan ish tafsiloti */
 .pw-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin: -6px -8px -6px 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px;

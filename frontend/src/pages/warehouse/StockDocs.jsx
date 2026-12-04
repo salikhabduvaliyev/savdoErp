@@ -302,8 +302,8 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
         {docId && <button type="button" className={'doc-tab' + (tab === 'related' ? ' active' : '')} onClick={() => setTab('related')}>
           {t("Bog'liq hujjatlar")}{doc?.related?.length ? ` (${doc.related.length})` : ''}</button>}
         {tab === 'items' && cfg.inventory && editable && v.warehouse && <span style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 8 }}>
-          <button type="button" className="btn small" onClick={() => setStockAdd('groups')}><Icon name="book" size={15} /> {t("Guruhlar bo'yicha qo'shish")}</button>
-          <button type="button" className="btn small" onClick={() => setStockAdd('all')}><Icon name="download" size={15} /> {t("Ombordagi barcha tovarlarni qo'shish")}</button>
+          <button type="button" className="btn small" onClick={() => setStockAdd('groups')}><Icon name="list-plus" size={15} /> {t("Guruhlar bo'yicha qo'shish")}</button>
+          <button type="button" className="btn small" onClick={() => setStockAdd('all')}><Icon name="list-plus" size={15} /> {t("Ombordagi barcha tovarlarni qo'shish")}</button>
         </span>}
       </div>
       {tab === 'related' && (

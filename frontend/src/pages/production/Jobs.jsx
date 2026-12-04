@@ -287,7 +287,7 @@ export function JobsTab({ onManual }) {
       </div>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          {canCreate(user, 'production.orders') && <button className="btn primary small" onClick={() => setManual(true)}>{tr('+ Topshiriq')}</button>}
+          {canCreate(user, 'production.orders') && <button className="btn primary small" onClick={() => setManual(true)}><Icon name="plus" size={15} /> {tr('Topshiriq')}</button>}
           <input placeholder={tr("Raqam (3215, T-1) yoki mijoz…")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
             <option value="">{tr("Holat: hammasi")}</option>

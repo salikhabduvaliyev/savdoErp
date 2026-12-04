@@ -186,3 +186,6 @@
 .tp .progress{margin-top:0}
 .tp .tcard{box-shadow:none;background:#fff}
 .tp .kv{font-size:inherit}
+
+.tp .panel:focus{outline:none}
+.tp .panel:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px}

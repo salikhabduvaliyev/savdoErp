@@ -21,7 +21,7 @@ function Dialog({ message, input, initial, okText, cancelText, danger, done }) {
       <div className="modal confirm-box" role="alertdialog" aria-modal="true">
         <div className="confirm-msg">{String(message).split('\n').map((l, i) => <p key={i}>{l}</p>)}</div>
         {input && (
-          <input ref={inRef} className="confirm-input" value={val} onChange={(e) => setVal(e.target.value)}
+          <input ref={inRef} className="confirm-input" aria-label={String(message).split('\n').at(-1)} value={val} onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ok() } }} />
         )}
         <div className="form-actions">

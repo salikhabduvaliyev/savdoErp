@@ -7,7 +7,7 @@ import Icon from '../../components/Icon'
 import { money } from '../../format'
 import { t } from '../../i18n'
 
-const EMPTY = { name: '', tagline: '', price_per_user: '', min_users: 1, max_users: 0, features: '', discount_3: 5, discount_6: 10,
+const EMPTY = { name: '', tagline: '', base_price: '', included_users: 5, extra_user_price: 0, max_users: 0, features: '', discount_3: 5, discount_6: 10,
   discount_12: 20, featured: false, is_public: true, is_active: true, order: 0 }
 
 function PlanForm({ plan, onClose, onSaved }) {
@@ -25,17 +25,20 @@ function PlanForm({ plan, onClose, onSaved }) {
       onSaved()
     } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
   }
-  const sample = Number(v.price_per_user || 0) * Math.max(10, Number(v.min_users || 1))
+  const fee = (n) => Number(v.base_price || 0) + Math.max(0, n - Number(v.included_users || 1)) * Number(v.extra_user_price || 0)
+  const inc = Math.max(1, Number(v.included_users || 1))
+  const more = Number(v.max_users) ? Math.min(Number(v.max_users), inc + 3) : inc + 3
   return (
     <Modal title={plan ? plan.name : t('Yangi tarif')} onClose={onClose}>
       {error && <div className="error">{error}</div>}
       <form className="form" onSubmit={save}>
         <Field label={t('Nomi')}><input value={v.name} onChange={set('name')} required autoFocus placeholder="Biznes" /></Field>
         <Field label={t('Kimlar uchun')}><input value={v.tagline} onChange={set('tagline')} placeholder={t('Bitta sex yoki savdo nuqtasi')} /></Field>
-        <Field label={t("1 foydalanuvchi narxi (so'm / oy)")}><NumInput min="0" value={v.price_per_user} onChange={set('price_per_user')} required /></Field>
-        <Field label={t('Tartib (saytda chapdan o\'ngga)')}><NumInput min="0" value={v.order} onChange={set('order')} /></Field>
-        <Field label={t("Kamida nechta foydalanuvchi uchun to'lanadi")}><NumInput min="1" value={v.min_users} onChange={set('min_users')} /></Field>
+        <Field label={t("Asosiy narx (so'm / oy)")}><NumInput min="0" value={v.base_price} onChange={set('base_price')} required /></Field>
+        <Field label={t('Narxga kiradigan foydalanuvchilar')}><NumInput min="1" value={v.included_users} onChange={set('included_users')} required /></Field>
+        <Field label={t("Har bir qo'shimcha foydalanuvchi (so'm / oy)")}><NumInput min="0" value={v.extra_user_price} onChange={set('extra_user_price')} /></Field>
         <Field label={t('Foydalanuvchilar chegarasi (0 — cheklanmagan)')}><NumInput min="0" value={v.max_users} onChange={set('max_users')} /></Field>
+        <Field label={t('Tartib (saytda chapdan o\'ngga)')}><NumInput min="0" value={v.order} onChange={set('order')} /></Field>
         <Field label={t('Chegirma: 3 / 6 / 12 oyga, %')} full>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
             <NumInput min="0" max="90" value={v.discount_3} onChange={set('discount_3')} aria-label={t('3 oyga chegirma')} />
@@ -51,7 +54,7 @@ function PlanForm({ plan, onClose, onSaved }) {
           <label className="check"><input type="checkbox" checked={v.is_public} onChange={set('is_public')} /> {t('Saytda ko\'rinadi')}</label>
           <label className="check"><input type="checkbox" checked={v.featured} onChange={set('featured')} /> {t('"Ko\'p tanlanadi" deb ajratish')}</label>
         </div>
-        <p className="hint full">{t("Misol: 10 foydalanuvchi — {s} / oy. Kompaniya oylik to'lovi = faol loginlar soni × narx (kamida ko'rsatilgan son).", { s: money(sample) })}</p>
+        <p className="hint full">{t("Misol: {a} foydalanuvchi — {s} / oy, {b} foydalanuvchi — {s2} / oy. Oylik to'lov = asosiy narx + (faol loginlar − narxga kiradiganlar) × qo'shimcha narx.", { a: inc, s: money(fee(inc)), b: more, s2: money(fee(more)) })}</p>
         <div className="full form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>{t('Bekor qilish')}</button>
           <button className="btn primary" disabled={busy}>{t('Saqlash')}</button>
@@ -61,7 +64,8 @@ function PlanForm({ plan, onClose, onSaved }) {
   )
 }
 
-/** Platforma tariflari: narx foydalanuvchi boshiga, oyiga. Saytdagi "Narxlar" shu ro'yxatdan chiqadi. */
+/** Platforma tariflari: asosiy narx (N foydalanuvchigacha) + har bir qo'shimcha foydalanuvchi, oyiga.
+ *  Saytdagi "Narxlar" shu ro'yxatdan chiqadi. Tarifsiz kompaniya — avtomatik: faol foydalanuvchilariga mos eng arzon ochiq tarif. */
 export default function Plans() {
   const [stamp, setStamp] = useState(0)
   const { data, error } = useFetch('/auth/platform/plans/', { stamp })
@@ -76,19 +80,20 @@ export default function Plans() {
     <>
       <div className="table-wrap">
         <div className="table-toolbar filters">
-          <span className="muted small">{t("Saytdagi \"Narxlar\" bo'limida faol va ochiq tariflar ko'rinadi.")}</span>
+          <span className="muted small">{t("Saytdagi \"Narxlar\" bo'limida faol va ochiq tariflar ko'rinadi. Tarifsiz (avtomatik) kompaniyaga shulardan eng arzoni olinadi.")}</span>
           <span style={{ flex: 1 }} />
           <a className="btn small" href="/#narxlar" target="_blank" rel="noreferrer">{t("Saytda ko'rish")}</a>
           <button type="button" className="btn primary small" onClick={() => setForm({})}><Icon name="plus" size={15} /> {t('Tarif')}</button>
         </div>
         <table className="t">
-          <thead><tr><th>{t('Tarif')}</th><th className="num">{t('1 foydalanuvchi / oy')}</th><th className="num">{t('Kamida')}</th><th className="num">{t('Chegara')}</th><th>{t('Chegirmalar')}</th><th className="num">{t('Kompaniyalar')}</th><th>{t('Holat')}</th><th /></tr></thead>
+          <thead><tr><th>{t('Tarif')}</th><th className="num">{t('Asosiy narx / oy')}</th><th className="num">{t('Narxga kiradi')}</th><th className="num">{t("Qo'shimcha foyd.")}</th><th className="num">{t('Chegara')}</th><th>{t('Chegirmalar')}</th><th className="num">{t('Kompaniyalar')}</th><th>{t('Holat')}</th><th /></tr></thead>
           <tbody>
             {data.map((p) => (
               <tr key={p.id} className="clickable" onClick={() => setForm({ plan: p })}>
                 <td><div className="bold">{p.name} {p.featured && <Badge kind="new">{t("ajratilgan")}</Badge>}</div><div className="small muted">{p.tagline}</div></td>
-                <td className="num bold">{money(p.price_per_user)}</td>
-                <td className="num">{p.min_users}</td>
+                <td className="num bold">{money(p.base_price)}</td>
+                <td className="num">{t('{n} tagacha', { n: p.included_users })}</td>
+                <td className="num">{Number(p.extra_user_price) ? '+' + money(p.extra_user_price) : '—'}</td>
                 <td className="num">{p.max_users || '∞'}</td>
                 <td className="small nowrap">{p.discount_3}% · {p.discount_6}% · {p.discount_12}%</td>
                 <td className="num">{p.companies_count}</td>
@@ -98,7 +103,7 @@ export default function Plans() {
                 </td>
               </tr>
             ))}
-            {!data.length && <tr><td colSpan={8} className="empty">{t("Tariflar yo'q. Birinchi tarifni qo'shing — u saytdagi Narxlar bo'limida chiqadi.")}</td></tr>}
+            {!data.length && <tr><td colSpan={9} className="empty">{t("Tariflar yo'q. Birinchi tarifni qo'shing — u saytdagi Narxlar bo'limida chiqadi.")}</td></tr>}
           </tbody>
         </table>
       </div>

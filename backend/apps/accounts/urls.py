@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .platform import PlanViewSet, PlatformCompanyViewSet
-from .views import LoginView, RoleViewSet, UserViewSet, change_own_password, me, modules, my_preferences, my_subscription, register, user_lookup
+from .views import LoginView, RoleViewSet, UserViewSet, change_own_password, me, modules, my_preferences, register, user_lookup
 
 router = DefaultRouter()
 router.register("users", UserViewSet, basename="user")
@@ -18,7 +18,6 @@ urlpatterns = [
     path("me/", me),
     path("me/password/", change_own_password),
     path("me/prefs/", my_preferences),
-    path("me/subscription/", my_subscription),
     path("modules/", modules),
     path("users-lookup/", user_lookup),
 ] + router.urls

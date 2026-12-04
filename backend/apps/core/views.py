@@ -391,7 +391,7 @@ def public_info(request):
     return Response({"name": "FinoraSystems Akfa ERP", "trial_days": Company.TRIAL_DAYS})
 
 
-PUBLIC_PLAN_FIELDS = ("id", "name", "tagline", "price_per_user", "min_users", "max_users", "features",
+PUBLIC_PLAN_FIELDS = ("id", "name", "tagline", "base_price", "included_users", "extra_user_price", "max_users", "features",
                       "discount_3", "discount_6", "discount_12", "featured")
 
 
@@ -402,7 +402,7 @@ def public_plans(request):
     from .models import Plan
 
     rows = Plan.objects.filter(is_active=True, is_public=True).values(*PUBLIC_PLAN_FIELDS)
-    return Response([{**r, "price_per_user": int(r["price_per_user"])} for r in rows])
+    return Response([{**r, "base_price": int(r["base_price"]), "extra_user_price": int(r["extra_user_price"])} for r in rows])
 
 
 @api_view(["GET"])

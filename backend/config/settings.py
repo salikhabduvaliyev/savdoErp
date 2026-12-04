@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.finance",
     "apps.hr",
     "apps.dashboard",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
@@ -180,3 +181,13 @@ SIMPLE_JWT = {
 }
 
 CORS_ALLOWED_ORIGINS = [o.strip() for o in env("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+
+
+# Obuna to'lovlari (Payme / Click) — kalitlar bo'lmasa "hali ulanmagan", mijoz bank o'tkazmasi bilan to'laydi
+PAYME_MERCHANT_ID = env("PAYME_MERCHANT_ID", "")
+PAYME_KEY = env("PAYME_KEY", "")
+CLICK_SERVICE_ID = env("CLICK_SERVICE_ID", "")
+CLICK_MERCHANT_ID = env("CLICK_MERCHANT_ID", "")
+CLICK_SECRET_KEY = env("CLICK_SECRET_KEY", "")
+# Bank o'tkazmasi uchun rekvizitlar (kompaniya "Kompaniya tarifi" bo'limida ko'radi). Qatorlar orasida \n: "MCHJ ...\nH/r ...\nMFO ..."
+BILLING_BANK_DETAILS = env("BILLING_BANK_DETAILS", "").replace(r"\n", chr(10))

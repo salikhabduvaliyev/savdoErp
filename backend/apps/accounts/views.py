@@ -234,31 +234,10 @@ def register(request):
     data = dict(s.validated_data)
     plan = data.pop("plan", None)
     company, owner = register_company(**data, akfa_defaults=True, pending=True)
-    if plan:
-        company.plan = plan
-        company.max_users = plan.max_users
-        company.save(update_fields=["plan", "max_users"])
+    if plan:  # tanlagan tarifi — platforma adminiga eslatma; o'zi avtomatik rejimda qoladi (foydalanuvchi soniga qarab)
+        company.platform_note = f"Arizada tanlagan tarifi: {plan.name}"
+        company.save(update_fields=["platform_note"])
     return Response({"company": company.name, "username": owner.username, "status": company.status}, status=201)
-
-
-@api_view(["GET"])
-@permission_classes([CompanyAdmin])
-def my_subscription(request):
-    """Obuna va to'lov (kompaniya egasi va Direktor): tarif, faol foydalanuvchilar, oylik to'lov, muddat."""
-    from apps.core.models import Company
-
-    c = Company.objects.select_related("plan").get(pk=request.user.company_id)
-    users = c.active_users
-    plan = c.plan
-    return Response({
-        "status": c.status, "status_display": c.get_status_display(), "access_until": c.access_until,
-        "days_left": c.days_left, "is_accessible": c.is_accessible, "max_users": c.max_users, "active_users": users,
-        "monthly_fee": int(c.monthly_fee(users)) if plan else None,
-        "plan": None if not plan else {
-            "id": plan.id, "name": plan.name, "tagline": plan.tagline, "price_per_user": int(plan.price_per_user),
-            "min_users": plan.min_users, "max_users": plan.max_users, "features": plan.features,
-            "discount_3": plan.discount_3, "discount_6": plan.discount_6, "discount_12": plan.discount_12},
-    })
 
 
 def check_role_change(actor, user, data):

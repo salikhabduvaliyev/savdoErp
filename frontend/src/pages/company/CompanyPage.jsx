@@ -11,6 +11,7 @@ import { GuardBox } from '../../components/LeaveGuard'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, currencyOptions, baseCurrency } from '../../currency'
 import History from './History'
+import CompanyPlan from './CompanyPlan'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput, NumInput } from '../../components/Inputs'
 
@@ -530,6 +531,7 @@ export default function CompanyPage() {
   const { user } = useAuth()
   const tabs = TABS.filter(([k]) => can(user, `company.${k}`))
   const [tab, setTab] = useState(() => {
+    if (window.location.hash === '#tarif' && tabs.some(([k]) => k === 'info')) return 'info'
     const v = sessionStorage.getItem('company.tab')
     return tabs.some(([k]) => k === v) ? v : tabs[0]?.[0]
   })
@@ -542,7 +544,7 @@ export default function CompanyPage() {
       <div className="tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{l}</button>)}
       </div>
-      {tab === 'info' && <CompanyInfo editable={editable} />}
+      {tab === 'info' && <><CompanyInfo editable={editable} />{user.is_company_admin && <CompanyPlan />}</>}
       {tab === 'branches' && <Branches rights={rights} />}
       {tab === 'employees' && <Employees rights={rights} user={user} />}
       {tab === 'departments' && <Departments rights={rights} />}

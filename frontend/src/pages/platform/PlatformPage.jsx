@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import api, { errorText } from '../../api'
 import { Badge, Field, Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
-import { date, dateTime } from '../../format'
+import { date, dateTime, money } from '../../format'
 import { t } from '../../i18n'
 import { DateInput, NumInput } from '../../components/Inputs'
 import { confirmDialog } from '../../components/Confirm'
-import { money } from '../../format'
 import Plans from './Plans'
+import Invoices from './Invoices'
+
+/* Tarif bo'yicha oylik to'lov: asosiy narx + (foydalanuvchilar − narxga kiradiganlar) × qo'shimcha narx */
+const planFee = (p, n) => Number(p.base_price) + Math.max(0, n - p.included_users) * Number(p.extra_user_price)
+const fits = (p, n) => !p.max_users || n <= p.max_users
+/* Avtomatik: faol va saytdagi tariflardan foydalanuvchilar soniga sig'adigan eng arzoni (serverdagi Plan.best_for bilan bir xil) */
+const bestPlan = (plans, n) => plans.filter((p) => p.is_active && p.is_public && fits(p, n))
+  .sort((a, b) => planFee(a, n) - planFee(b, n) || a.order - b.order || a.id - b.id)[0]
 
 const STATUS = [['pending', t("Tasdiq kutilmoqda")], ['trial', t("Sinov muddati")], ['active', t("Faol (to'langan)")], ['blocked', t("Bloklangan")]]
 
@@ -76,8 +83,10 @@ function CompanyUsers({ company }) {
 function Manage({ c, plans, onClose, onSaved }) {
   const [v, setV] = useState({ status: c.status, trial_ends: c.trial_ends || '', paid_until: c.paid_until || '',
     max_users: c.max_users, platform_note: c.platform_note, plan: c.plan || '' })
-  const plan = plans.find((p) => String(p.id) === String(v.plan))
-  const fee = plan ? Number(plan.price_per_user) * Math.max(c.active_users, plan.min_users) : null
+  const n = c.active_users
+  const chosen = plans.find((p) => String(p.id) === String(v.plan))
+  const plan = chosen || bestPlan(plans, n)
+  const extra = plan ? Math.max(0, n - plan.included_users) : 0
   const [days, setDays] = useState(30)
   const [tab, setTab] = useState('sub')
   const [error, setError] = useState(null)
@@ -109,8 +118,10 @@ function Manage({ c, plans, onClose, onSaved }) {
       <div className="tabs">
         <button type="button" className={'btn' + (tab === 'sub' ? ' active' : '')} onClick={() => setTab('sub')}>{t('Obuna')}</button>
         <button type="button" className={'btn' + (tab === 'users' ? ' active' : '')} onClick={() => setTab('users')}>{t('Foydalanuvchilar')} ({c.users_count})</button>
+        <button type="button" className={'btn' + (tab === 'invoices' ? ' active' : '')} onClick={() => setTab('invoices')}>{t("To'lovlar")}</button>
       </div>
       {tab === 'users' && <CompanyUsers company={c} />}
+      {tab === 'invoices' && <Invoices company={c.id} onPaid={onSaved} />}
       {tab === 'sub' && <>
       <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 14 }}>
         <div className="filters">
@@ -129,10 +140,14 @@ function Manage({ c, plans, onClose, onSaved }) {
         </Field>
         <Field label={t("Tarif")}>
           <select value={v.plan} onChange={(e) => setV({ ...v, plan: e.target.value })}>
-            <option value="">{t("— tanlanmagan —")}</option>
-            {plans.map((p) => <option key={p.id} value={p.id} disabled={!p.is_active && p.id !== c.plan}>{p.name} · {money(p.price_per_user)} / {t("foyd.")}{p.is_active ? '' : ` (${t('faol emas')})`}</option>)}
+            <option value="">{t("Avtomatik (foydalanuvchi soniga qarab)")}</option>
+            {plans.map((p) => <option key={p.id} value={p.id} disabled={!p.is_active && p.id !== c.plan}>{p.name} · {money(p.base_price)} ({t('{n} tagacha', { n: p.included_users })}){p.is_active ? '' : ` (${t('faol emas')})`}</option>)}
           </select>
-          <small className="muted">{fee !== null ? t("Oylik to'lov: {n} foydalanuvchi × {p} = {s}", { n: Math.max(c.active_users, plan.min_users), p: money(plan.price_per_user), s: money(fee) }) : t("Tarif tanlansa, oylik to'lov hisoblanadi")}</small>
+          <small className="muted">{plan
+            ? <>{!chosen && <>{t('Hozir: {p}', { p: plan.name })} · </>}{t("Oylik to'lov")}: <b>{money(planFee(plan, n))}</b>
+              {extra > 0 && <> = {money(plan.base_price)} + {extra} × {money(plan.extra_user_price)}</>}
+              {chosen && !fits(chosen, n) && <span className="red"> · {t('{n} foydalanuvchi tarif chegarasidan ko\'p', { n })}</span>}</>
+            : t("Foydalanuvchilar soniga mos ochiq tarif yo'q")}</small>
         </Field>
         <Field label={t("Foydalanuvchilar chegarasi (0 — cheklanmagan)")}><NumInput min="0" value={v.max_users} onChange={(e) => setV({ ...v, max_users: e.target.value })} /></Field>
         <Field label={t("Sinov tugash sanasi")}><DateInput value={v.trial_ends} onChange={(e) => setV({ ...v, trial_ends: e.target.value })} /></Field>
@@ -147,6 +162,8 @@ function Manage({ c, plans, onClose, onSaved }) {
     </Modal>
   )
 }
+
+const VIEWS = [['companies', t('Kompaniyalar')], ['invoices', t("To'lovlar")], ['plans', t('Tariflar')]]
 
 export default function PlatformPage() {
   const [view, setView] = useState('companies')
@@ -173,12 +190,14 @@ export default function PlatformPage() {
   return (
     <>
       <div className="tabs section-tabs" role="tablist">
-        {[['companies', t('Kompaniyalar')], ['plans', t('Tariflar')]].map(([k, l]) => (
+        {VIEWS.map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} className={'btn' + (view === k ? ' active' : '')} onClick={() => setView(k)}>{l}</button>
         ))}
       </div>
-      <div className="page-head"><h1>{view === 'plans' ? t('Tariflar') : t('Kompaniyalar')}</h1></div>
-      {view === 'plans' ? <Plans /> : <>
+      <div className="page-head"><h1>{VIEWS.find(([k]) => k === view)[1]}</h1></div>
+      {view === 'plans' && <Plans />}
+      {view === 'invoices' && <Invoices onPaid={done} />}
+      {view === 'companies' && <>
       <div className="stats">
         <Stat label={t("Jami kompaniyalar")} value={rows.length} />
         <Stat label={t("Yangi arizalar")} value={pending.length} valueClass={pending.length ? 'red' : ''} />

@@ -28,7 +28,7 @@ class PlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Plan
-        fields = ["id", "name", "tagline", "price_per_user", "min_users", "max_users", "features", "discount_3",
+        fields = ["id", "name", "tagline", "base_price", "included_users", "extra_user_price", "max_users", "features", "discount_3",
                   "discount_6", "discount_12", "featured", "is_public", "is_active", "order", "companies_count"]
 
     def validate_features(self, value):
@@ -38,8 +38,12 @@ class PlanSerializer(serializers.ModelSerializer):
         for k in ("discount_3", "discount_6", "discount_12"):
             if attrs.get(k, 0) > 90:
                 raise serializers.ValidationError({k: "Chegirma 90% dan oshmasin"})
-        if attrs.get("min_users") == 0:
-            attrs["min_users"] = 1
+        if attrs.get("included_users") == 0:
+            attrs["included_users"] = 1
+        inc = attrs.get("included_users", getattr(self.instance, "included_users", 1))
+        mx = attrs.get("max_users", getattr(self.instance, "max_users", 0))
+        if mx and mx < inc:
+            raise serializers.ValidationError({"max_users": "Chegara narxga kiradigan foydalanuvchilardan kam bo'lmasin"})
         return attrs
 
 
@@ -62,7 +66,7 @@ class PlanViewSet(viewsets.ModelViewSet):
 class PlatformCompanySerializer(serializers.ModelSerializer):
     users_count = serializers.IntegerField(read_only=True)
     active_users = serializers.SerializerMethodField()
-    plan_name = serializers.CharField(source="plan.name", read_only=True, default=None)
+    plan_name = serializers.SerializerMethodField()
     monthly_fee = serializers.SerializerMethodField()
     branches_count = serializers.SerializerMethodField()
     owner = serializers.SerializerMethodField()
@@ -83,17 +87,19 @@ class PlatformCompanySerializer(serializers.ModelSerializer):
         n = getattr(obj, "active_count", None)
         return obj.active_users if n is None else n
 
+    def get_plan_name(self, obj):
+        plan = obj.effective_plan(self.get_active_users(obj))
+        return None if plan is None else (plan.name if obj.plan_id else f"Avtomatik · {plan.name}")
+
     def get_monthly_fee(self, obj):
-        if not obj.plan_id:
-            return None
-        users = self.get_active_users(obj)
-        return int(obj.plan.monthly_fee(users))
+        fee = obj.monthly_fee(self.get_active_users(obj))
+        return None if fee is None else int(fee)
 
     def update(self, instance, validated_data):
         # tarif almashtirilsa va chegara alohida berilmasa — chegara tarifdan olinadi
-        plan = validated_data.get("plan")
-        if plan and plan != instance.plan and "max_users" not in self.initial_data:
-            validated_data["max_users"] = plan.max_users
+        if "plan" in validated_data and validated_data["plan"] != instance.plan and "max_users" not in self.initial_data:
+            plan = validated_data["plan"]
+            validated_data["max_users"] = plan.max_users if plan else 0  # avtomatik — chegara yo'q, tarif o'zi almashadi
         return super().update(instance, validated_data)
 
     def get_branches_count(self, obj):

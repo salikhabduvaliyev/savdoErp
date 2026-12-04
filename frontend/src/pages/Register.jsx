@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../api'
 import { Field } from '../components/ui'
-import { AuthHero } from './Login'
+import { AuthHero, AuthTop } from './Login'
 import { t } from '../i18n'
 
 export default function Register() {
@@ -18,7 +18,7 @@ export default function Register() {
 
   const submit = async (e) => {
     e.preventDefault()
-    if (v.password !== v.confirm) return setError('Parollar mos emas')
+    if (v.password !== v.confirm) return setError(t('Parollar mos emas'))
     setBusy(true)
     setError(null)
     try {
@@ -38,6 +38,7 @@ export default function Register() {
       <div className="login">
         <AuthHero />
         <div className="side">
+          <AuthTop />
           <div className="box" role="status" style={{ maxWidth: 480 }}>
             <h1 style={{ fontSize: 24 }}>{t("Arizangiz qabul qilindi")}</h1>
             <p className="muted" style={{ marginTop: 8 }}>
@@ -54,21 +55,23 @@ export default function Register() {
     <div className="login">
       <AuthHero />
       <div className="side">
+        <AuthTop />
         <form className="box" onSubmit={submit} style={{ maxWidth: 480 }}>
           <h1 style={{ fontSize: 24 }}>{t("Kompaniyani ro'yxatdan o'tkazish")}</h1>
           <p className="muted" style={{ marginTop: 4 }}>{t("Ariza platforma administratori tasdiqlagach ochiladi.")}</p>
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error" role="alert">{error}</div>}
           <div className="form" style={{ marginTop: 14 }}>
             <Field label={t("Kompaniya nomi")} full><input value={v.company_name} onChange={set('company_name')} required autoFocus /></Field>
             <Field label={t("Ismingiz (F.I.Sh.)")}><input value={v.full_name} onChange={set('full_name')} required /></Field>
             <Field label={t("Telefon")}><input value={v.phone} onChange={set('phone')} placeholder="+998 __ ___ __ __" required /></Field>
             <Field label={t("Email")} full><input type="email" value={v.email} onChange={set('email')} required autoComplete="email" /></Field>
             {plans.length > 0 && (
-              <Field label={t("Tarif")} full>
-                <select value={v.plan || planId || ''} onChange={set('plan')}>
-                  <option value="">{t("Keyin tanlayman")}</option>
-                  {plans.map((p) => <option key={p.id} value={p.id}>{p.name} — {Number(p.price_per_user).toLocaleString('ru-RU')} {t("so'm / foydalanuvchi / oy")}</option>)}
+              <Field label={t("Qiziqqan tarif (ixtiyoriy)")} full>
+                <select value={v.plan || planId || ''} onChange={set('plan')} aria-describedby="plan-hint">
+                  <option value="">{t("Avtomatik — foydalanuvchilar soniga qarab")}</option>
+                  {plans.map((p) => <option key={p.id} value={p.id}>{t("{n} — {s} so'm / oy, {u} foydalanuvchigacha", { n: p.name, s: Number(p.base_price).toLocaleString('ru-RU'), u: p.included_users })}</option>)}
                 </select>
+                <small id="plan-hint" className="muted">{t("Birinchi oy bepul. Keyin to'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.")}</small>
               </Field>
             )}
             <Field label={t("Login")} full><input value={v.username} onChange={set('username')} required autoComplete="username" /></Field>

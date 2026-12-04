@@ -107,15 +107,18 @@ def free_login_suffix(name, exclude=None):
 
 
 class Plan(models.Model):
-    """Platforma tarifi (kompaniyalarga umumiy, tenant emas): to'lov foydalanuvchi boshiga, oyiga.
+    """Platforma tarifi (kompaniyalarga umumiy, tenant emas).
 
+    Oylik to'lov = asosiy narx (N foydalanuvchigacha) + har bir qo'shimcha foydalanuvchi × narx.
+    Misol: Standart — 5 foydalanuvchigacha 499 000, keyingi har biri +50 000.
     Imkoniyatlar hozircha faqat matn (saytda va panelda ko'rsatiladi) — modullarni cheklash keyin o'ylanadi.
     """
 
     name = models.CharField("Nomi", max_length=60)
     tagline = models.CharField("Kimlar uchun", max_length=160, blank=True)
-    price_per_user = models.DecimalField("1 foydalanuvchi narxi (so'm/oy)", max_digits=14, decimal_places=0, default=0)
-    min_users = models.PositiveIntegerField("Kamida foydalanuvchi (to'lov uchun)", default=1)
+    base_price = models.DecimalField("Asosiy narx (so'm/oy)", max_digits=14, decimal_places=0, default=0)
+    included_users = models.PositiveIntegerField("Narxga kiradigan foydalanuvchilar", default=1)
+    extra_user_price = models.DecimalField("Har bir qo'shimcha foydalanuvchi (so'm/oy)", max_digits=14, decimal_places=0, default=0)
     max_users = models.PositiveIntegerField("Foydalanuvchilar chegarasi", default=0, help_text="0 — cheklanmagan")
     features = models.JSONField("Imkoniyatlar", default=list, blank=True)
     discount_3 = models.PositiveSmallIntegerField("3 oyga chegirma, %", default=5)
@@ -128,14 +131,26 @@ class Plan(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["order", "price_per_user", "id"]
+        ordering = ["order", "base_price", "id"]
 
     def __str__(self):
         return self.name
 
+    def extra_users(self, users):
+        return max(0, int(users or 0) - self.included_users)
+
     def monthly_fee(self, users):
-        """Oylik to'lov: max(foydalanuvchilar, kamida) × narx."""
-        return self.price_per_user * max(int(users or 0), self.min_users)
+        """Oylik to'lov: asosiy narx + (foydalanuvchilar − narxga kiradiganlar) × qo'shimcha narx."""
+        return self.base_price + self.extra_users(users) * self.extra_user_price
+
+    def fits(self, users):
+        return not self.max_users or int(users or 0) <= self.max_users
+
+    @classmethod
+    def best_for(cls, users, qs=None):
+        """Foydalanuvchilar soniga sig'adigan eng arzon faol va saytdagi (ochiq) tarif — avtomatik rejim. Yashirin tarif faqat qo'lda biriktiriladi."""
+        plans = [p for p in (qs if qs is not None else cls.objects.filter(is_active=True, is_public=True)) if p.fits(users)]
+        return min(plans, key=lambda p: (p.monthly_fee(users), p.order, p.id), default=None)
 
 
 class Company(models.Model):
@@ -172,7 +187,8 @@ class Company(models.Model):
     trial_ends = models.DateField(null=True, blank=True)
     paid_until = models.DateField(null=True, blank=True)
     max_users = models.PositiveIntegerField(default=0, help_text="0 — cheklanmagan")
-    plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="companies")
+    plan = models.ForeignKey(Plan, null=True, blank=True, on_delete=models.SET_NULL, related_name="companies",
+                             help_text="Bo'sh — avtomatik: faol foydalanuvchilar soniga mos eng arzon tarif")
     platform_note = models.TextField(blank=True, help_text="Platforma admini izohi")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -185,10 +201,16 @@ class Company(models.Model):
         """To'lovga kiradigan foydalanuvchilar: tizimga kira oladigan (faol) loginlar. Login'siz xodimlar kirmaydi."""
         return self.users.filter(is_active=True).count()
 
+    def effective_plan(self, users=None):
+        """Biriktirilgan tarif yoki (bo'sh bo'lsa) foydalanuvchilar soniga mos eng arzon tarif."""
+        if self.plan_id:
+            return self.plan
+        return Plan.best_for(self.active_users if users is None else users)
+
     def monthly_fee(self, users=None):
-        if not self.plan_id:
-            return None
-        return self.plan.monthly_fee(self.active_users if users is None else users)
+        users = self.active_users if users is None else users
+        plan = self.effective_plan(users)
+        return None if plan is None else plan.monthly_fee(users)
 
     def __str__(self):
         return self.name

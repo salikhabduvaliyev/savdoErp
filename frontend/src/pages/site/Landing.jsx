@@ -58,11 +58,16 @@ function Pricing() {
     return ds.size === 1 && [...ds][0] > 0 ? `−${[...ds][0]}%` : null
   }
   const pick = (k) => { setSwap(true); setTimeout(() => { setPeriod(k); setSwap(false) }, 150) }
-  const price = (p) => Number(p.price_per_user) * (1 - discountOf(p, months) / 100)
-  const rows = useMemo(() => (plans || []).map((p) => ({
-    p, over: p.max_users > 0 && users > p.max_users, total: price(p) * Math.max(users, p.min_users),
+  const k = (p) => 1 - discountOf(p, months) / 100
+  // oylik: asosiy narx (N tagacha) + har bir qo'shimcha foydalanuvchi; serverdagi Plan.monthly_fee bilan bir xil
+  const fee = (p, n) => Number(p.base_price) + Math.max(0, n - p.included_users) * Number(p.extra_user_price)
+  const rows = useMemo(() => {
+    const list = (plans || []).map((p) => ({ p, over: p.max_users > 0 && users > p.max_users, total: fee(p, users) * k(p) }))
+    const best = list.filter((r) => !r.over).sort((a, b) => a.total - b.total)[0]
+    return list.map((r) => ({ ...r, best: r === best }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  })), [plans, users, months])
+  }, [plans, users, months])
+  const best = rows.find((r) => r.best)
 
   if (plans === null) return <div className="plans-empty">Narxlar yuklanmoqda…</div>
   if (!plans.length) {
@@ -92,12 +97,15 @@ function Pricing() {
               <h3>{p.name}</h3>
               <p className="who">{p.tagline}</p>
               <div className="price">
-                <b className={swap ? 'swap' : ''}>{sum(price(p))}</b> so&apos;m{d > 0 && <s>{sum(p.price_per_user)}</s>}
-                <small>1 foydalanuvchi uchun, oyiga{d > 0 ? ` · ${months} oyga to'lansa −${d}%` : ''}</small>
+                <b className={swap ? 'swap' : ''}>{sum(Number(p.base_price) * k(p))}</b> so&apos;m{d > 0 && <s>{sum(p.base_price)}</s>}
+                <small>oyiga, {p.included_users} foydalanuvchigacha{d > 0 ? ` · ${months} oyga to'lansa −${d}%` : ''}</small>
               </div>
               <ul className="limits">
-                <li>{p.max_users ? <><b>{p.max_users}</b> foydalanuvchigacha</> : <>Foydalanuvchilar <b>cheklanmagan</b></>}</li>
-                {p.min_users > 1 && <li className="muted">Kamida {p.min_users} foydalanuvchi uchun to&apos;lanadi</li>}
+                <li><b>{p.included_users}</b> foydalanuvchi narxga kiradi</li>
+                {Number(p.extra_user_price) > 0 && (!p.max_users || p.max_users > p.included_users) && (
+                  <li>Har bir qo&apos;shimcha: <b>+{sum(Number(p.extra_user_price) * k(p))}</b> so&apos;m / oy</li>
+                )}
+                <li className="muted">{p.max_users ? `${p.max_users} foydalanuvchigacha` : 'Foydalanuvchilar soni cheklanmagan'}</li>
               </ul>
               <ul className="inc">{(p.features || []).map((f) => <li key={f}>{f}</li>)}</ul>
               <Link className={'btn ' + (p.featured ? 'primary' : 'ghost')} to={`/register?plan=${p.id}`}>Ariza qoldirish</Link>
@@ -112,15 +120,17 @@ function Pricing() {
           <output>{users}</output>
         </label>
         <div className="calc-rows">
-          {rows.map(({ p, over, total }) => (
-            <div key={p.id} className={'calc-row' + (over ? ' over' : '')}>
-              <span>{p.name}{over && ` — ${p.max_users} tagacha`}</span>
+          {rows.map(({ p, over, total, best: on }) => (
+            <div key={p.id} className={'calc-row' + (over ? ' over' : '') + (on ? ' fit' : '')}>
+              <span>{p.name}{over && ` — ${p.max_users} tagacha`}{on && <i className="fit-tag">Sizga mos</i>}</span>
               <b>{over ? '—' : `${sum(total)} so'm / oy`}</b>
             </div>
           ))}
         </div>
+        <p className="sr-only" aria-live="polite">{best ? `${users} foydalanuvchi: ${best.p.name}, ${sum(best.total)} so'm oyiga` : ''}</p>
       </div>
       <p className="muted small-note">
+        Tarif avtomatik: xodim qo&apos;shilsa yoki ketsa, foydalanuvchilar soniga mos eng arzon tarif o&apos;zi olinadi.
         To&apos;lov faqat tizimga kiradigan foydalanuvchilar soniga qarab. Login&apos;siz xodimlar (tabel, ishbay) bepul.
         O&apos;rnatish va o&apos;qitish integrator bilan alohida kelishiladi.
       </p>
@@ -132,7 +142,14 @@ export default function Landing() {
   useTitle('FinoraSystems Akfa ERP — buyurtmadan tannarxgacha, bitta tizimda')
   const root = useRef(null)
   const [scrolled, setScrolled] = useState(false)
+  const [menu, setMenu] = useState(false)
   useReveal(root)
+  useEffect(() => {
+    if (!menu) return undefined
+    const esc = (e) => { if (e.key === 'Escape') setMenu(false) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [menu])
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8)
     on()
@@ -149,16 +166,20 @@ export default function Landing() {
       <header className={scrolled ? 'scrolled' : ''}>
         <div className="wrap">
           <Link className="logo" to="/"><b>F</b><span className="logo-t"><i>FinoraSystems </i>Akfa ERP</span></Link>
-          <nav className="lp-nav" aria-label="Asosiy">
+          <nav id="lp-nav" className={'lp-nav' + (menu ? ' open' : '')} aria-label="Asosiy" onClick={(e) => e.target.closest('a') && setMenu(false)}>
             <a href="#imkoniyatlar">Imkoniyatlar</a>
             <a href="#tannarx">Tannarx</a>
             <a href="#ulanish">Ulanish</a>
             <a href="#narxlar">Narxlar</a>
             <a href="#savollar">Savollar</a>
+            <Link className="nav-login" to="/login">Tizimga kirish</Link>
           </nav>
           <div className="actions">
             <Link className="btn ghost sm" to="/login">Kirish</Link>
             <Link className="btn primary sm" to="/tanishuv"><span className="long">Tizim bilan tanishish</span><span className="short">Tanishuv</span></Link>
+            <button type="button" className="menu-btn" aria-expanded={menu} aria-controls="lp-nav" aria-label={menu ? 'Menyuni yopish' : 'Menyu'} onClick={() => setMenu(!menu)}>
+              <Svg>{menu ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</Svg>
+            </button>
           </div>
         </div>
       </header>
@@ -177,12 +198,12 @@ export default function Landing() {
               <p className="note muted">O&apos;rnatish, ma&apos;lumot ko&apos;chirish va xodimlarni o&apos;qitishni o&apos;zimiz qilamiz · <span className="free">Birinchi oy bepul</span></p>
             </div>
 
-            <div className="preview" aria-label="Tizim ko'rinishi namunasi">
+            <div className="preview" role="img" aria-label="Tizim ko'rinishi namunasi: direktor paneli — tushum, foyda, qarz va buyurtmalar">
               <div className="pv-bar"><i /><i /><i /><span>Direktor paneli</span></div>
               <div className="pv">
                 <div className="pv-side">
                   <div className="logo"><b>F</b>Akfa ERP</div>
-                  {['Dashboard', 'Buyurtmalar', 'Sotuvlar', 'Ishlab chiqarish', 'Ombor', 'Moliya', 'Xodimlar'].map((x, i) => <a key={x} className={i ? '' : 'on'}>{x}</a>)}
+                  {['Dashboard', 'Buyurtmalar', 'Sotuvlar', 'Ishlab chiqarish', 'Ombor', 'Moliya', 'Xodimlar'].map((x, i) => <span key={x} className={i ? '' : 'on'}>{x}</span>)}
                 </div>
                 <div className="pv-main">
                   <div className="pv-head"><h4>Dekabr, 2026</h4><span className="tag b">Bosh ofis</span></div>

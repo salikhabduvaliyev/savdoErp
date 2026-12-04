@@ -340,36 +340,100 @@ class ApiTests(TestCase):
         set_context(None, None)
         self.api = APIClient()
 
-    def test_plans_and_subscription(self):
+    def test_plans_and_auto_pricing(self):
+        from apps.core.models import Plan
         admin = User.objects.create_superuser("plat", "", "x")
+        # migratsiya uchta tarif yaratgan: Oddiy 3 tagacha 449k, Standart 5 ta 499k + 50k, Korporativ 10 ta 699k + 50k
+        oddiy, standart, korp = (Plan.objects.get(name=n) for n in ("Oddiy", "Standart", "Korporativ"))
+        self.assertEqual([int(Plan.best_for(n).monthly_fee(n)) for n in (1, 3, 4, 5, 7, 12)],
+                         [449000, 449000, 499000, 499000, 599000, 799000])
+        self.assertEqual(Plan.best_for(4), standart)
+        self.assertEqual(Plan.best_for(11), korp)
         self.api.force_authenticate(self.owner1)
         self.assertEqual(self.api.post("/api/auth/platform/plans/", {"name": "X"}, format="json").status_code, 403)
         self.api.force_authenticate(admin)
-        r = self.api.post("/api/auth/platform/plans/", {"name": "Biznes", "price_per_user": 100000, "min_users": 3, "max_users": 10,
+        r = self.api.post("/api/auth/platform/plans/", {"name": "Biznes", "base_price": 300000, "included_users": 3,
+                                                        "extra_user_price": 100000, "max_users": 10,
                                                         "features": "Buyurtma\n\n Ombor "}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         plan = r.json()
         self.assertEqual(plan["features"], ["Buyurtma", "Ombor"])
-        self.api.post("/api/auth/platform/plans/", {"name": "Yashirin", "price_per_user": 1, "is_public": False}, format="json")
+        r = self.api.post("/api/auth/platform/plans/", {"name": "Xato", "included_users": 5, "max_users": 3}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.api.post("/api/auth/platform/plans/", {"name": "Yashirin", "base_price": 1, "is_public": False}, format="json")
         # saytda — faqat ochiq tariflar, kirmasdan
         self.api.force_authenticate(None)
-        self.assertEqual([p["name"] for p in self.api.get("/api/core/public/plans/").json()], ["Biznes"])
-        # kompaniyaga biriktirish: chegara tarifdan, oylik = max(faol foydalanuvchi, kamida) × narx
+        public = self.api.get("/api/core/public/plans/").json()
+        self.assertEqual([p["name"] for p in public], ["Biznes", "Oddiy", "Standart", "Korporativ"])  # tartib 0 — birinchi
+        self.assertEqual((public[2]["base_price"], public[2]["included_users"], public[2]["extra_user_price"]), (499000, 5, 50000))
+        # avtomatik (tarif bo'sh): 2 faol foydalanuvchi — ochiq tariflardan eng arzoni
         self.api.force_authenticate(admin)
+        r = self.api.get(f"/api/auth/platform/companies/{self.c1.id}/").json()
+        self.assertEqual((r["plan"], r["plan_name"], r["active_users"], r["monthly_fee"]), (None, "Avtomatik · Biznes", 2, 300000))  # eng arzoni
+        # tarif biriktirish: chegara tarifdan, oylik = asosiy + qo'shimchalar
         r = self.api.patch(f"/api/auth/platform/companies/{self.c1.id}/", {"plan": plan["id"]}, format="json")
-        self.assertEqual(r.json()["max_users"], 10)
-        self.assertEqual(r.json()["active_users"], 2)  # egasi + operator
-        self.assertEqual(r.json()["monthly_fee"], 300000)  # kamida 3 ta
+        self.assertEqual((r.json()["max_users"], r.json()["monthly_fee"], r.json()["plan_name"]), (10, 300000, "Biznes"))
         for i in range(3):
             User.objects.create_user(f"u{i}", password="x", company=self.c1)
         self.assertEqual(self.api.get(f"/api/auth/platform/companies/{self.c1.id}/").json()["monthly_fee"], 500000)
         self.assertEqual(self.api.delete(f"/api/auth/platform/plans/{plan['id']}/").status_code, 400)  # ishlatilgan
-        # kompaniya egasi o'z obunasini ko'radi, oddiy xodim — yo'q
-        self.api.force_authenticate(self.owner1)
-        r = self.api.get("/api/auth/me/subscription/").json()
-        self.assertEqual((r["plan"]["name"], r["active_users"], r["monthly_fee"]), ("Biznes", 5, 500000))
+        r = self.api.patch(f"/api/auth/platform/companies/{self.c1.id}/", {"plan": None}, format="json").json()
+        self.assertEqual((r["max_users"], r["plan_name"], r["monthly_fee"]), (0, "Avtomatik · Standart", 499000))
+
+    def test_billing(self):
+        from apps.billing.models import Invoice
+        admin = User.objects.create_superuser("plat", "", "x")
+        for i in range(4):
+            User.objects.create_user(f"u{i}", password="x", company=self.c1)  # jami 6 faol — Standart: 499k + 50k
+        # oddiy xodim ko'rmaydi
         self.api.force_authenticate(self.op)
-        self.assertEqual(self.api.get("/api/auth/me/subscription/").status_code, 403)
+        self.assertEqual(self.api.get("/api/billing/").status_code, 403)
+        self.api.force_authenticate(self.owner1)
+        r = self.api.get("/api/billing/").json()
+        self.assertEqual((r["auto"], r["active_users"], r["plan"]["name"], r["monthly_fee"]), (True, 6, "Standart", 549000))
+        self.assertEqual(r["quotes"][0], {"months": 1, "discount_pct": 0, "amount": 549000})
+        self.assertEqual(r["next_period_start"], str(self.c1.trial_ends + timedelta(days=1)))  # bepul oy kuymaydi
+        self.assertFalse(any(p["enabled"] for p in r["providers"]))
+        # muddat tugagan (faqat ko'rish) kompaniya ham hisob-faktura ocha oladi
+        Company.objects.filter(pk=self.c1.pk).update(trial_ends=timezone.localdate() - timedelta(days=1))
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
+        self.assertEqual(self.api.post("/api/crm/counterparties/", {"name": "Y"}, format="json").status_code, 402)
+        self.assertEqual(self.api.post("/api/billing/invoices/", {"months": 2}, format="json").status_code, 400)
+        first = self.api.post("/api/billing/invoices/", {"months": 1}, format="json").json()
+        inv = self.api.post("/api/billing/invoices/", {"months": 3}, format="json")
+        self.assertEqual(inv.status_code, 201, inv.content)
+        inv = inv.json()
+        self.assertEqual(Invoice.objects.get(pk=first["id"]).status, "cancelled")  # bitta ochiq hisob-faktura
+        self.assertEqual((inv["plan_name"], inv["users"], inv["status"]), ("Standart", 6, "pending"))
+        self.assertEqual(D(inv["amount"]), D(549000 * 3) * (100 - inv["discount_pct"]) / 100)
+        r = self.api.post(f"/api/billing/invoices/{inv['id']}/checkout/", {"method": "payme"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ulanmagan", str(r.json()))
+        # boshqa kompaniya ko'rmaydi
+        self.api.force_authenticate(self.owner2)
+        self.assertEqual(self.api.post(f"/api/billing/invoices/{inv['id']}/cancel/").status_code, 404)
+        self.assertEqual(self.api.get("/api/billing/invoices/").json(), [])
+        # platforma admini bank o'tkazmasini tasdiqlaydi — obuna bugundan 3 oyga uzayadi, kompaniya qayta yoziladi
+        self.api.force_authenticate(self.owner1)
+        self.assertEqual(self.api.post("/api/billing/platform/invoices/1/mark_paid/").status_code, 403)
+        self.api.force_authenticate(admin)
+        r = self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/", {"method": "bank", "note": "To'lov #12"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["status"], "paid")
+        self.c1.refresh_from_db()
+        today = timezone.localdate()
+        self.assertEqual(self.c1.status, Company.Status.ACTIVE)
+        self.assertEqual(r.json()["period_start"], str(today))
+        self.assertEqual(self.c1.paid_until.month, (today.month + 2) % 12 + 1)
+        self.assertFalse(self.c1.read_only)
+        # takror belgilansa — muddat ikki marta uzaymaydi
+        until = self.c1.paid_until
+        self.api.post(f"/api/billing/platform/invoices/{inv['id']}/mark_paid/", {"method": "bank"}, format="json")
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.paid_until, until)
+        self.api.force_authenticate(self.owner1)
+        self.assertEqual(self.api.post("/api/crm/counterparties/", {"name": "Y"}, format="json").status_code, 201)
+        self.assertEqual(self.api.get("/api/billing/").json()["next_period_start"], str(until + timedelta(days=1)))
 
     def test_tenant_isolation(self):
         self.api.force_authenticate(self.owner1)

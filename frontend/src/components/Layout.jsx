@@ -148,13 +148,15 @@ function UserMenu() {
 }
 
 /* Muddati tugagan kompaniya: doimiy ogohlantirish va amal bajarilganda (402) xabar oynasi */
-function ReadOnlyNotice({ company }) {
+function ReadOnlyNotice({ company, admin }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const on = () => setOpen(true)
     window.addEventListener('erp:expired', on)
     return () => window.removeEventListener('erp:expired', on)
   }, [])
+  const navigate = useNavigate()
+  const goPay = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }
   if (!company?.read_only) return null
   const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Obuna muddati tugagan')
   const when = company.access_until ? ` (${date(company.access_until)})` : ''
@@ -162,27 +164,37 @@ function ReadOnlyNotice({ company }) {
     <>
       <div className="readonly-bar" role="status">
         <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span>
+        {admin ? <a className="readonly-pay" href="/company#tarif" onClick={goPay}>{t("To'lov qilish")}</a> : <span>{t('Kompaniya rahbariga murojaat qiling.')}</span>}
       </div>
       {open && (
         <Modal dialog title={what} onClose={() => setOpen(false)}>
           <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Muddat tugagani uchun hozir faqat ko'rish mumkin.")}</p>
-          <p className="muted">{t("Ishlashni davom ettirish uchun platforma administratori bilan bog'laning. Ma'lumotlaringiz saqlanib turadi.")}</p>
-          <div className="form-actions"><button className="btn primary" autoFocus onClick={() => setOpen(false)}>{t('Tushunarli')}</button></div>
+          <p className="muted">{admin ? t("Ishlashni davom ettirish uchun tarifni to'lang. Ma'lumotlaringiz saqlanib turadi.") : t("Ishlashni davom ettirish uchun kompaniya rahbari tarifni to'lashi kerak. Ma'lumotlaringiz saqlanib turadi.")}</p>
+          <div className="form-actions">
+            <button className={'btn' + (admin ? '' : ' primary')} autoFocus={!admin} onClick={() => setOpen(false)}>{t('Yopish')}</button>
+            {admin && <a className="btn primary" autoFocus href="/company#tarif" onClick={(e) => { setOpen(false); goPay(e) }}>{t("To'lov qilish")}</a>}
+          </div>
         </Modal>
       )}
     </>
   )
 }
 
-function SubscriptionBadge({ company }) {
+/* Muddat ozayganda: rahbar uchun "Kompaniya tarifi"ga havola (to'lov), qolganlarga oddiy belgi */
+function SubscriptionBadge({ company, admin }) {
+  const navigate = useNavigate()
   if (!company || company.read_only) return null
+  let cls, text
   if (company.status === 'trial') {
-    return <span className={'sub-badge ' + (company.days_left <= 3 ? 'warn' : 'trial')} title={t('Sinov muddati')}>{t('Sinov: {n} kun qoldi', { n: company.days_left })}</span>
-  }
-  if (company.status === 'active' && company.days_left <= 7) {
-    return <span className="sub-badge warn">{t('Obuna: {n} kun qoldi', { n: company.days_left })}</span>
-  }
-  return null
+    cls = company.days_left <= 3 ? 'warn' : 'trial'
+    text = t('Sinov: {n} kun qoldi', { n: company.days_left })
+  } else if (company.status === 'active' && company.days_left <= 7) {
+    cls = 'warn'
+    text = t('Obuna: {n} kun qoldi', { n: company.days_left })
+  } else return null
+  if (!admin) return <span className={'sub-badge ' + cls}>{text}</span>
+  const go = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }
+  return <a className={'sub-badge ' + cls} href="/company#tarif" onClick={go} title={t("Kompaniya tarifi va to'lov")}>{text}</a>
 }
 
 export default function Layout({ platform = false }) {
@@ -249,7 +261,7 @@ export default function Layout({ platform = false }) {
           </button>
           <span className="title">{t(current?.label)}</span>
           <span className="spacer" />
-          {!platform && <SubscriptionBadge company={company} />}
+          {!platform && <SubscriptionBadge company={company} admin={user.is_company_admin} />}
           {!platform && branches.length > 1 && (
             <label className="branch-select" title={t("Filial")}>
               <Icon name="branch" size={16} />
@@ -261,7 +273,7 @@ export default function Layout({ platform = false }) {
           )}
           <UserMenu />
         </header>
-        {!platform && <ReadOnlyNotice company={company} />}
+        {!platform && <ReadOnlyNotice company={company} admin={user.is_company_admin} />}
         <main className="page" key={branch /* filial almashsa sahifa qayta yuklanadi */}>
           <Suspense fallback={<div className="empty">{t('Yuklanmoqda…')}</div>}><Outlet /></Suspense>
         </main>

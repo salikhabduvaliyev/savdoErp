@@ -11,12 +11,15 @@ export default function Tour() {
   const loc = useLocation()
   const nav = useNavigate()
   const listRef = useRef(null)
+  const panelRef = useRef(null)
+  const moved = useRef(false)  // foydalanuvchi qadam almashtirdi — fokus yangi panelga (birinchi ochilishda emas)
   const [cur, setCur] = useState(() => Math.min(PANELS.length, Math.max(1, parseInt(loc.hash.slice(1), 10) || 1)) - 1)
   const last = PANELS.length - 1
 
   const go = useCallback((i, scroll = true) => {
     const n = Math.max(0, Math.min(last, i))
     setCur(n)
+    moved.current = true
     window.history.replaceState(null, '', `#${n + 1}`)
     if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [last])
@@ -40,6 +43,10 @@ export default function Tour() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [cur, go])
+
+  useEffect(() => {
+    if (moved.current) panelRef.current?.focus({ preventScroll: true })
+  }, [cur])
 
   // tor ekranda qadamlar gorizontal ro'yxat — joriy qadam ko'rinib tursin (sahifa emas, faqat ro'yxat suriladi)
   useEffect(() => {
@@ -95,13 +102,14 @@ export default function Tour() {
           <div className="progress" aria-hidden="true"><i style={{ width: `${((cur + 1) / PANELS.length) * 100}%` }} /></div>
           {/* key — qadam almashganda panel qayta chiziladi va animatsiya boshidan o'ynaydi */}
           {/* statik maket mazmuni (tourPanels.js) — foydalanuvchi kiritmaydi */}
-          <section key={cur} className="panel on" aria-live="polite" onClick={onPanelClick} dangerouslySetInnerHTML={{ __html: p.html }} />
+          <p className="sr-only" aria-live="polite">{`Qadam ${cur + 1} / ${PANELS.length}: ${p.title}`}</p>
+          <section key={cur} ref={panelRef} tabIndex={-1} className="panel on" aria-label={`Qadam ${cur + 1}: ${p.title}`} onClick={onPanelClick} dangerouslySetInnerHTML={{ __html: p.html }} />
           <div className="nav">
             <button type="button" className="btn" disabled={cur === 0} onClick={() => go(cur - 1)}>← Oldingi</button>
             <span className="hint muted"><kbd>←</kbd> <kbd>→</kbd> bilan ham o&apos;tish mumkin</span>
-            <button type="button" className="btn primary" disabled={cur === last} onClick={() => go(cur + 1)}>
-              {cur === last - 1 ? "Natijani ko'rish →" : 'Keyingi →'}
-            </button>
+            {cur === last
+              ? <Link className="btn primary" to="/register">Ariza qoldirish →</Link>
+              : <button type="button" className="btn primary" onClick={() => go(cur + 1)}>{cur === last - 1 ? "Natijani ko'rish →" : 'Keyingi →'}</button>}
           </div>
         </main>
       </div>

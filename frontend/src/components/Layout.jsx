@@ -219,7 +219,7 @@ export default function Layout({ platform = false }) {
     <div className={'shell' + (collapsed ? ' collapsed' : '') + (mobileOpen ? ' mobile-open' : '')}>
       <aside className="sidebar">
         <div className="sb-brand">
-          {company?.logo ? <img src={company.logo} alt="" /> : <span className="sb-logo">{(company?.name || 'A')[0]}</span>}
+          {company?.logo ? <img src={company.logo} alt="" /> : <span className="sb-logo">{platform ? 'F' : (company?.name || 'F')[0]}</span>}
           <span className="sb-name">{platform ? 'FinoraSystems Akfa ERP · Platforma' : company?.name || 'FinoraSystems Akfa ERP'}</span>
         </div>
         <nav className="sb-nav">

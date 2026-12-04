@@ -388,7 +388,7 @@ def _clean_holidays(rows):
 @permission_classes([AllowAny])
 def public_info(request):
     """Login sahifasi uchun (tizimga kirmasdan)."""
-    return Response({"name": "Akfa ERP", "trial_days": Company.TRIAL_DAYS})
+    return Response({"name": "FinoraSystems Akfa ERP", "trial_days": Company.TRIAL_DAYS})
 
 
 @api_view(["GET"])

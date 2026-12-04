@@ -28,7 +28,7 @@ export function setLang(code) {
 }
 
 // ---------------------------------------------------------------- lotin → kirill
-const KEEP = new Set(['USD', 'KPI', 'PDF', 'CBU', 'SMS', 'API', 'ERP', 'Akfa', 'MoySklad', 'Excel', 'Django', 'ID', 'MChJ', 'URL', 'RAL'])
+const KEEP = new Set(['USD', 'KPI', 'PDF', 'CBU', 'SMS', 'API', 'ERP', 'Akfa', 'FinoraSystems', 'MoySklad', 'Excel', 'Django', 'ID', 'MChJ', 'URL', 'RAL'])
 const APOS = "['ʻʼ‘’`]"
 const MULTI = [
   [new RegExp(`o${APOS}`, 'g'), 'ў'], [new RegExp(`O${APOS}`, 'g'), 'Ў'],

@@ -220,7 +220,7 @@ export default function Layout({ platform = false }) {
       <aside className="sidebar">
         <div className="sb-brand">
           {company?.logo ? <img src={company.logo} alt="" /> : <span className="sb-logo">{(company?.name || 'A')[0]}</span>}
-          <span className="sb-name">{platform ? 'Akfa ERP · Platforma' : company?.name || 'Akfa ERP'}</span>
+          <span className="sb-name">{platform ? 'FinoraSystems Akfa ERP · Platforma' : company?.name || 'FinoraSystems Akfa ERP'}</span>
         </div>
         <nav className="sb-nav">
           {nav.map((g) => {
@@ -239,7 +239,7 @@ export default function Layout({ platform = false }) {
             )
           })}
         </nav>
-        <div className="sb-foot"><span className="sb-foot-name">FinoraSystems ERP</span><span className="sb-foot-by">Abduvaliyev Salohiddin</span></div>
+        <div className="sb-foot"><span className="sb-foot-name">FinoraSystems Akfa ERP</span><span className="sb-foot-by">Abduvaliyev Salohiddin</span></div>
       </aside>
       <div className="sb-backdrop" onClick={() => setMobileOpen(false)} />
       <div className="main">

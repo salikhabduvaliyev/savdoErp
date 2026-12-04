@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from .models import Branch, Company, ExchangeRate, SystemSettings
 
-admin.site.site_header = "Akfa ERP — platforma"
+admin.site.site_header = "FinoraSystems Akfa ERP — platforma"
 
 
 @admin.register(Company)

@@ -8,7 +8,7 @@ export function AuthHero() {
   return (
     <div className="hero">
       <div style={{ fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span className="sb-logo">A</span> Akfa ERP
+        <span className="sb-logo">A</span> FinoraSystems Akfa ERP
       </div>
       <div>
         <h1>{t("Buyurtmadan tannarxgacha — bitta tizimda")}</h1>
@@ -19,7 +19,7 @@ export function AuthHero() {
           <li>{t("14 kun bepul sinov")}</li>
         </ul>
       </div>
-      <div style={{ fontSize: 12, opacity: 0.6 }}>{t("© Akfa ERP")}</div>
+      <div style={{ fontSize: 12, opacity: 0.6 }}>{t("© FinoraSystems Akfa ERP")}</div>
     </div>
   )
 }

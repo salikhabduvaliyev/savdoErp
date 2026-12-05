@@ -1433,3 +1433,19 @@ tr.cf-idle td.green, tr.cf-idle td.red, tr.cf-idle td.bold { color: var(--muted)
 /* Tablar orasidagi ajratuvchi (kundalik ish | ma'lumotnomalar) */
 .tabs .tab-sep { flex: none; width: 1px; align-self: center; height: 18px; margin: 0 8px; background: var(--border-strong); }
 input.cell.bold { font-weight: 700; }
+
+/* Mobil ilova: kirish sahifasidagi qator (faqat Android), profildagi karta va QR */
+.app-banner { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 420px; padding: 12px 14px; border-radius: 14px; background: var(--primary-soft); border: 1px solid var(--primary-ring); color: var(--text); text-decoration: none; }
+.app-banner-ic { flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--primary); color: #fff; display: grid; place-items: center; }
+.app-banner-t { flex: 1; min-width: 0; display: grid; }
+.app-banner-t small { color: var(--muted); font-size: 12px; }
+.app-banner-go { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--primary); font-size: 14px; }
+.profile-side { display: grid; gap: 12px; }
+.profile-side > .card + .card { margin-top: 0; }
+.app-card { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.app-card h2 { display: flex; align-items: center; gap: 8px; }
+.app-card-qr { display: grid; gap: 12px; justify-items: start; }
+.app-qr { background: #fff; padding: 6px; border-radius: 10px; border: 1px solid var(--border); box-sizing: content-box; }
+.app-qr svg { display: block; width: 100%; height: 100%; }
+.app-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.app-link code { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); word-break: break-all; }

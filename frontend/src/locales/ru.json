@@ -2325,5 +2325,15 @@
   "To'langach": "После оплаты",
   "{p} tarifi · {n} ta qo'shimcha o'rin kuchga kiradi": "Вступит в силу тариф {p} · доп. мест: {n}",
   "Hozir avtomatik rejim: {n} ta o'ringacha ishlaysiz. Ko'proq foydalanuvchi kerak bo'lsa, pastda qo'shimcha o'rin yoki kattaroq tarif sotib oling.": "Сейчас автоматический режим: до {n} мест. Если нужно больше пользователей, купите ниже дополнительные места или тариф больше.",
-  "Hozir shu tarifda ishlayapsiz (avtomatik). Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.": "Сейчас вы работаете на этом тарифе (автоматически). Если закрепить — останетесь на нём и будете сами управлять местами."
+  "Hozir shu tarifda ishlayapsiz (avtomatik). Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.": "Сейчас вы работаете на этом тарифе (автоматически). Если закрепить — останетесь на нём и будете сами управлять местами.",
+  "Android": "Android",
+  "versiya {v}": "версия {v}",
+  "Ilovani yuklab olish uchun QR-kod": "QR-код для скачивания приложения",
+  "Telefon uchun ilova bor": "Есть приложение для телефона",
+  "Havola nusxalandi": "Ссылка скопирована",
+  "Mobil ilova": "Мобильное приложение",
+  "Topshiriqlar, buyurtmalar, to'lov qabul qilish, ombor qoldig'i va ishbay — telefonda. Login va parol saytdagi bilan bir xil.": "Задания, заказы, приём оплаты, остатки склада и сдельная оплата — в телефоне. Логин и пароль те же, что на сайте.",
+  "Hozircha faqat Android telefonlar uchun.": "Пока только для телефонов Android.",
+  "Telefon kamerasi bilan skanerlang": "Отсканируйте камерой телефона",
+  "Yoki shu havolani xodimlarga Telegramda yuboring:": "Или отправьте эту ссылку сотрудникам в Telegram:"
 }

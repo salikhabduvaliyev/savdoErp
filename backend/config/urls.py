@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, Http404
+from django.shortcuts import redirect
 from django.urls import include, path, re_path
 from django.views.static import serve
 
@@ -34,7 +35,15 @@ def download(request, name):
     return resp
 
 
+def app_link(request):
+    """Doimiy qisqa manzil /app — eng oxirgi APK. Xodimlarga Telegramda shu yuboriladi; APK yo'q bo'lsa — bosh sahifa."""
+    from apps.core.views import MOBILE_APK
+
+    return redirect(f"/download/{MOBILE_APK}" if (settings.DOWNLOADS_DIR / MOBILE_APK).is_file() else "/")
+
+
 urlpatterns = [
+    re_path(r"^app/?$", app_link),
     re_path(r"^download/(?P<name>[\w.-]+\.apk)$", download),
     path("admin/", admin.site.urls),
     path("api/auth/", include("apps.accounts.urls")),

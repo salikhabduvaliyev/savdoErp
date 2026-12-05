@@ -4,6 +4,7 @@ import { errorText } from '../api'
 import { useAuth } from '../auth'
 import { t } from '../i18n'
 import Icon from '../components/Icon'
+import { MobileAppBanner } from '../components/MobileApp'
 
 export function AuthHero() {
   return (
@@ -76,6 +77,7 @@ export default function Login() {
       <AuthHero />
       <div className="side">
         <AuthTop />
+        <MobileAppBanner />
         <form className="box" onSubmit={submit} noValidate>
           <h1 style={{ fontSize: 24 }}>{t("Tizimga kirish")}</h1>
           <p className="muted" style={{ marginTop: 4 }}>{t("Login va parolingizni kiriting")}</p>

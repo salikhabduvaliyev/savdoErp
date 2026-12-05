@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api'
 import Icon from '../../components/Icon'
+import { AppQr, appLink, isAndroid, isPhone, useMobileApp } from '../../components/MobileApp'
 import { Count, spaced, useReveal, useTitle } from './motion'
 import './landing.css'
 
@@ -136,6 +137,37 @@ function Pricing() {
         O&apos;rnatish va o&apos;qitish integrator bilan alohida kelishiladi.
       </p>
     </div>
+  )
+}
+
+/* Mobil ilova: faqat APK serverda bo'lsa ko'rinadi. Kompyuterda — QR, Android'da — yuklash tugmasi */
+function MobileApp() {
+  const info = useMobileApp()
+  const ref = useRef(null)
+  useReveal(ref, [info]) // blok API javobidan keyin paydo bo'ladi — animatsiya kuzatuvi shunda yoqiladi
+  if (!info) return null
+  return (
+    <section className="block" id="ilova" ref={ref}>
+      <div className="wrap split">
+        <div className="rv">
+          <div className="eyebrow">Mobil ilova</div>
+          <h2 style={{ fontSize: 38, fontWeight: 800, marginTop: 10 }}>Sex va montajdagi xodimlar — telefonda</h2>
+          <p style={{ fontSize: 17, color: 'var(--text-2)', marginTop: 14 }}>Usta topshirig&apos;ini telefondan bajarilgan deb belgilaydi, menejer mijozdan to&apos;lovni joyida qabul qiladi. Login va parol saytdagi bilan bir xil.</p>
+          <ul className="checks">
+            {["Topshiriqlar: boshlash, to'xtatish, bajarildi", "Buyurtmalar, qarz va to'lov qabul qilish", "Ombor qoldig'i va ishbay haqi"].map((x) => <li key={x}><Check />{x}</li>)}
+          </ul>
+          {isAndroid() && <a className="btn primary" href={info.url} style={{ marginTop: 22 }}><Icon name="download" />Ilovani yuklab olish</a>}
+          <p className="muted" style={{ marginTop: 12, fontSize: 14 }}>Android · versiya {info.version} · {String(info.size_mb).replace('.', ',')} MB{isPhone() && !isAndroid() ? " · iPhone uchun hozircha yo'q" : ''}</p>
+        </div>
+        {!isPhone() && (
+          <div className="app-qr-box rv" style={{ '--d': '.12s' }}>
+            <AppQr text={appLink(info)} size={176} />
+            <b>Telefon kamerasi bilan skanerlang</b>
+            <span>yoki telefonda oching:<br /><b className="app-qr-link">{appLink(info).replace(/^https?:\/\//, '')}</b></span>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -299,6 +331,8 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <MobileApp />
 
         <section className="block alt" id="narxlar">
           <div className="wrap">

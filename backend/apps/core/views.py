@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import ProtectedError
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action, api_view, parser_classes, permission_classes
@@ -389,6 +390,32 @@ def _clean_holidays(rows):
 def public_info(request):
     """Login sahifasi uchun (tizimga kirmasdan)."""
     return Response({"name": "FinoraSystems Akfa ERP", "trial_days": Company.TRIAL_DAYS})
+
+
+MOBILE_APK = "akfa-erp.apk"
+
+
+def mobile_app_info():
+    """Mobil ilova (Android): APK serverda bormi (backend/downloads/), versiyasi (repodagi mobile-config.json) va hajmi.
+    APK yo'q bo'lsa — saytda yuklash tugmalari ko'rinmaydi (mavjud bo'lmagan narsa va'da qilinmaydi)."""
+    import json
+
+    f = settings.DOWNLOADS_DIR / MOBILE_APK
+    if not f.is_file():
+        return {"available": False}
+    try:
+        cfg = json.loads(settings.MOBILE_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cfg = {}
+    return {"available": True, "version": cfg.get("latest_version") or "", "size_mb": round(f.stat().st_size / 1048576, 1),
+            "url": "/app", "notes": cfg.get("notes") or ""}
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def public_mobile_app(request):
+    """Saytdagi "Mobil ilova" bloklari uchun (tizimga kirmasdan)."""
+    return Response(mobile_app_info())
 
 
 PUBLIC_PLAN_FIELDS = ("id", "name", "tagline", "base_price", "included_users", "extra_user_price", "max_users", "features",

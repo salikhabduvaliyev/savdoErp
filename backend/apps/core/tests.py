@@ -3341,6 +3341,28 @@ class MobileDownloadTests(TestCase):
                 self.assertNotEqual(self.client.get("/download/secret.txt").get("Content-Type"), "text/plain")
                 self.assertEqual(self.client.get("/download/..%2Fsecret.apk").status_code, 404)
 
+    def test_site_blocks_and_short_link(self):
+        """Saytdagi bloklar: APK bo'lsa — versiya va hajm, /app eng oxirgi APK'ga; APK yo'q bo'lsa — blok yo'q, /app bosh sahifaga."""
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "mobile-config.json"
+            cfg.write_text(json.dumps({"latest_version": "1.2.0", "notes": "Yangi"}), encoding="utf-8")
+            with override_settings(DOWNLOADS_DIR=Path(d), MOBILE_CONFIG=cfg):
+                self.assertEqual(self.client.get("/api/core/public/mobile-app/").json(), {"available": False})
+                r = self.client.get("/app")
+                self.assertEqual((r.status_code, r["Location"]), (302, "/"))
+                (Path(d) / "akfa-erp.apk").write_bytes(b"x" * 1048576 * 2)
+                j = self.client.get("/api/core/public/mobile-app/").json()
+                self.assertEqual((j["available"], j["version"], j["size_mb"], j["url"]), (True, "1.2.0", 2.0, "/app"))
+                for u in ("/app", "/app/"):
+                    r = self.client.get(u)
+                    self.assertEqual((r.status_code, r["Location"]), (302, "/download/akfa-erp.apk"))
+
 
 class ProtectedFilesTests(Base):
     """Fayl faqat imzoli havola bilan ochiladi; xavfli turdagi fayl yuklanmaydi."""
@@ -3998,7 +4020,7 @@ class AccessTreeTests(Base):
                 "APIRootView",
                 # tarif va to'lov: platforma admini (IsPlatformAdmin), kompaniya egasi/Direktor (BillingAdmin — muddat tugaganda ham
                 # to'lay olishi uchun), ochiq sayt narxlari va to'lov tizimlari webhooklari (o'z imzosi bilan tekshiriladi)
-                "PlanViewSet", "public_plans", "summary", "change_plan", "history", "platform_balance", "CompanyInvoiceViewSet",
+                "PlanViewSet", "public_plans", "public_mobile_app", "summary", "change_plan", "history", "platform_balance", "CompanyInvoiceViewSet",
                 "PlatformInvoiceViewSet", "payme_webhook", "click_webhook"}
         seen = 0
         for route, view in walk(get_resolver().url_patterns):

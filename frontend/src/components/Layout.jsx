@@ -7,6 +7,7 @@ import { getLang, LANGS, setLang, t } from '../i18n'
 import { getTheme, setTheme } from '../theme'
 import Icon from './Icon'
 import ErrorBoundary from './ErrorBoundary'
+import { useMobileApp } from './MobileApp'
 import { Field, Modal, toast } from './ui'
 
 // Bitta navigatsiya hamma sahifada; ko'rinishi rol huquqlariga bog'liq.
@@ -103,6 +104,7 @@ function UserMenu() {
   const [open, setOpen] = useState(false)
   const [pw, setPw] = useState(false)
   const nav = useNavigate()
+  const mobileApp = useMobileApp()
   const ref = useRef(null)
   useEffect(() => {
     const h = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false)
@@ -137,6 +139,7 @@ function UserMenu() {
           </div>
           <hr />
           {user.company && <button onClick={() => { setOpen(false); nav('/profile') }}><Icon name="user" size={16} /> {t('Mening profilim')}</button>}
+          {user.company && mobileApp && <button onClick={() => { setOpen(false); nav('/profile#mobil') }}><Icon name="smartphone" size={16} /> {t('Mobil ilova')}</button>}
           <button onClick={() => { setOpen(false); setPw(true) }}><Icon name="key" size={16} /> {t("Parolni o'zgartirish")}</button>
           {user.is_platform_admin && <a href="/admin/" target="_blank" rel="noreferrer"><Icon name="platform" size={16} /> {t("Django admin")}</a>}
           <hr />

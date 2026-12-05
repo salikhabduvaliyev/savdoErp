@@ -7,6 +7,7 @@ import { dateTime } from '../../format'
 import { t } from '../../i18n'
 import { GuardBox } from '../../components/LeaveGuard'
 import Icon from '../../components/Icon'
+import { MobileAppCard } from '../../components/MobileApp'
 
 export function Avatar({ user, size = 36 }) {
   const name = user?.employee?.full_name || user?.full_name || user?.username || '?'
@@ -53,6 +54,7 @@ export function MyProfile() {
     <>
       <div className="page-head"><div><h1>{t('Mening profilim')}</h1><div className="page-sub">{t("Shaxsiy ma'lumotlar, rasm va parol")}</div></div></div>
       <div className="profile-grid">
+        <div className="profile-side">
         <div className="card profile-card">
           <div className="profile-avatar"><Avatar user={user} size={112} /></div>
           <div className="bold" style={{ fontSize: 17 }}>{user.full_name}</div>
@@ -63,6 +65,8 @@ export function MyProfile() {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files[0])} />
           </div>
           <div className="muted small">{t('JPG yoki PNG, 3 MB gacha')}</div>
+        </div>
+        <MobileAppCard />
         </div>
         <div>
           <GuardBox as="form" className="card" onSubmit={save}>

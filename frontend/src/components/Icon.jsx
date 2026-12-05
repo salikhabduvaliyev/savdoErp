@@ -5,7 +5,7 @@ import {
   Plus, Printer, ReceiptText, RefreshCw, Save, Search, Server, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal,
   Trash2, TriangleAlert, Truck, Upload, User, Users, UsersRound, Wallet, Warehouse, X,
   ArrowRight, Ban, CircleCheck, CircleHelp, Compass, CreditCard, ExternalLink, FileText, Gift, History, Landmark, Layers, LogIn,
-  Mail, Phone, Rocket, Sparkles, Tags, Timer, UserPlus, Zap,
+  Mail, Phone, Rocket, Smartphone, Sparkles, Tags, Timer, UserPlus, Zap,
 } from 'lucide-react'
 import { t } from '../i18n'
 
@@ -84,6 +84,7 @@ const ICONS = {
   zap: Zap,
   mail: Mail,
   phone: Phone,
+  smartphone: Smartphone,
   'user-plus': UserPlus,
 }
 

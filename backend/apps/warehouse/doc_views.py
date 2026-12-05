@@ -145,6 +145,7 @@ class StockDocSerializer(StockDocListSerializer):
             else:
                 doc.posted = want_post
                 doc.save(update_fields=["posted"])
+        doc.refresh_from_db()  # post_doc boshqa nusxani o'zgartiradi — javobda "posted" haqiqiy holatda bo'lsin
         return doc
 
     @transaction.atomic
@@ -169,6 +170,7 @@ class StockDocSerializer(StockDocListSerializer):
         elif want_post is not None:
             doc.posted = want_post
             doc.save(update_fields=["posted"])
+        doc.refresh_from_db()  # javobda "posted" haqiqiy holatda bo'lsin (post_doc boshqa nusxani o'zgartiradi)
         return doc
 
 

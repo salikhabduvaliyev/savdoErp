@@ -760,6 +760,17 @@ class StockDocTests(TestCase):
         self.assertIn(r.status_code, (200, 201), r.content)
         return r.json()
 
+    def test_response_shows_real_posted_state(self):
+        """Yaratish va qoralamani o'tkazish javobida "posted" — haqiqiy holat (mobil ilova xabari shunga qaraydi)."""
+        d = self.doc("enter", [{"material": self.m.id, "qty": "3", "price": "100"}], posted=True)
+        self.assertTrue(d["posted"])
+        draft = self.doc("enter", [{"material": self.m.id, "qty": "2", "price": "100"}], posted=False)
+        self.assertFalse(draft["posted"])
+        r = self.api.patch(f"/api/warehouse/docs/{draft['id']}/?type=enter", {"posted": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["posted"])
+        self.assertEqual(self.stock()[0], D("5"))
+
     def test_company_base_currency(self):
         cur = {c["code"]: c for c in self.api.get("/api/core/currencies/").json()}
         self.assertTrue(cur["UZS"]["is_base"])

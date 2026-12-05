@@ -2,6 +2,7 @@
 import api from '../api'
 import { money, price, qty, dateTime } from '../format'
 import { t } from '../i18n'
+import { toast } from './ui'
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -16,7 +17,7 @@ const BASE_CSS = `
 
 export function openPrint(title, body, css = BASE_CSS, autoPrint = true) {
   const w = window.open('', '_blank', 'width=900,height=1000')
-  if (!w) { alert(t("Brauzer yangi oynani blokladi — ruxsat bering")); return }
+  if (!w) { toast(t("Brauzer yangi oynani blokladi — manzil satridagi belgidan bu sayt uchun qalqib chiquvchi oynalarga ruxsat bering"), true); return }
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>
     <div class="noprint" style="margin-bottom:12px"><button onclick="window.print()">🖨 ${esc(t('Chop etish'))}</button></div>${body}</body></html>`)
   w.document.close()

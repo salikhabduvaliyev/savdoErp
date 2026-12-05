@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, X } from 'lucide-react'
 import api, { errorText } from '../api'
@@ -180,11 +180,15 @@ function DialogBox({ title, onClose, children, wide }) {
   )
 }
 
+/** Yorliq + maydon. Yorliq maydonga bog'lanadi (htmlFor/id): bosilganda maydonga o'tadi, ekran o'quvchi nomini o'qiydi */
 export function Field({ label, children, full }) {
+  const auto = useId()
+  const one = Children.count(children) === 1 && isValidElement(children) ? children : null
+  const id = one ? one.props.id || auto : undefined
   return (
     <div className={'field' + (full ? ' full' : '')}>
-      <label>{t(label)}</label>
-      {children}
+      <label htmlFor={id}>{t(label)}</label>
+      {one ? cloneElement(one, { id }) : children}
     </div>
   )
 }

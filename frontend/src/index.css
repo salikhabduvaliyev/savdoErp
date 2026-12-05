@@ -1408,3 +1408,20 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 .stepper output { min-width: 34px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .plan-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 700px) { .plan-balance { text-align: left; } }
+
+/* Pul oqimi: harakatsiz kunlar */
+tr.cf-idle td { color: var(--muted); }
+tr.cf-idle td.green, tr.cf-idle td.red, tr.cf-idle td.bold { color: var(--muted); font-weight: 400; }
+
+/* Kartochkadagi katta summa (nbsp bilan, bo'linmaydi) tor ekranda chiqib ketmasin: shrift kartochka kengligiga moslashadi */
+.stat.card { container-type: inline-size; min-width: 0; }
+.stat .value { font-size: clamp(13px, 10cqi, 21px); }
+.stats-compact .stat .value { font-size: clamp(13px, 10cqi, 18px); }
+.stat .value + .value { font-size: clamp(12px, 8cqi, 17px); }
+/* Oylik grafik tor ekranda: 12 ustun sig'sin, oy nomi qisqa ko'rinsin */
+.bar-labels div { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; text-align: center; }
+@media (max-width: 600px) {
+  .bars, .bar-labels { gap: 5px; }
+  .bars .grp { gap: 2px; }
+  .bar-labels { font-size: 10px; }
+}

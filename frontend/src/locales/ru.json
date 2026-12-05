@@ -2305,5 +2305,9 @@
   "{n} ta o'rinni kamaytirish": "Уменьшить на {n} мест",
   "O'rinlar darhol qo'shiladi va yangi login yaratish mumkin bo'ladi; ertadan boshlab balansdan yangi narx bo'yicha yechiladi.": "Места добавляются сразу, можно создавать новые логины; с завтрашнего дня с баланса списывается по новой цене.",
   "Kamaytirish keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.": "Уменьшение вступит в силу с 1-го числа следующего месяца — оплаченное за этот месяц не сгорает.",
-  "Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarifni va qo'shimcha foydalanuvchilarni o'zingiz tanlashingiz mumkin.": "Сейчас автоматический режим: берётся самый дешёвый тариф под число пользователей. Ниже можно самостоятельно выбрать тариф и доп. пользователей."
+  "Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarifni va qo'shimcha foydalanuvchilarni o'zingiz tanlashingiz mumkin.": "Сейчас автоматический режим: берётся самый дешёвый тариф под число пользователей. Ниже можно самостоятельно выбрать тариф и доп. пользователей.",
+  "Sahifani ochib bo'lmadi": "Не удалось открыть страницу",
+  "Kutilmagan xato yuz berdi. Kiritilgan ma'lumotlaringiz serverda saqlangan bo'lsa, ular joyida. Sahifani qayta yuklab ko'ring; xato takrorlansa, qaysi amalda chiqqanini integratorga ayting.": "Произошла непредвиденная ошибка. Если ваши данные были сохранены на сервере, они на месте. Перезагрузите страницу; если ошибка повторится, сообщите интегратору, при каком действии она появилась.",
+  "Qayta yuklash": "Перезагрузить",
+  "Brauzer yangi oynani blokladi — manzil satridagi belgidan bu sayt uchun qalqib chiquvchi oynalarga ruxsat bering": "Браузер заблокировал новое окно — разрешите всплывающие окна для этого сайта через значок в адресной строке"
 }

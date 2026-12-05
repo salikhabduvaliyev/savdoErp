@@ -330,6 +330,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
         showPrice={cfg.price} showDiscount={cfg.discount !== false}
         qtyLabel={cfg.inventory ? 'Haqiqiy' : 'Miqdor'} stockLabel={cfg.inventory ? 'Hisobda' : 'Qoldiq'}
         warnShort={!!cfg.short}
+        merge={!!cfg.inventory}
         extraCols={cfg.inventory ? {
           head: <><th className="num" style={{ width: 100 }} title={t('Buyurtmalar uchun band qilingan (rezerv)')}>{t('Rezervda')}</th><th className="num" style={{ width: 100 }}>{t('Farq')}</th></>,
           cell: (l) => {

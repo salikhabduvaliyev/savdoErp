@@ -86,6 +86,8 @@ function CashFlow() {
   const accounts = useFetch('/finance/accounts/')
   const { data, error } = useFetch('/finance/cash-flow/', { ...period, group, account: account || undefined })
   const label = (r) => (group === 'month' ? monthLabel(r.month) : date(r.key))
+  // harakatsiz kun — qoldiq ko'rinadi, qator xiraroq
+  const idle = (r) => ![r.in, r.out].some((bag) => Object.values(bag || {}).some((v) => Number(v)))
   return (
     <>
       <div className="filter-panel card">
@@ -114,7 +116,7 @@ function CashFlow() {
             <tbody>
               <tr className="muted"><td>{tr('Davr boshidagi qoldiq')} ({date(data.date_from)})</td><td /><td /><td /><td className="num bold"><MoneyBag bag={data.opening} /></td></tr>
               {data.rows.map((r) => (
-                <tr key={r.key}>
+                <tr key={r.key} className={idle(r) ? 'cf-idle' : undefined}>
                   <td>{label(r)}</td>
                   <td className="num green"><MoneyBag bag={r.in} /></td>
                   <td className="num red"><MoneyBag bag={r.out} /></td>

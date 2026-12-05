@@ -226,7 +226,7 @@ export function ProductPicker({ onPick, onClose, params }) {
  * priceOf(p) → { price, src } (currency.jsx: priced) yoki oddiy son
  */
 export function Positions({ lines, setLines, currency, priceOf, readOnly, showStock = true, extraRows, searchParams,
-  showPrice = true, showDiscount = true, qtyLabel = 'Miqdor', stockLabel = 'Qoldiq', stockOf, warnShort = true, extraCols }) {
+  showPrice = true, showDiscount = true, qtyLabel = 'Miqdor', stockLabel = 'Qoldiq', stockOf, warnShort = true, extraCols, merge = false }) {
   const [picker, setPicker] = useState(false)
   const set = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const box = useRef(null)
@@ -234,7 +234,8 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
   const add = (p, n = 1) => {
     const key = newKey()
     setLines((ls) => {
-      const same = ls.find((l) => l.product && String(l.product) === String(p.id))
+      // bitta tovar bir necha pozitsiya bo'lishi mumkin (har xil narx/chegirma); merge — faqat inventarizatsiyada (bitta tovar = bitta qator)
+      const same = merge && ls.find((l) => l.product && String(l.product) === String(p.id))
       focusKey.current = same ? same.key : key
       if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + n) } : l))
       const auto = priceOf ? priceOf(p) : ''
@@ -254,21 +255,23 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
     if (el) { el.focus(); el.select() }
   }, [lines])
   const cells = (tr) => [...(tr?.querySelectorAll('input.cell:not([disabled]):not([readonly]), select.cell:not([disabled])') || [])]
-  // Enter — qatordagi keyingi katak, oxirgisidan — qidiruvga (keyingi tovar); ↑/↓ — shu ustunda qo'shni qator
+  // Enter / ↓ — shu ustunda keyingi qator (Excel kabi), oxirgi qatordan — qidiruvga (keyingi tovar); Shift+Enter / ↑ — yuqoridagi qator.
+  // O'ngga o'tish — Tab.
   const onCellKey = (e) => {
     const el = e.target
     if (!el.classList?.contains('cell') || e.altKey || e.ctrlKey || e.metaKey) return
     const tr = el.closest('tr')
     const row = cells(tr)
     const i = row.indexOf(el)
-    if (e.key === 'Enter') {
+    const up = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey)
+    const down = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey)
+    if (!up && !down) return
+    if (e.key !== 'Enter' && el.tagName !== 'INPUT') return // ro'yxatda ↑/↓ o'z ishini qiladi
+    const sib = down ? tr.nextElementSibling : tr.previousElementSibling
+    const target = cells(sib)[i]
+    if (target) { e.preventDefault(); target.focus(); target.select?.() } else if (e.key === 'Enter') {
       e.preventDefault()
-      const next = e.shiftKey ? row[i - 1] : row[i + 1]
-      if (next) { next.focus(); next.select?.() } else if (!e.shiftKey) box.current?.querySelector('.psearch input')?.focus()
-    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && el.tagName === 'INPUT') {
-      const sib = e.key === 'ArrowDown' ? tr.nextElementSibling : tr.previousElementSibling
-      const target = cells(sib)[i]
-      if (target) { e.preventDefault(); target.focus(); target.select?.() }
+      if (down) box.current?.querySelector('.psearch input')?.focus()
     }
   }
   const onCellFocus = (e) => { if (e.target.tagName === 'INPUT' && e.target.classList.contains('cell')) e.target.select() }

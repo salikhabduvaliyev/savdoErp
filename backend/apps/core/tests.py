@@ -146,7 +146,10 @@ class NewFeatureRules(Base):
                                    date=T - timedelta(days=1), client=self.client_obj)
         r = cash_flow(T - timedelta(days=3), T, account=acc.id)
         self.assertEqual(D(r["opening"]["UZS"]), D("1500"))
-        self.assertEqual([x["key"] for x in r["rows"]], [str(T - timedelta(days=2)), str(T - timedelta(days=1))])
+        # harakatsiz kunlar ham chiqadi (qoldiq bilan)
+        self.assertEqual([x["key"] for x in r["rows"]], [str(T - timedelta(days=i)) for i in (3, 2, 1, 0)])
+        self.assertFalse(any(D(v) for v in r["rows"][0]["in"].values()))
+        self.assertEqual([D(x["balance"]["UZS"]) for x in r["rows"]], [D("1500"), D("1800"), D("2000"), D("2000")])
         self.assertEqual(D(r["closing"]["UZS"]), D("2000"))
 
 

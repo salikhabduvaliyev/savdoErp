@@ -55,7 +55,7 @@ function usePopupPos(anchor, open) {
   return pos
 }
 
-export function DateInput({ value, onChange, time = false, disabled, className = '', placeholder, name, required, style, title }) {
+export function DateInput({ value, onChange, time = false, disabled, className = '', placeholder, name, required, style, title, id, 'aria-label': ariaLabel }) {
   const cur = parseISO(value)
   const [text, setText] = useState(toText(cur, time))
   const [open, setOpen] = useState(false)
@@ -95,7 +95,7 @@ export function DateInput({ value, onChange, time = false, disabled, className =
 
   return (
     <span className={'dinput' + (disabled ? ' disabled' : '') + (time ? ' with-time' : '')} ref={box} style={style}>
-      <input className={className} value={text} disabled={disabled} required={required} title={title}
+      <input id={id} aria-label={ariaLabel} className={className} value={text} disabled={disabled} required={required} title={title}
         placeholder={placeholder || (time ? 'kk.oo.yyyy ss:dd' : 'kk.oo.yyyy')}
         onChange={(e) => setText(e.target.value)} onBlur={commitText}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitText() } if (e.key === 'ArrowDown' && e.altKey) openCal() }} />

@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import F, Q, Sum
@@ -205,6 +206,10 @@ def profit_and_loss(date_from, date_to):
     }
 
 
+def _as_date(v):
+    return v if isinstance(v, date) else date.fromisoformat(str(v)[:10])
+
+
 def cash_flow(date_from, date_to, group="day", account=None, account_ids=None):
     """Pul oqimi (MoySklad "Движение денежных средств"): davr boshidagi qoldiq, kun (yoki oy) bo'yicha
     kirim / chiqim / sof oqim va har bir qatordan keyingi qoldiq — valyuta bo'yicha alohida."""
@@ -233,6 +238,16 @@ def cash_flow(date_from, date_to, group="day", account=None, account_ids=None):
         rows[t["date"].strftime(fmt)][t["direction"]].add(t["amount"], t["currency"])
     for a in adjs.filter(date__range=(date_from, date_to)).values("date", "currency", "amount"):
         rows[a["date"].strftime(fmt)]["in" if a["amount"] > 0 else "out"].add(abs(a["amount"]), a["currency"])
+    # harakat bo'lmagan kun (oy) ham qator bo'lib chiqadi — qoldiq har kuni ko'rinsin (juda uzun davrda faqat harakatli kunlar)
+    d, end = _as_date(date_from), _as_date(date_to)
+    if group == "month":
+        while d <= end:
+            rows[d.strftime(fmt)]
+            d = (d.replace(day=1) + timedelta(days=32)).replace(day=1)
+    elif (end - d).days <= 1100:
+        while d <= end:
+            rows[d.strftime(fmt)]
+            d += timedelta(days=1)
     out, bal, tin, tout = [], opening, MoneyBag(), MoneyBag()
     for k, v in sorted(rows.items()):
         net = v["in"] - v["out"]

@@ -6,6 +6,7 @@ import { date } from '../format'
 import { getLang, LANGS, setLang, t } from '../i18n'
 import { getTheme, setTheme } from '../theme'
 import Icon from './Icon'
+import ErrorBoundary from './ErrorBoundary'
 import { Field, Modal, toast } from './ui'
 
 // Bitta navigatsiya hamma sahifada; ko'rinishi rol huquqlariga bog'liq.
@@ -280,7 +281,7 @@ export default function Layout({ platform = false }) {
         </header>
         {!platform && <ReadOnlyNotice company={company} admin={user.is_company_admin} />}
         <main className="page" key={branch /* filial almashsa sahifa qayta yuklanadi */}>
-          <Suspense fallback={<div className="empty">{t('Yuklanmoqda…')}</div>}><Outlet /></Suspense>
+          <ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<div className="empty">{t('Yuklanmoqda…')}</div>}><Outlet /></Suspense></ErrorBoundary>
         </main>
       </div>
     </div>

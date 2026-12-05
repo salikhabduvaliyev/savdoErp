@@ -71,7 +71,7 @@ def _apply_scheduled(c, day):
 def settle(company, today=None):
     """Kunlik yechish: oxirgi yechilgan kundan bugungacha, balans yetguncha. Holat va muddatni yangilaydi."""
     today = today or timezone.localdate()
-    c = Company.objects.select_for_update().select_related("plan").get(pk=company.pk)
+    c = Company.objects.select_for_update(of=("self",)).select_related("plan").get(pk=company.pk)
     if c.status in (Company.Status.PENDING, Company.Status.BLOCKED):
         return c
     if c.charged_through is None:
@@ -194,7 +194,7 @@ def change_plan(company, plan, extra_users, today=None):
     """Tarif va qo'shimcha o'rinlar. Qimmatroq yoki teng — darhol; arzonroq — keyingi oyning 1-kunidan.
     Qaytaradi: {"applied": "now"|"scheduled", "on": sana}."""
     today = today or timezone.localdate()
-    c = Company.objects.select_for_update().select_related("plan").get(pk=company.pk)
+    c = Company.objects.select_for_update(of=("self",)).select_related("plan").get(pk=company.pk)
     users = c.active_users
     extra_users = 0 if plan.extra_user_price == 0 else max(0, int(extra_users or 0))
     if not plan.is_active or (not plan.is_public and plan.pk != c.plan_id):

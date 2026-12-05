@@ -10,13 +10,16 @@ import '../core/session.dart';
 import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'billing.dart';
 import 'cash.dart';
 import 'counterparty.dart';
 import 'debts.dart';
 import 'home.dart';
+import 'hr.dart';
 import 'more.dart';
 import 'my_work.dart';
 import 'orders.dart';
+import 'production_status.dart';
 import 'profile.dart';
 import 'sales.dart';
 import 'stock.dart';
@@ -43,6 +46,10 @@ List<Section> allowedSections() {
     if (s.can('sales')) Section('sales', t('Sotuvlar'), Icons.point_of_sale_outlined, (_) => const SalesScreen()),
     if (s.can('finance.settlements') || s.can('finance.summary')) Section('debts', t('Qarzlar'), Icons.request_quote_outlined, (_) => const DebtsScreen()),
     if (s.can('counterparties')) Section('counterparties', t('Kontragentlar'), Icons.people_alt_outlined, (_) => const CounterpartiesScreen()),
+    if (s.can('production.status')) Section('production', t('Ishlab chiqarish'), Icons.precision_manufacturing_outlined, (_) => const ProductionStatusScreen()),
+    if (s.can('hr.timesheet')) Section('timesheet', t('Tabel'), Icons.event_available_outlined, (_) => const TimesheetScreen()),
+    if (s.can('hr.payroll')) Section('payroll', t('Oylik'), Icons.request_page_outlined, (_) => const PayrollScreen()),
+    if (s.isAdmin) Section('billing', t('Tarif va balans'), Icons.workspace_premium_outlined, (_) => const BillingScreen()),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen()),
   ];
 }

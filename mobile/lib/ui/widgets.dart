@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import 'theme.dart';
@@ -182,6 +183,30 @@ class ReadOnlyBanner extends StatelessWidget {
             : t("Balans tugadi — faqat ko'rish rejimi. Ma'lumotlar saqlangan; rahbaringiz balansni to'ldirgach, darhol ochiladi."),
         style: const TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w600),
       ),
+    );
+  }
+}
+
+/// Oy almashtirgich: ‹ Dekabr 2026 › — kelajak oylarga o'tilmaydi
+class MonthBar extends StatelessWidget {
+  const MonthBar({super.key, required this.month, required this.onChanged});
+
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final isCurrent = month.year == now.year && month.month == now.month;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(children: [
+        IconButton(onPressed: () => onChanged(DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left), tooltip: t('Oldingi oy')),
+        Expanded(
+          child: Text('${t(monthsUz[month.month - 1])} ${month.year}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+        IconButton(onPressed: isCurrent ? null : () => onChanged(DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right), tooltip: t('Keyingi oy')),
+      ]),
     );
   }
 }

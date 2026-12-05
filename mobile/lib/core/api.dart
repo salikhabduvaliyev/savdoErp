@@ -45,6 +45,7 @@ class Api {
   static Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send('GET', path, query: query);
   static Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body: body);
   static Future<dynamic> patch(String path, [Object? body]) => _send('PATCH', path, body: body);
+  static Future<dynamic> delete(String path) => _send('DELETE', path);
 
   static Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body, bool retried = false}) async {
     final req = http.Request(method, _uri(path, query))..headers.addAll(_headers());

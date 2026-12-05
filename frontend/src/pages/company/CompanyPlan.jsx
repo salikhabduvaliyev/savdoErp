@@ -23,11 +23,14 @@ async function applyPlan(plan, extra, onDone) {
 
 function PlanPicker({ data, onDone }) {
   const cur = data.auto ? null : data.plan
-  const [sel, setSel] = useState(() => cur?.id || data.best_plan)
+  // avtomatik rejimda kompaniya amalda shu tarifda ishlaydi (foydalanuvchilar soniga mos eng arzoni)
+  const autoId = data.auto ? data.plan?.id : null
+  const [sel, setSel] = useState(() => cur?.id || autoId || data.best_plan)
   const [busy, setBusy] = useState(false)
   const p = data.plans.find((x) => x.id === sel)
   if (!p) return null
   const isCur = cur?.id === p.id
+  const isAuto = autoId === p.id
   // boshqa tarifga o'tishda hozirgi faol foydalanuvchilar uchun kerakli o'rinlar avtomatik olinadi
   const extra = isCur ? data.extra_users : p.min_extra
   const next = fee(p, extra)
@@ -43,7 +46,8 @@ function PlanPicker({ data, onDone }) {
             <span className="pc-head">
               <b>{x.name}</b>
               {cur?.id === x.id && <Badge kind="ok">{t('Hozirgi')}</Badge>}
-              {cur?.id !== x.id && data.best_plan === x.id && <Badge kind="new">{t('Sizga mos')}</Badge>}
+              {autoId === x.id && <Badge kind="ok">{t('Hozirgi · avtomatik')}</Badge>}
+              {cur?.id !== x.id && autoId !== x.id && data.best_plan === x.id && <Badge kind="new">{t('Sizga mos')}</Badge>}
             </span>
             <span className="pc-price">{money(x.base_price)} <small>/ {t('oy')}</small></span>
             <span className="pc-line"><Icon name="team" size={15} />{t('{n} foydalanuvchi narxga kiradi', { n: x.included_users })}</span>
@@ -59,17 +63,19 @@ function PlanPicker({ data, onDone }) {
         <div className="plan-config">
           <div className="plan-total">
             <div>
-              <div className="muted small">{t('Yangi oylik to\'lov')}</div>
+              <div className="muted small">{isAuto ? t("Oylik to'lov") : t('Yangi oylik to\'lov')}</div>
               <div className="plan-fee">{money(next)}</div>
               {extra > 0 && <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)} · {t('{n} ta qo\'shimcha o\'rin hozirgi foydalanuvchilar uchun', { n: extra })}</div>}
             </div>
-            <button type="button" className="btn primary" disabled={busy} onClick={apply}>
-              <Icon name="check" size={16} />{t('{n} tarifiga o\'tish', { n: p.name })}
+            <button type="button" className={'btn' + (isAuto ? '' : ' primary')} disabled={busy} onClick={apply}>
+              <Icon name={isAuto ? 'lock' : 'check'} size={16} />{isAuto ? t('{n} tarifini qotirish', { n: p.name }) : t('{n} tarifiga o\'tish', { n: p.name })}
             </button>
           </div>
-          <p className="hint" style={{ margin: 0 }}>{cheaper
-            ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
-            : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>
+          <p className="hint" style={{ margin: 0 }}>{isAuto
+            ? t("Hozir shu tarifda ishlayapsiz (avtomatik). Foydalanuvchi qo'shilsa, tarif o'zi kattaroqqa o'tadi. Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.")
+            : cheaper
+              ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
+              : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>
         </div>
       )}
     </div>
@@ -85,9 +91,16 @@ function Seats({ data, onDone }) {
   const sells = p.extra_user_price > 0
   const min = Math.max(0, data.active_users - p.included_users)
   const max = p.max_users ? Math.max(0, p.max_users - p.included_users) : 999
-  const delta = extra - (data.extra_users || 0)
+  const bought = data.extra_users || 0
+  const delta = extra - bought
   const next = fee(p, extra)
+  const trial = data.status === 'trial'
+  const freeSeats = p.included_users + bought - data.active_users // sotib olingan, lekin bo'sh turgan o'rinlar
+  const sc = data.scheduled && data.scheduled.plan === p.id ? data.scheduled : null
   const apply = async () => { setBusy(true); await applyPlan(p.id, extra, onDone); setBusy(false) }
+  const cancelScheduled = async () => {
+    try { await api.delete('/billing/plan/'); toast(t('Rejalashtirilgan almashtirish bekor qilindi')); onDone() } catch (err) { toast(errorText(err), true) }
+  }
   return (
     <div className="card">
       <h3 className="h-ic"><Icon name="user-plus" />{t("Qo'shimcha foydalanuvchilar")}</h3>
@@ -106,6 +119,15 @@ function Seats({ data, onDone }) {
               <button type="button" className="icon-act" aria-label={t('Ko\'paytirish')} disabled={extra >= max} onClick={() => setExtra(extra + 1)}><Icon name="plus" size={15} /></button>
             </div>
           </div>
+          {sc && (
+            <div className="plan-note">
+              <Icon name="calendar" size={16} />
+              <span>{t("{d} dan qo'shimcha o'rinlar: {n} ta — {s} / oy", { d: date(sc.on), n: sc.extra_users || 0, s: money(sc.fee) })}</span>
+              <button type="button" className="link-btn" onClick={cancelScheduled}>{t('Bekor qilish')}</button>
+            </div>
+          )}
+          {delta === 0 && bought > 0 && freeSeats > 0 && <p className="hint" style={{ margin: 0 }}>{t("{n} ta sotib olingan o'rin bo'sh turibdi. Kerak bo'lmasa, − bilan kamaytiring — pul tejaladi.", { n: Math.min(freeSeats, bought) })}</p>}
+          {extra <= min && min > 0 && <p className="hint" style={{ margin: 0 }}>{t("Hamma o'rin band. O'rinni bekor qilish uchun avval ortiqcha loginni bloklang: Sozlamalar → Foydalanuvchilar.")}</p>}
           {extra >= max && p.max_users > 0 && <p className="hint" style={{ margin: 0 }}>{t("{p} tarifi {n} foydalanuvchigacha. Ko'proq kerak bo'lsa, yuqoridan kattaroq tarifni tanlang.", { p: p.name, n: p.max_users })}</p>}
           {delta !== 0 && (
             <>
@@ -122,7 +144,9 @@ function Seats({ data, onDone }) {
               </div>
               <p className="hint" style={{ margin: 0 }}>{delta > 0
                 ? t("O'rinlar darhol qo'shiladi va yangi login yaratish mumkin bo'ladi; ertadan boshlab balansdan yangi narx bo'yicha yechiladi.")
-                : t("Kamaytirish keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")}</p>
+                : trial
+                  ? t('Sinov muddatida kamaytirish darhol kuchga kiradi.')
+                  : t("Kamaytirish keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")}</p>
             </>
           )}
         </div>

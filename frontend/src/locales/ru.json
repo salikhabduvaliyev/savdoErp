@@ -2311,5 +2311,12 @@
   "Qayta yuklash": "Перезагрузить",
   "Brauzer yangi oynani blokladi — manzil satridagi belgidan bu sayt uchun qalqib chiquvchi oynalarga ruxsat bering": "Браузер заблокировал новое окно — разрешите всплывающие окна для этого сайта через значок в адресной строке",
   "Avtomatikka qaytarish": "Вернуть автоматический расчёт",
-  "Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi (qalin raqam). Avtomatikka qaytarish — raqam yonidagi ↺ belgisi.": "Рабочие дни влияют только на оклад, поэтому сдельщики здесь не показаны. Дни считаются сами по разделу Компания → Рабочие дни, на сегодня. Если были пропуски, укажите отработанные дни вручную: число останется таким до конца месяца (жирное число). Вернуть автоматический расчёт — значок ↺ рядом с числом."
+  "Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi (qalin raqam). Avtomatikka qaytarish — raqam yonidagi ↺ belgisi.": "Рабочие дни влияют только на оклад, поэтому сдельщики здесь не показаны. Дни считаются сами по разделу Компания → Рабочие дни, на сегодня. Если были пропуски, укажите отработанные дни вручную: число останется таким до конца месяца (жирное число). Вернуть автоматический расчёт — значок ↺ рядом с числом.",
+  "Hozirgi · avtomatik": "Текущий · автоматически",
+  "{n} tarifini qotirish": "Закрепить тариф {n}",
+  "Hozir shu tarifda ishlayapsiz (avtomatik). Foydalanuvchi qo'shilsa, tarif o'zi kattaroqqa o'tadi. Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.": "Сейчас вы работаете на этом тарифе (автоматически). Если добавятся пользователи, тариф сам перейдёт на больший. Если закрепить — останетесь на этом тарифе и будете сами управлять местами.",
+  "{d} dan qo'shimcha o'rinlar: {n} ta — {s} / oy": "С {d} доп. мест: {n} — {s} / мес.",
+  "{n} ta sotib olingan o'rin bo'sh turibdi. Kerak bo'lmasa, − bilan kamaytiring — pul tejaladi.": "Куплено, но свободно мест: {n}. Если не нужны, уменьшите кнопкой − — это сэкономит деньги.",
+  "Hamma o'rin band. O'rinni bekor qilish uchun avval ortiqcha loginni bloklang: Sozlamalar → Foydalanuvchilar.": "Все места заняты. Чтобы отказаться от места, сначала заблокируйте лишний логин: Настройки → Пользователи.",
+  "Sinov muddatida kamaytirish darhol kuchga kiradi.": "В пробный период уменьшение вступает в силу сразу."
 }

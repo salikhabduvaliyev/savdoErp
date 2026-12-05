@@ -3246,7 +3246,16 @@ class ProtectedFilesTests(Base):
             self.assertEqual(r["X-Content-Type-Options"], "nosniff")
             r = anon.get(files["hisob.xlsx"].replace("http://testserver", ""))
             self.assertIn("attachment", r["Content-Disposition"])
-            r.close()
+            # fayl javobini yopish request_finished signalini yuboradi va u DB ulanishini yopadi (Postgres'da keyingi so'rov
+            # "connection is closed" bilan tushadi) — test ichida yopish signalsiz bo'lsin
+            from django.core.signals import request_finished
+            from django.db import close_old_connections
+
+            request_finished.disconnect(close_old_connections)
+            try:
+                r.close()
+            finally:
+                request_finished.connect(close_old_connections)
             bare, query = link.split("?")
             other = files["hisob.xlsx"].replace("http://testserver", "").split("?")[0]
             for bad in (bare, link[:-1] + ("0" if link[-1] != "0" else "1"), f"{other}?{query}", f"{bare}?e=9999999999&s={query[-64:]}",

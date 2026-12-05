@@ -326,7 +326,7 @@ function SalesList() {
                   <td>{s.client_name}</td>
                   <td className="small nowrap">{s.order ? `${tr('Buyurtma')} №${s.order_number}` : <span className="muted">—</span>}</td>
                   <td className="num">{money(s.total, s.currency)}</td>
-                  <td className="num">{money(s.paid, s.currency)}</td>
+                  <td className="num">{Number(s.paid) ? money(s.paid, s.currency) : <span className="muted">—</span>}</td>
                   <td className={'num ' + (Number(s.debt) > 0 ? 'red bold' : 'muted')}>{Number(s.debt) ? money(s.debt, s.currency) : '—'}</td>
                   <td><Badge kind={s.status}>{s.status_display}</Badge></td>
                   <td className="small">{s.seller_name || '—'}</td>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
@@ -8,16 +8,18 @@ import { ProdOrdersTab } from './ProdOrders'
 import { ProcessesTab, StagesTab } from './TechCards'
 
 // MoySklad "Производство" tuzilmasi
+// Kundalik ish tablari oldinda; ma'lumotnomalar (REF) oxirida, ajratuvchi bilan
 const TABS = [
   ['jobs', t("Topshiriqlar")],
   ['orders', t("Ishlab chiqarish buyurtmalari")],
+  ['status', t("Ishlab chiqarish holati")],
+  ['board', t("Bo'lim ekrani")],
   ['completions', t("Bosqichlarni bajarish")],
   ['labor', t("Mehnatga haq")],
   ['processes', t("Texjarayonlar")],
   ['stages', t("Bosqichlar")],
-  ['status', t("Ishlab chiqarish holati")],
-  ['board', t("Bo'lim ekrani")],
 ]
+const REF = new Set(['processes', 'stages'])
 
 export default function ProductionPage() {
   const { user } = useAuth()
@@ -37,15 +39,17 @@ export default function ProductionPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{t('Ishlab chiqarish')}</h1>
-          <div className="page-sub">{t("Buyurtmalar, topshiriqlar, bosqichlar va mehnatga haq")}</div>
-        </div>
+      {/* bir xil tartib (Buyurtmalar, Sotuvlar, Ombor, Moliya kabi): tepada tablar, ostida tanlangan tab sarlavhasi.
+          O'z sarlavhasi bor tablar (buyurtmalar — amallar bilan, bo'lim ekrani) ikki marta sarlavha chiqarmaydi */}
+      <div className="tabs section-tabs">
+        {tabs.map(([k, l], i) => (
+          <Fragment key={k}>
+            {REF.has(k) && !REF.has(tabs[i - 1]?.[0]) && i > 0 && <span className="tab-sep" aria-hidden="true" />}
+            <button className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{t(l)}</button>
+          </Fragment>
+        ))}
       </div>
-      <div className="tabs">
-        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{t(l)}</button>)}
-      </div>
+      {tab !== 'orders' && tab !== 'board' && <div className="page-head"><h1>{t(tabs.find(([k]) => k === tab)?.[1] || '')}</h1></div>}
       {tab === 'jobs' && <JobsTab onManual={(po) => { pick('orders'); setSp({ po: String(po.id), start: '1' }) }} />}
       {tab === 'orders' && <ProdOrdersTab />}
       {tab === 'completions' && <CompletionsTab />}

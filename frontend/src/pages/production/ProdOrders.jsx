@@ -562,7 +562,7 @@ export function ProdOrdersTab() {
   return (
     <>
       <div className="page-head">
-        <h2 style={{ margin: 0 }}>{tr('Ishlab chiqarish buyurtmalari')}</h2>
+        <h1>{tr('Ishlab chiqarish buyurtmalari')}</h1>
         <span className="grow" />
         {canCreate(user, 'production.orders') && <button className="btn primary" onClick={() => setManual(true)}><Icon name="plus" size={16} /> {tr('Topshiriq')}</button>}
         <select className="chip" value={kind} onChange={(e) => setKind(e.target.value)}>

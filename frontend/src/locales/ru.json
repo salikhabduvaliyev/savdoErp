@@ -2309,5 +2309,7 @@
   "Sahifani ochib bo'lmadi": "Не удалось открыть страницу",
   "Kutilmagan xato yuz berdi. Kiritilgan ma'lumotlaringiz serverda saqlangan bo'lsa, ular joyida. Sahifani qayta yuklab ko'ring; xato takrorlansa, qaysi amalda chiqqanini integratorga ayting.": "Произошла непредвиденная ошибка. Если ваши данные были сохранены на сервере, они на месте. Перезагрузите страницу; если ошибка повторится, сообщите интегратору, при каком действии она появилась.",
   "Qayta yuklash": "Перезагрузить",
-  "Brauzer yangi oynani blokladi — manzil satridagi belgidan bu sayt uchun qalqib chiquvchi oynalarga ruxsat bering": "Браузер заблокировал новое окно — разрешите всплывающие окна для этого сайта через значок в адресной строке"
+  "Brauzer yangi oynani blokladi — manzil satridagi belgidan bu sayt uchun qalqib chiquvchi oynalarga ruxsat bering": "Браузер заблокировал новое окно — разрешите всплывающие окна для этого сайта через значок в адресной строке",
+  "Avtomatikka qaytarish": "Вернуть автоматический расчёт",
+  "Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi (qalin raqam). Avtomatikka qaytarish — raqam yonidagi ↺ belgisi.": "Рабочие дни влияют только на оклад, поэтому сдельщики здесь не показаны. Дни считаются сами по разделу Компания → Рабочие дни, на сегодня. Если были пропуски, укажите отработанные дни вручную: число останется таким до конца месяца (жирное число). Вернуть автоматический расчёт — значок ↺ рядом с числом."
 }

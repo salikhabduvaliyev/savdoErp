@@ -187,7 +187,7 @@ export default function DashboardPage() {
   const [tab, setTab] = useState(() => tabs[0]?.[0])
   return (
     <>
-      <div className="tabs">
+      <div className="tabs section-tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'director' ? <Director /> : <ProductionDashboard boss />}

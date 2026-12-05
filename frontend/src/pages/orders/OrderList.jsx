@@ -191,10 +191,10 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                     {show('client') && <td className="nowrap">{o.client_name}</td>}
                     {show('amount') && <td className="num">{money(o.amount, o.currency)}</td>}
                     {show('currency') && <td>{curLabel(o.currency)}</td>}
-                    {show('paid') && <td className="num">{money(o.paid, o.currency)}</td>}
-                    {show('debt') && <td className="num bold">{debt ? money(debt, o.currency) : <span className="muted">0</span>}</td>}
-                    {show('debt_uzs') && <td className="num bold">{o.currency === 'UZS' ? (debt ? money(debt, 'UZS') : <span className="muted">0</span>) : <span className="muted">—</span>}</td>}
-                    {show('debt_usd') && <td className="num bold">{o.currency === 'USD' ? (debt ? money(debt, 'USD') : <span className="muted">$ 0,00</span>) : <span className="muted">—</span>}</td>}
+                    {show('paid') && <td className="num">{Number(o.paid) ? money(o.paid, o.currency) : <span className="muted">—</span>}</td>}
+                    {show('debt') && <td className="num bold">{debt ? money(debt, o.currency) : <span className="muted">—</span>}</td>}
+                    {show('debt_uzs') && <td className="num bold">{o.currency === 'UZS' ? (debt ? money(debt, 'UZS') : <span className="muted">—</span>) : <span className="muted">—</span>}</td>}
+                    {show('debt_usd') && <td className="num bold">{o.currency === 'USD' ? (debt ? money(debt, 'USD') : <span className="muted">—</span>) : <span className="muted">—</span>}</td>}
                     {show('plan_date') && (
                       <td className={o.is_overdue ? 'red' : ''} title={o.is_overdue ? t('{n} kun kechikkan', { n: o.overdue_days }) : ''}>
                         {date(o.plan_date)}{o.is_overdue && <span className="small"> · {t('{n} kun', { n: o.overdue_days })}</span>}

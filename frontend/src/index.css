@@ -1425,3 +1425,11 @@ tr.cf-idle td.green, tr.cf-idle td.red, tr.cf-idle td.bold { color: var(--muted)
   .bars .grp { gap: 2px; }
   .bar-labels { font-size: 10px; }
 }
+
+/* Jadval katagi: matn + yonidagi kichik amal ikonkasi bitta qatorda (matn o'raladi, ikonka tushib ketmaydi) */
+.cell-with-act { display: inline-flex; align-items: center; gap: 4px; }
+.cell-with-act > span:first-child { min-width: 0; }
+
+/* Tablar orasidagi ajratuvchi (kundalik ish | ma'lumotnomalar) */
+.tabs .tab-sep { flex: none; width: 1px; align-self: center; height: 18px; margin: 0 8px; background: var(--border-strong); }
+input.cell.bold { font-weight: 700; }

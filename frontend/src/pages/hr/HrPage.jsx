@@ -404,12 +404,14 @@ function Timesheets({ month }) {
               <tr key={r.employee}>
                 <td>{r.name}</td>
                 <td>{tr(r.pay_system_display)}</td>
-                <td className="num">
-                  <input className="cell num" style={{ width: 90 }} inputMode="numeric" disabled={!editable} aria-label={`${r.name}: ${tr('Ishlagan kun')}`}
+                <td className="num nowrap">
+                  {/* qo'lda yozilgan — qalin va yonida "avtomatikka qaytarish" ikonkasi; avtomatik — bo'sh maydon, son placeholder'da */}
+                  {r.timesheet && editable && <IconBtn icon="refresh" size={15} title="Avtomatikka qaytarish" onClick={() => save(r, '')} />}
+                  <input className={'cell num' + (r.timesheet ? ' bold' : '')} style={{ width: 90 }} inputMode="numeric" disabled={!editable} aria-label={`${r.name}: ${tr('Ishlagan kun')}`}
+                    title={r.timesheet ? tr("qo'lda") : tr('avtomatik')}
                     defaultValue={r.timesheet ? r.days : ''} placeholder={String(r.days)} key={`${r.employee}-${month}-${stamp}`}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                     onBlur={(e) => e.target.value.trim() !== (r.timesheet ? String(r.days) : '') && save(r, e.target.value)} />
-                  <div className="small muted">{r.timesheet ? <>{tr("qo'lda")}{editable && <> · <button type="button" className="link-btn small" onClick={() => save(r, '')}>{tr('avtomatikka qaytarish')}</button></>}</> : tr('avtomatik')}</div>
                 </td>
                 <td className="num muted">{r.norm}</td>
                 {seePay && <><td className="num">{Number(r.base_salary) ? num(r.base_salary) : <span className="amber">{tr('kiritilmagan')}</span>}</td>
@@ -420,7 +422,7 @@ function Timesheets({ month }) {
           </tbody>
         </table>
       </div>
-      <div className="hint">{tr("Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi.")}</div>
+      <div className="hint">{tr("Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi (qalin raqam). Avtomatikka qaytarish — raqam yonidagi ↺ belgisi.")}</div>
     </>
   )
 }
@@ -533,13 +535,13 @@ export default function HrPage() {
   const [month, setMonth] = useState(monthStartISO())
   return (
     <>
+      <div className="tabs section-tabs">
+        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
       <div className="page-head">
-        <h1>{tab === 'payroll' || tab === 'tabel' || tab === 'close' ? tr('Oylik (maosh)') : 'KPI'}</h1>
+        <h1>{tabs.find(([k]) => k === tab)?.[1]}</h1>
         <span className="grow" />
         {tab !== 'payroll' && tab !== 'close' && <MonthPicker value={month} onChange={setMonth} />}
-      </div>
-      <div className="tabs">
-        {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'kpi' && <KpiResults month={month} />}
       {tab === 'give' && <KpiResults month={month} give />}

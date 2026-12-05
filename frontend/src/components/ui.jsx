@@ -67,9 +67,11 @@ export function Stat({ label, bag, value, sub, valueClass }) {
       <div className="label">{t(label)}</div>
       {bag ? (
         <>
-          <div className="value">{money(bag.UZS, 'UZS')}</div>
-          <div className="value usd">{money(bag.USD, 'USD')}</div>
-          {bagKeys(bag).filter((c) => c !== 'UZS' && c !== 'USD' && Number(bag[c]) !== 0).map((c) => <div key={c} className="value usd">{money(bag[c], c)}</div>)}
+          {/* nol valyuta qatori ko'rsatilmaydi ("Qarz $ 0,00" shovqin); hammasi nol bo'lsa — bitta "0 so'm" */}
+          {(() => {
+            const cs = ['UZS', 'USD', ...bagKeys(bag).filter((c) => c !== 'UZS' && c !== 'USD')].filter((c) => Number(bag[c] || 0) !== 0)
+            return (cs.length ? cs : ['UZS']).map((c, i) => <div key={c} className={'value' + (i ? ' usd' : '')}>{money(bag[c], c)}</div>)
+          })()}
         </>
       ) : (
         <div className={'value ' + (valueClass || '')}>{value}</div>

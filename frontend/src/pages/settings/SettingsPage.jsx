@@ -161,8 +161,10 @@ function Users({ roles, branches, editable }) {
                     {u.account_names.length > 0 && <div className="small muted">{t('Kassalar')}: {u.account_names.join(', ')}</div>}
                   </td>
                   <td className="small">
-                    {u.branch_names.length ? u.branch_names.join(', ') : <span className="muted">{t("barchasi")}</span>}
-                    {editable && branches.length > 1 && <span onClick={(e) => e.stopPropagation()}> <IconBtn icon="edit" size={14} title="Filiallarni o\'zgartirish" onClick={() => setBranchFor(u)} /></span>}
+                    <span className="cell-with-act">
+                      <span>{u.branch_names.length ? u.branch_names.join(', ') : <span className="muted">{t("barchasi")}</span>}</span>
+                      {editable && branches.length > 1 && <span onClick={(e) => e.stopPropagation()}><IconBtn icon="edit" size={14} title="Filiallarni o\'zgartirish" onClick={() => setBranchFor(u)} /></span>}
+                    </span>
                   </td>
                   <td className="small">{u.last_login ? dateTime(u.last_login) : <span className="muted">{t("hech qachon")}</span>}</td>
                   <td><Badge kind={u.is_active ? 'ok' : 'low'}>{u.is_active ? 'Faol' : 'Bloklangan'}</Badge></td>

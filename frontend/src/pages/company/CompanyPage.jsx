@@ -545,10 +545,10 @@ export default function CompanyPage() {
   const pick = (k) => { setTab(k); sessionStorage.setItem('company.tab', k) }
   return (
     <>
-      <div className="page-head"><div><h1>{t("Kompaniya")}</h1><div className="page-sub">{t("Rekvizitlar, filiallar, xodimlar, tuzilma va tarif")}</div></div></div>
-      <div className="tabs">
+      <div className="tabs section-tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{l}</button>)}
       </div>
+      {tab !== 'history' && <div className="page-head"><h1>{tabs.find(([k]) => k === tab)?.[1]}</h1></div>}
       {tab === 'info' && <CompanyInfo editable={editable} />}
       {tab === 'plan' && <CompanyPlan />}
       {tab === 'branches' && <Branches rights={rights} />}

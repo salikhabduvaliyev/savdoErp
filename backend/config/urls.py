@@ -24,7 +24,18 @@ def asset(request, path):
     return resp
 
 
+def download(request, name):
+    """Mobil ilova (APK) saytdan yuklab olinadi: backend/downloads/ papkasidan (repoga kirmaydi — serverga alohida yuklanadi)."""
+    f = settings.DOWNLOADS_DIR / name
+    if not f.is_file():
+        raise Http404("Fayl topilmadi")
+    resp = FileResponse(open(f, "rb"), as_attachment=True, filename=name, content_type="application/vnd.android.package-archive")
+    resp["Cache-Control"] = "no-cache"  # yangi versiya shu nom bilan almashtiriladi
+    return resp
+
+
 urlpatterns = [
+    re_path(r"^download/(?P<name>[\w.-]+\.apk)$", download),
     path("admin/", admin.site.urls),
     path("api/auth/", include("apps.accounts.urls")),
     path("api/core/", include("apps.core.urls")),
@@ -48,5 +59,5 @@ if settings.FRONTEND_DIST.exists():
     urlpatterns += [
         re_path(r"^assets/(?P<path>.*)$", asset),
         re_path(r"^(?P<path>favicon\.svg|vite\.svg|robots\.txt)$", serve, {"document_root": settings.FRONTEND_DIST}),
-        re_path(r"^(?!api/|admin/|static/|assets/|media/).*$", spa_index),
+        re_path(r"^(?!api/|admin/|static/|assets/|media/|download/).*$", spa_index),
     ]

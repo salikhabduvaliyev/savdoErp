@@ -137,6 +137,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # React build (frontend/dist) — production'da Django o'zi beradi (bitta domen, CORS kerak emas)
 FRONTEND_DIST = Path(env("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+DOWNLOADS_DIR = Path(env("DOWNLOADS_DIR", BASE_DIR / "downloads"))  # mobil ilova APK fayllari
 
 # HTTPS orqasida (PythonAnywhere, nginx) ishlash
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]

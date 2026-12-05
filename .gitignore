@@ -22,3 +22,8 @@ node_modules/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Mobil ilova: APK fayllari serverga alohida yuklanadi; Flutter build
+backend/downloads/
+mobile/build/
+mobile/.dart_tool/

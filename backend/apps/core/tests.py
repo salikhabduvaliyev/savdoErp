@@ -3296,6 +3296,52 @@ class ProfitPermissionTests(Base):
         self.assertEqual(self.api(self.admin).get("/api/orders/profit/").status_code, 200)
 
 
+class MyWorkTests(Base):
+    """Mobil ilova: xodim faqat o'z ishbay yozuvlarini ko'radi (oylik huquqisiz)."""
+
+    def test_my_work_only_own(self):
+        from apps.hr.models import Employee, PieceworkEntry
+
+        me = Employee.objects.create(full_name="Bekzod")
+        other = Employee.objects.create(full_name="Boshqa")
+        u = User.objects.create_user("bekzod", password="x", company=self.company)
+        me.user = u
+        me.save()
+        month = T.replace(day=1)
+        PieceworkEntry.objects.create(employee=me, qty=2, rate=50000, date=month)
+        PieceworkEntry.objects.create(employee=me, qty=1, rate=10000, date=month - timedelta(days=1))  # o'tgan oy
+        PieceworkEntry.objects.create(employee=other, qty=9, rate=99000, date=month)
+        api = APIClient()
+        api.force_authenticate(User.objects.get(pk=u.pk))
+        r = api.get("/api/hr/my-work/", {"month": month.isoformat()})
+        self.assertEqual(r.status_code, 200, r.content)
+        d = r.json()
+        self.assertEqual((d["employee"]["full_name"], d["count"], D(d["total"]), d["days"]), ("Bekzod", 1, D(100000), 1))
+        self.assertEqual(api.get("/api/hr/piecework/").status_code, 403)  # umumiy ro'yxat — oylik huquqi bilan
+
+
+class MobileDownloadTests(TestCase):
+    """Mobil ilova APK saytdan yuklab olinadi (/download/<nom>.apk); boshqa fayl va yo'l berilmaydi."""
+
+    def test_apk_download(self):
+        import tempfile
+        from pathlib import Path
+
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "akfa-erp.apk").write_bytes(b"PK-apk")
+            (Path(d) / "secret.txt").write_text("x")
+            with override_settings(DOWNLOADS_DIR=Path(d)):
+                r = self.client.get("/download/akfa-erp.apk")
+                self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/vnd.android.package-archive"))
+                self.assertEqual(b"".join(r.streaming_content), b"PK-apk")
+                r.close()
+                self.assertEqual(self.client.get("/download/yoq.apk").status_code, 404)
+                self.assertNotEqual(self.client.get("/download/secret.txt").get("Content-Type"), "text/plain")
+                self.assertEqual(self.client.get("/download/..%2Fsecret.apk").status_code, 404)
+
+
 class ProtectedFilesTests(Base):
     """Fayl faqat imzoli havola bilan ochiladi; xavfli turdagi fayl yuklanmaydi."""
 
@@ -3946,7 +3992,8 @@ class AccessTreeTests(Base):
                     self.assertTrue(ok, (where, one))
 
         # huquq bo'limiga bog'lanmagan manzillar: kirish, o'z profili, tanlash ro'yxatlari, platforma, hisobotni faylga aylantirish
-        free = {"me", "my_preferences", "change_own_password", "register", "LoginView", "ThrottledLogin", "TokenRefreshView", "RoleViewSet",
+        free = {"me", "my_preferences", "change_own_password", "my_work",  # my_work — faqat o'zining ishbayi (mobil ilova)
+                "register", "LoginView", "ThrottledLogin", "TokenRefreshView", "RoleViewSet",
                 "UserViewSet", "modules", "user_lookup", "employee_lookup", "PlatformCompanyViewSet", "public_info", "meta", "export_table",
                 "APIRootView",
                 # tarif va to'lov: platforma admini (IsPlatformAdmin), kompaniya egasi/Direktor (BillingAdmin — muddat tugaganda ham

@@ -669,3 +669,29 @@ def payroll_works_view(request):
     if emp is None:
         raise serializers.ValidationError({"employee": "Xodim topilmadi"})
     return Response(payroll_works(emp, month))
+
+
+@api_view(["GET"])
+@permission_classes([TenantUser])
+def my_work(request):
+    """Mobil ilova: o'zim bajargan ishlar va ishbay haqim (?month=YYYY-MM-01). Faqat o'z xodim kartochkasi — boshqaniki ko'rinmaydi,
+    shuning uchun alohida huquq kalitisiz (shaxsiy ma'lumot, profil kabi). Oklad va KPI — oy yopilganda vedomostda."""
+    emp = getattr(request.user, "employee", None)
+    try:
+        month = date.fromisoformat(request.query_params.get("month") or timezone.localdate().replace(day=1).isoformat()).replace(day=1)
+    except ValueError:
+        raise serializers.ValidationError({"month": "Oyni tanlang"}) from None
+    nxt = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
+    if emp is None:
+        return Response({"month": month, "employee": None, "total": "0", "count": 0, "days": 0, "rows": []})
+    qs = (PieceworkEntry.objects.filter(employee=emp, date__gte=month, date__lt=nxt)
+          .select_related("employee", "task__order", "task__operation", "task__department",
+                          "estimate_service__operation", "estimate_service__estimate__order"))
+    rows = list(qs[:500])
+    data = PieceworkSerializer(rows, many=True).data
+    for r, e in zip(data, rows):
+        r["unit"] = e.task.operation.unit if e.task_id else ""
+        r["department_name"] = e.task.department.name if e.task_id and e.task.department_id else ""
+    return Response({"month": month, "employee": {"id": emp.id, "full_name": emp.full_name},
+                     "total": str(sum((e.amount for e in rows), Decimal(0))), "count": len(rows),
+                     "days": len({e.date for e in rows}), "rows": data})

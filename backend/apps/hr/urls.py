@@ -12,4 +12,4 @@ router.register("kpi-templates", views.KpiTemplateViewSet, basename="hr-kpi-temp
 router.register("kpi-scale", views.KpiScaleViewSet, basename="hr-kpi-scale")
 router.register("kpi-results", views.KpiResultViewSet, basename="hr-kpi-results")
 
-urlpatterns = [path("payroll/", views.payroll_view), path("payroll/works/", views.payroll_works_view), path("payroll/balance/", views.employee_balance_view), path("month-close/", views.month_close_view), path("month-close/list/", views.month_close_list), path("month-close/action/", views.month_close_action), path("employees-lookup/", views.employee_lookup)] + router.urls
+urlpatterns = [path("my-work/", views.my_work), path("payroll/", views.payroll_view), path("payroll/works/", views.payroll_works_view), path("payroll/balance/", views.employee_balance_view), path("month-close/", views.month_close_view), path("month-close/list/", views.month_close_list), path("month-close/action/", views.month_close_action), path("employees-lookup/", views.employee_lookup)] + router.urls

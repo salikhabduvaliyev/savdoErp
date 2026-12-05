@@ -209,5 +209,16 @@
   "{t} №{n} o'tkazildi — qoldiq to'g'rilandi": "{t} №{n} проведён — остаток исправлен",
   "{t} №{n} qoralama sifatida saqlandi": "{t} №{n} сохранён как черновик",
   "{t} №{n} yaratilgan": "{t} №{n} создан",
-  "«{q}» kodli tovar topilmadi": "Товар с кодом «{q}» не найден"
+  "«{q}» kodli tovar topilmadi": "Товар с кодом «{q}» не найден",
+  "Chegirma summadan katta bo'lishi mumkin emas": "Скидка не может быть больше суммы",
+  "Har bir tovarga narx yozing": "Укажите цену для каждого товара",
+  "Kartani bosib turib boshqa ustunga suring — holati o'zgaradi": "Удерживайте карточку и перетащите в другую колонку — статус изменится",
+  "Mijoz yoki №": "Клиент или №",
+  "Qoldiq {n} {u} — yetmaydi": "Остаток {n} {u} — не хватает",
+  "Sotuv №{n} qoralama sifatida saqlandi": "Продажа №{n} сохранена как черновик",
+  "Sotuv №{n} yakunlandi": "Продажа №{n} проведена",
+  "To'lov · Sotuv №{n}": "Оплата · Продажа №{n}",
+  "Yangi sotuv": "Новая продажа",
+  "kechikdi": "просрочен",
+  "№{n} → {s}": "№{n} → {s}"
 }

@@ -10,6 +10,7 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'order_detail.dart';
+import 'orders_board.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -26,6 +27,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     'late': {'overdue': 'true'},
   };
   String filter = 'active';
+  bool board = false; // ro'yxat yoki ustunlar (kanban)
   String search = '';
   Timer? _debounce;
   final items = <dynamic>[];
@@ -82,17 +84,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: TextField(
-          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('Mijoz, telefon yoki №'), isDense: true),
-          onChanged: (v) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 400), () {
-              search = v.trim();
-              load(reset: true);
-            });
-          },
-        ),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('Mijoz, telefon yoki №'), isDense: true),
+              onChanged: (v) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 400), () {
+                  search = v.trim();
+                  if (board) {
+                    setState(() {});
+                  } else {
+                    load(reset: true);
+                  }
+                });
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton.outlined(
+            tooltip: board ? t("Ro'yxat") : t('Ustunlar'),
+            onPressed: () => setState(() => board = !board),
+            icon: Icon(board ? Icons.view_agenda_outlined : Icons.view_kanban_outlined),
+          ),
+        ]),
       ),
+      if (board) Expanded(child: OrdersBoard(search: search)),
+      if (!board) ...[
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -128,6 +146,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ),
                   ),
       ),
+      ],
     ]);
   }
 }

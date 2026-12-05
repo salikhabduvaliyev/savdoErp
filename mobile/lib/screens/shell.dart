@@ -18,6 +18,7 @@ import 'more.dart';
 import 'my_work.dart';
 import 'orders.dart';
 import 'profile.dart';
+import 'sales.dart';
 import 'stock.dart';
 import 'tasks.dart';
 
@@ -39,6 +40,7 @@ List<Section> allowedSections() {
     if (s.can('finance.payments') || s.can('company.accounts')) Section('cash', t('Kassa'), Icons.account_balance_wallet_outlined, (_) => const CashScreen()),
     if (s.can('warehouse.stock')) Section('stock', t('Ombor'), Icons.inventory_2_outlined, (_) => const StockScreen()),
     if (s.can('production.board')) Section('tasks', t('Ishlarim'), Icons.handyman_outlined, (_) => const TasksScreen()),
+    if (s.can('sales')) Section('sales', t('Sotuvlar'), Icons.point_of_sale_outlined, (_) => const SalesScreen()),
     if (s.can('finance.settlements') || s.can('finance.summary')) Section('debts', t('Qarzlar'), Icons.request_quote_outlined, (_) => const DebtsScreen()),
     if (s.can('counterparties')) Section('counterparties', t('Kontragentlar'), Icons.people_alt_outlined, (_) => const CounterpartiesScreen()),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen()),

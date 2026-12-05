@@ -100,6 +100,10 @@ def summary_data(c):
         "plans": [plan_dict(p, users) for p in plans],
         "providers": [{"code": p.code, "name": p.name, "enabled": p.enabled()} for p in PROVIDERS.values()],
         "pending": InvoiceSerializer(pending).data if pending else None,
+        # tarifni oshirish to'lovi kutilmoqda — shu (yangi) tarif narxidagi 1/3/6/12 oylik paketlar
+        "pending_packages": [{"months": q["months"], "discount_pct": q["discount_pct"], "amount": int(q["amount"]), "credit": int(q["credit"])}
+                             for q in (services.package(c, m, users, plan=pending.target_plan, extra=pending.target_extra)
+                                       for m in services.PERIODS) if q] if pending and pending.target_plan_id else [],
         "bank_details": settings.BILLING_BANK_DETAILS,
     }
 
@@ -184,7 +188,13 @@ class CompanyInvoiceViewSet(viewsets.ReadOnlyModelViewSet):
             raise serializers.ValidationError("Balans faqat tarif paketi bilan to'ldiriladi")
         try:
             c = Company.objects.select_related("plan").get(pk=request.user.company_id)
-            inv = services.create_invoice(c, months=int(request.data.get("months", 1)), user=request.user)
+            months = int(request.data.get("months", 1))
+            # keep_target — tarifni oshirish to'lovining davrini almashtirish (maqsad tarif va o'rinlar saqlanadi)
+            cur = Invoice.objects.filter(company=c, status=Invoice.Status.PENDING).exclude(target_plan=None).first()
+            if request.data.get("keep_target") and cur:
+                inv = services.create_invoice(c, months=months, user=request.user, target_plan=cur.target_plan, target_extra=cur.target_extra)
+            else:
+                inv = services.create_invoice(c, months=months, user=request.user)
         except (TypeError, ValueError) as e:
             raise serializers.ValidationError(str(e)) from None
         return Response(InvoiceSerializer(inv).data, status=201)

@@ -540,6 +540,12 @@ class ApiTests(TestCase):
         r = self.api.post("/api/billing/plan/", {"plan": korp.id, "extra_users": 0}, format="json").json()
         self.assertEqual((r["applied"], r["invoice"]["credit"], r["summary"]["auto"], r["summary"]["user_limit"]), ("payment", "699000", True, 3))
         self.assertEqual(give("a2").status_code, 400)
+        # davrni almashtirish (3 oy, bonus bilan) — maqsad tarif saqlanadi; keyin yana 1 oyga
+        self.assertEqual([x["credit"] for x in self.api.get("/api/billing/").json()["pending_packages"]], [699000, 2097000, 4194000, 8388000])
+        inv3 = self.api.post("/api/billing/invoices/", {"months": 3, "keep_target": True}, format="json").json()
+        self.assertEqual((inv3["target_plan_name"], inv3["credit"], inv3["discount_pct"]), ("Korporativ", "2097000", 5))
+        r["invoice"] = self.api.post("/api/billing/invoices/", {"months": 1, "keep_target": True}, format="json").json()
+        self.assertEqual((r["invoice"]["target_plan_name"], r["invoice"]["credit"]), ("Korporativ", "699000"))
         # pul tushdi — tarif avtomatik qo'llanadi
         self.api.force_authenticate(admin)
         self.assertEqual(self.api.post(f"/api/billing/platform/invoices/{r['invoice']['id']}/mark_paid/", {"method": "bank"}, format="json").status_code, 200)

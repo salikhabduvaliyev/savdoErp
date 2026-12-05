@@ -168,6 +168,24 @@ function Seats({ data, onDone }) {
   )
 }
 
+/* To'lov davri: 1/3/6/12 oy, chegirma bonus bo'lib balansga tushadi */
+function Periods({ list, value, onPick, disabled }) {
+  return (
+    <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
+      {list.map((x) => (
+        <button key={x.months} type="button" role="radio" aria-checked={value === x.months} disabled={disabled}
+          className={'plan-period' + (value === x.months ? ' on' : '')} onClick={() => onPick(x.months)}>
+          <span className="pp-m">{t('{n} oy', { n: x.months })}</span>
+          <span className="pp-a">{money(x.amount)}</span>
+          {x.discount_pct > 0
+            ? <span className="pp-d">{t('+{s} bonus', { s: money(x.credit - x.amount) })}</span>
+            : <span className="pp-d muted">{t('bonussiz')}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /* ---- Balansni to'ldirish: faqat tarif paketi (1/3/6/12 oy, chegirma bonus bo'lib tushadi) ---- */
 function TopUp({ data, onChanged }) {
   const [months, setMonths] = useState(1)
@@ -188,6 +206,12 @@ function TopUp({ data, onChanged }) {
       window.location.href = r.url
     } catch (err) { toast(errorText(err), true); setBusy(false) }
   }
+  // tarifni oshirish to'lovi: davrni almashtirish (maqsad tarif va o'rinlar saqlanadi)
+  const repick = async (m) => {
+    if (m === inv.months) return
+    setBusy(true)
+    try { await api.post('/billing/invoices/', { months: m, keep_target: true }); onChanged() } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
+  }
   const cancel = async () => {
     if (!await confirmDialog(t('{n} hisob-faktura bekor qilinsinmi?', { n: inv.number }), { danger: true, okText: t('Hisob-fakturani bekor qilish'), cancelText: t('Qoldirish') })) return
     try { await api.post(`/billing/invoices/${inv.id}/cancel/`); onChanged() } catch (err) { toast(errorText(err), true) }
@@ -206,6 +230,12 @@ function TopUp({ data, onChanged }) {
           <dd>{money(inv.credit)}{Number(inv.credit) > Number(inv.amount) && <> · <Badge kind="ok">{t('bonus {s}', { s: money(inv.credit - inv.amount) })}</Badge></>}</dd>
           {inv.target_plan && <><dt>{t("To'langach")}</dt><dd>{t("{p} tarifi · {n} ta qo'shimcha o'rin kuchga kiradi", { p: inv.target_plan_name, n: inv.target_extra || 0 })}</dd></>}
         </dl>
+        {inv.target_plan && data.pending_packages?.length > 0 && (
+          <>
+            <h4 className="plan-sub">{t("To'lov davri")}</h4>
+            <Periods list={data.pending_packages} value={inv.months} disabled={busy} onPick={repick} />
+          </>
+        )}
         <h4 className="plan-sub">{t("To'lov usuli")}</h4>
         <div className="plan-methods">
           {data.providers.map((p) => (
@@ -232,20 +262,7 @@ function TopUp({ data, onChanged }) {
   return (
     <div className="card plan-pay">
       <h3 className="h-ic"><Icon name="card" />{t("Balansni to'ldirish")}</h3>
-      {data.packages.length > 0 && (
-        <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
-          {data.packages.map((x) => (
-            <button key={x.months} type="button" role="radio" aria-checked={months === x.months}
-              className={'plan-period' + (months === x.months ? ' on' : '')} onClick={() => setMonths(x.months)}>
-              <span className="pp-m">{t('{n} oy', { n: x.months })}</span>
-              <span className="pp-a">{money(x.amount)}</span>
-              {x.discount_pct > 0
-                ? <span className="pp-d">{t('+{s} bonus', { s: money(x.credit - x.amount) })}</span>
-                : <span className="pp-d muted">{t('bonussiz')}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      {data.packages.length > 0 && <Periods list={data.packages} value={months} onPick={setMonths} />}
       <dl className="kv" style={{ marginTop: 14 }}>
         <dt>{t("To'lanadi")}</dt><dd className="bold">{money(q?.amount)}</dd>
         <dt>{t('Balansga tushadi')}</dt><dd>{money(sum)}</dd>

@@ -32,6 +32,8 @@ android {
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
+        // faqat haqiqiy telefonlar (arm, arm64): APK kichik, x86 qurilmada chala o'rnatilmaydi
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         versionName = flutter.versionName
     }
 

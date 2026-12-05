@@ -1,4 +1,5 @@
 from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from django.db.models import Count
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action, api_view, parser_classes, permission_classes, throttle_classes
@@ -7,7 +8,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
-from apps.core.models import Branch, Plan
+from apps.core.models import Branch, Plan, locked_company
 from apps.finance.models import Account
 from apps.core.tenancy import set_context
 
@@ -293,6 +294,13 @@ class UserViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError("O'zingizni bloklay olmaysiz")
         if user.is_owner and data.get("is_active") is False:
             raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
+        if data.get("is_active") and not user.is_active:  # bloklangan login qayta yoqilmoqda — bo'sh o'rin kerak
+            with transaction.atomic():
+                err = locked_company(user.company_id).seat_error()
+                if err:
+                    raise serializers.ValidationError(err)
+                serializer.save()
+            return
         serializer.save()
 
     def perform_destroy(self, instance):

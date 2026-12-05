@@ -26,6 +26,9 @@ class Invoice(models.Model):
     amount = models.DecimalField("To'lanadigan summa (so'm)", max_digits=14, decimal_places=0, default=0)
     credit = models.DecimalField("Balansga tushadi (so'm)", max_digits=14, decimal_places=0, default=0,
                                  help_text="Oldindan bir necha oyga to'lansa — chegirma bonus sifatida: to'lanadi kamroq, balansga to'liq oylar")
+    # tarifni oshirish/o'rin sotib olish to'lovi: pul tushishi bilan shu tarif va o'rinlar avtomatik qo'llanadi
+    target_plan = models.ForeignKey("core.Plan", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    target_extra = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     method = models.CharField(max_length=10, choices=Method.choices, blank=True)
     provider_txn_id = models.CharField("To'lov tizimidagi tranzaksiya", max_length=100, blank=True)

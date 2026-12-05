@@ -56,12 +56,13 @@ class InvoiceSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     method_display = serializers.CharField(source="get_method_display", read_only=True)
     company_name = serializers.CharField(source="company.name", read_only=True)
+    target_plan_name = serializers.CharField(source="target_plan.name", read_only=True, default=None)
 
     class Meta:
         model = Invoice
         fields = ["id", "number", "company", "company_name", "plan", "plan_name", "months", "users", "monthly_fee", "discount_pct",
                   "amount", "credit", "status", "status_display", "method", "method_display", "provider_txn_id", "note",
-                  "created_at", "paid_at"]
+                  "created_at", "paid_at", "target_plan", "target_plan_name", "target_extra"]
         read_only_fields = fields
 
 
@@ -115,7 +116,8 @@ def summary(request):
 @api_view(["POST", "DELETE"])
 @permission_classes([BillingAdmin])
 def change_plan(request):
-    """Tarifni tanlash: {plan, extra_users}. Qimmatroq — darhol, arzonroq — keyingi oyning 1-kunidan. DELETE — rejani bekor qilish."""
+    """Tarifni tanlash: {plan, extra_users, months?}. Arzonroq — keyingi oyning 1-kunidan; qimmatroq — balans yetsa darhol,
+    yetmasa hisob-faktura yoziladi (applied: "payment") va to'lov tushishi bilan avtomatik qo'llanadi. DELETE — rejani bekor qilish."""
     c = Company.objects.select_related("plan").get(pk=request.user.company_id)
     if request.method == "DELETE":
         services.cancel_scheduled(c)
@@ -123,6 +125,13 @@ def change_plan(request):
     plan = get_object_or_404(Plan, pk=request.data.get("plan"))
     try:
         res = services.change_plan(c, plan, request.data.get("extra_users", 0))
+    except services.PaymentRequired as e:
+        try:
+            months = int(request.data.get("months") or 1)
+            inv = services.create_invoice(c, months=months, user=request.user, target_plan=e.plan, target_extra=e.extra)
+        except (TypeError, ValueError) as err:
+            raise serializers.ValidationError(str(err)) from None
+        res = {"applied": "payment", "invoice": InvoiceSerializer(inv).data}
     except (TypeError, ValueError) as e:
         raise serializers.ValidationError(str(e)) from None
     return Response({**res, "summary": summary_data(Company.objects.select_related("plan", "next_plan").get(pk=c.pk))})

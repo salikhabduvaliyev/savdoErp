@@ -3,7 +3,9 @@
 - Kompaniya tarifni o'zi tanlaydi va qo'shimcha foydalanuvchi o'rinlarini oldindan sotib oladi.
 - To'lov balansga tushadi (darhol ishlaydi), har kuni kunlik narx yechiladi: oylik × 12 / 365.
 - Bepul oy (yoki admin bergan muddat) tugaguncha yechilmaydi: charged_through shu kungacha.
-- Tarifni oshirish darhol, pasaytirish — keyingi oyning 1-kunidan (to'langan narsa kuymaydi).
+- Tarifni oshirish (qimmatroq tarif yoki qo'shimcha o'rin) — faqat balans yangi oylik narxni qoplasa darhol; aks holda
+  hisob-faktura yoziladi va pul tushishi bilan avtomatik qo'llanadi (sinov muddatida ham — o'rinlar to'lovsiz ochilmaydi).
+  Pasaytirish — keyingi oyning 1-kunidan (to'langan narsa kuymaydi).
 - Oldindan 3/6/12 oyga to'lansa chegirma bonus bo'lib tushadi: to'lanadi kamroq, balansga to'liq oylar narxi.
 Yechish "dangasa": kompaniya har kuni birinchi so'rovida (activate_tenant) yoki to'lov tushganda hisoblanadi.
 """
@@ -33,12 +35,21 @@ def first_of_next_month(d):
     return (d.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
-def package(company, months, users=None):
-    """Oldindan to'lov paketi: {months, discount_pct, amount (to'lanadi), credit (balansga), monthly_fee}."""
-    fee = company.monthly_fee(users)
+class PaymentRequired(Exception):
+    """Tarifni oshirish uchun balans yetmaydi: avval to'lov (hisob-faktura), keyin avtomatik qo'llanadi."""
+
+    def __init__(self, plan, extra, monthly_fee, balance):
+        self.plan, self.extra, self.monthly_fee, self.balance = plan, extra, monthly_fee, balance
+        super().__init__(f"Balans yangi oylik to'lovni ({monthly_fee:,.0f} so'm) qoplamaydi — avval to'lov kerak".replace(",", " "))
+
+
+def package(company, months, users=None, plan=None, extra=None):
+    """Oldindan to'lov paketi: {months, discount_pct, amount (to'lanadi), credit (balansga), monthly_fee}.
+    plan/extra berilsa — shu (yangi) tarif va o'rinlar narxida."""
+    fee = company.monthly_fee(users, plan=plan, extra=extra)
     if fee is None:
         return None
-    plan = company.effective_plan(users)
+    plan = plan or company.effective_plan(users)
     d = discount_for(plan, months)
     credit = Decimal(fee) * months
     amount = (credit * (100 - d) / 100).quantize(Decimal(1), ROUND_HALF_UP)
@@ -59,11 +70,14 @@ def _start_point(c):
     return c.paid_until if c.status == Company.Status.ACTIVE else c.trial_ends
 
 
-def _apply_scheduled(c, day):
+def _apply_scheduled(c, day, users=0):
     if c.next_change_on and day >= c.next_change_on:
         c.plan_id = c.next_plan_id or c.plan_id
         if c.next_extra_users is not None:
             c.extra_users = c.next_extra_users
+        plan = Plan.objects.filter(pk=c.plan_id).first()
+        if plan and plan.extra_user_price and users > plan.included_users + c.extra_users:
+            c.extra_users = users - plan.included_users  # o'rinlar faol loginlardan kam bo'lmasin (platforma qo'lda yoqqan bo'lsa ham)
         c.next_plan, c.next_extra_users, c.next_change_on = None, None, None
 
 
@@ -80,7 +94,7 @@ def settle(company, today=None):
     run = None  # bir xil narxdagi ketma-ket kunlar bitta yozuv bo'ladi
     day = c.charged_through + timedelta(days=1)
     while day <= today:
-        _apply_scheduled(c, day)
+        _apply_scheduled(c, day, users)
         if c.plan_id:
             c.plan = Plan.objects.get(pk=c.plan_id)
         fee = daily_fee(c.monthly_fee(users))
@@ -146,8 +160,9 @@ def _number():
 
 
 @transaction.atomic
-def create_invoice(company, months=None, amount=None, user=None):
-    """Balansni to'ldirish uchun hisob-faktura: paket (1/3/6/12 oy) yoki ixtiyoriy summa. Ochiq eskisi bekor qilinadi."""
+def create_invoice(company, months=None, amount=None, user=None, target_plan=None, target_extra=None):
+    """Balansni to'ldirish uchun hisob-faktura: paket (1/3/6/12 oy) yoki ixtiyoriy summa. Ochiq eskisi bekor qilinadi.
+    target_plan berilsa — tarifni oshirish to'lovi: paket yangi narxda, to'langach tarif va o'rinlar avtomatik qo'llanadi."""
     if amount is not None:
         amount = Decimal(amount).quantize(Decimal(1))
         if amount < 1000:
@@ -157,7 +172,7 @@ def create_invoice(company, months=None, amount=None, user=None):
     else:
         if months not in PERIODS:
             raise ValueError("Davr 1, 3, 6 yoki 12 oy bo'lishi kerak")
-        data = package(company, months)
+        data = package(company, months, plan=target_plan, extra=target_extra if target_plan else None)
         if data is None:
             raise ValueError("Tarif topilmadi — tarifni tanlang yoki platforma administratori bilan bog'laning")
     Invoice.objects.filter(company=company, status=Invoice.Status.PENDING).update(status=Invoice.Status.CANCELLED)
@@ -165,7 +180,8 @@ def create_invoice(company, months=None, amount=None, user=None):
     return Invoice.objects.create(
         number=_number(), company=company, plan=plan, plan_name=plan.name if plan else "", months=data["months"],
         users=company.active_users, monthly_fee=data["monthly_fee"], discount_pct=data["discount_pct"],
-        amount=data["amount"], credit=data["credit"], created_by=user)
+        amount=data["amount"], credit=data["credit"], created_by=user,
+        target_plan=target_plan, target_extra=target_extra if target_plan else None)
 
 
 @transaction.atomic
@@ -174,6 +190,7 @@ def apply_payment(invoice, method, txn_id="", note="", user=None):
     inv = Invoice.objects.select_for_update().get(pk=invoice.pk)
     if inv.status == Invoice.Status.PAID:
         return inv
+    was_pending = inv.status == Invoice.Status.PENDING
     # bekor qilingan hisob-faktura bo'yicha ham pul tushsa — qabul qilinadi (pul qaytib ketmasin)
     inv.status = Invoice.Status.PAID
     inv.method = method
@@ -186,12 +203,19 @@ def apply_payment(invoice, method, txn_id="", note="", user=None):
     bonus = f", bonus {inv.discount_pct}%" if inv.discount_pct else ""
     credit(inv.company, inv.credit or inv.amount, BalanceEntry.Kind.TOPUP, note=f"{inv.number} · {label}{bonus}" + (f" · {txn_id}" if txn_id else ""),
            invoice=inv, method=method, user=user)
+    if inv.target_plan_id and was_pending:  # tarifni oshirish to'lovi — endi qo'llanadi
+        try:
+            change_plan(inv.company, inv.target_plan, inv.target_extra or 0, paid=True)
+        except ValueError as e:
+            inv.note = "\n".join(x for x in [inv.note, f"Tarif qo'llanmadi: {e}"] if x)
+            inv.save(update_fields=["note"])
     return inv
 
 
 @transaction.atomic
-def change_plan(company, plan, extra_users, today=None):
-    """Tarif va qo'shimcha o'rinlar. Qimmatroq yoki teng — darhol; arzonroq — keyingi oyning 1-kunidan.
+def change_plan(company, plan, extra_users, today=None, paid=False):
+    """Tarif va qo'shimcha o'rinlar. Arzonroq — keyingi oyning 1-kunidan (sinovda darhol); teng — darhol;
+    qimmatroq — balans yangi oylik narxni qoplasa darhol, aks holda PaymentRequired (paid=True — to'lov tushgan, tekshirilmaydi).
     Qaytaradi: {"applied": "now"|"scheduled", "on": sana}."""
     today = today or timezone.localdate()
     c = Company.objects.select_for_update(of=("self",)).select_related("plan").get(pk=company.pk)
@@ -205,11 +229,20 @@ def change_plan(company, plan, extra_users, today=None):
     if seats < users:
         raise ValueError(f"Hozir {users} ta faol foydalanuvchi bor — kamida {users} o'rin kerak. "
                          "Ortiqcha loginlarni bloklang yoki qo'shimcha o'rin qo'shing.")
+    # platforma qo'ygan chegara: tarifdan olingan bo'lsa (eski tarif cheklovi) — yangi tarif o'z chegarasini beradi
+    derived_cap = bool(c.max_users and c.plan_id and c.max_users == c.plan.max_users)
+    if c.max_users and not derived_cap and seats > c.max_users:
+        raise ValueError(f"Kompaniyangiz uchun chegara — {c.max_users} foydalanuvchi. Ko'proq kerak bo'lsa, platforma bilan bog'laning.")
     settle(c, today)  # avval bugungacha eski narx bilan
     c.refresh_from_db()
     old = c.monthly_fee(users)
     new = c.monthly_fee(users, plan=plan, extra=extra_users)
+    # narx oshsa YOKI o'rinlar ko'paysa (teng narxda kattaroq tarif ham) — balans yangi oylik narxni qoplashi shart
+    if not paid and (old is None or new > old or seats > c.seat_limit(users, scheduled=False)) and c.balance < new:
+        raise PaymentRequired(plan, extra_users, new, c.balance)
     if c.plan_id is None or old is None or new >= old or c.status == Company.Status.TRIAL:
+        if derived_cap:
+            c.max_users = 0
         c.plan, c.extra_users = plan, extra_users
         c.next_plan, c.next_extra_users, c.next_change_on = None, None, None
         c.settled_on = None

@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import Role, User
 from apps.accounts.sample_roles import create_sample_roles
 from apps.accounts.services import register_company
-from apps.core.models import Branch, Company, ExchangeRate
+from apps.core.models import Branch, Company, ExchangeRate, Plan
 from apps.core.money import MoneyBag, convert
 from apps.core.tenancy import set_context, tenant_context
 from apps.crm.models import Counterparty
@@ -376,9 +376,9 @@ class ApiTests(TestCase):
         self.api.force_authenticate(admin)
         r = self.api.get(f"/api/auth/platform/companies/{self.c1.id}/").json()
         self.assertEqual((r["plan"], r["plan_name"], r["active_users"], r["monthly_fee"]), (None, "Avtomatik · Biznes", 2, 300000))  # eng arzoni
-        # tarif biriktirish: chegara tarifdan, oylik = asosiy + qo'shimchalar
+        # tarif biriktirish: alohida chegara qolmaydi (o'rinlar tarifdan), oylik = asosiy + qo'shimchalar
         r = self.api.patch(f"/api/auth/platform/companies/{self.c1.id}/", {"plan": plan["id"]}, format="json")
-        self.assertEqual((r.json()["max_users"], r.json()["monthly_fee"], r.json()["plan_name"]), (10, 300000, "Biznes"))
+        self.assertEqual((r.json()["max_users"], r.json()["monthly_fee"], r.json()["plan_name"]), (0, 300000, "Biznes"))
         for i in range(3):
             User.objects.create_user(f"u{i}", password="x", company=self.c1)
         self.assertEqual(self.api.get(f"/api/auth/platform/companies/{self.c1.id}/").json()["monthly_fee"], 500000)
@@ -410,11 +410,17 @@ class ApiTests(TestCase):
         self.assertEqual(self.api.post("/api/billing/plan/", {"plan": oddiy.id}, format="json").status_code, 400)
         self.assertEqual(self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 0}, format="json").status_code, 400)
         self.assertEqual(self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 6}, format="json").status_code, 400)  # 11 > 10
+        # qimmatroq (549 000 → 599 000), balans 0 — sinovda ham to'lovsiz qo'llanmaydi: hisob-faktura yoziladi
         r = self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 2}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual((r.json()["applied"], r.json()["summary"]["monthly_fee"], r.json()["summary"]["seats"]), ("now", 599000, 7))
+        r = r.json()
+        self.assertEqual((r["applied"], r["invoice"]["credit"], r["invoice"]["target_plan_name"], r["invoice"]["target_extra"]),
+                         ("payment", "599000", "Standart", 2))
+        self.assertEqual((r["summary"]["auto"], r["summary"]["user_limit"]), (True, 6))  # avtomatik — o'zidan kattalashmaydi
+        Invoice.objects.filter(pk=r["invoice"]["id"]).update(status="cancelled")
+        services.change_plan(self.c1, standart, 2, paid=True)
         self.c1.refresh_from_db()
-        self.assertEqual(self.c1.user_limit, 7)
+        self.assertEqual((self.c1.seats, self.c1.user_limit), (7, 7))
 
         # bepul oy tugadi, balans bo'sh — faqat ko'rish
         Company.objects.filter(pk=self.c1.pk).update(trial_ends=today - timedelta(days=3), charged_through=today - timedelta(days=3), settled_on=None)
@@ -499,6 +505,71 @@ class ApiTests(TestCase):
         services.settle(c, today + timedelta(days=5))  # 2 kun yetdi, keyin tugadi
         c.refresh_from_db()
         self.assertEqual((c.charged_through, c.balance), (today + timedelta(days=2), 0))
+
+    def test_seats_need_payment(self):
+        """Tarifni oshirish/o'rin sotib olish to'lovsiz o'rin ochmaydi; login yoqishning barcha yo'llari chegarani tekshiradi."""
+        from apps.billing.models import Invoice
+        from apps.core.models import Plan
+        from apps.hr.models import Employee
+        admin = User.objects.create_superuser("plat", "", "x")
+        today = timezone.localdate()
+        standart, korp = (Plan.objects.get(name=n) for n in ("Standart", "Korporativ"))
+        self.api.force_authenticate(self.owner1)
+
+        def give(name):
+            with tenant_context(self.c1):
+                emp = Employee.objects.create(full_name=name)
+            return self.api.post(f"/api/hr/employees/{emp.id}/access/",
+                                 {"username": name, "password": "Parol12345!", "role": self.op.role_id}, format="json")
+
+        def active(name, on):
+            u = User.objects.get(username__startswith=f"{name}@")
+            return self.api.patch(f"/api/auth/users/{u.id}/", {"is_active": on}, format="json")
+
+        # avtomatik rejim (2 faol, Oddiy — 3 o'rin): tarif o'zidan o'zi kattalashmaydi
+        self.assertEqual(give("a1").status_code, 200)
+        r = give("a2")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("o'rinlar tugadi", str(r.json()))
+        # narxi teng, lekin o'rinlari ko'p tarif — baribir to'lov (aks holda bepul o'rin)
+        teng = Plan.objects.create(name="Teng", base_price=449000, included_users=5, extra_user_price=0, max_users=5, order=99)
+        r = self.api.post("/api/billing/plan/", {"plan": teng.id, "extra_users": 0}, format="json").json()
+        self.assertEqual((r["applied"], r["summary"]["user_limit"]), ("payment", 3))
+        teng.delete()
+        # qimmatroq tarifga o'tish — balans 0: hisob-faktura, o'rin ochilmaydi
+        r = self.api.post("/api/billing/plan/", {"plan": korp.id, "extra_users": 0}, format="json").json()
+        self.assertEqual((r["applied"], r["invoice"]["credit"], r["summary"]["auto"], r["summary"]["user_limit"]), ("payment", "699000", True, 3))
+        self.assertEqual(give("a2").status_code, 400)
+        # pul tushdi — tarif avtomatik qo'llanadi
+        self.api.force_authenticate(admin)
+        self.assertEqual(self.api.post(f"/api/billing/platform/invoices/{r['invoice']['id']}/mark_paid/", {"method": "bank"}, format="json").status_code, 200)
+        self.c1.refresh_from_db()
+        self.assertEqual((self.c1.plan_id, self.c1.user_limit, self.c1.balance), (korp.id, 10, D(699000)))
+        self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
+        self.assertEqual(give("a2").status_code, 200)
+        # balans yangi narxni qoplamaydi (699 000 < 749 000) — yana to'lov
+        r = self.api.post("/api/billing/plan/", {"plan": korp.id, "extra_users": 1}, format="json").json()
+        self.assertEqual((r["applied"], r["invoice"]["target_extra"]), ("payment", 1))
+        Invoice.objects.filter(pk=r["invoice"]["id"]).update(status="cancelled")
+
+        # to'langan oy, arzonroq tarif rejalashtirildi (5 o'rin) — o'tish kunigacha ham 5 tadan oshmaydi
+        Company.objects.filter(pk=self.c1.pk).update(status="active", trial_ends=today - timedelta(days=1), charged_through=today,
+                                                      paid_until=today + timedelta(days=30), settled_on=today)
+        r = self.api.post("/api/billing/plan/", {"plan": standart.id, "extra_users": 0}, format="json").json()
+        self.assertEqual((r["applied"], r["summary"]["user_limit"]), ("scheduled", 5))
+        self.assertEqual(give("a3").status_code, 200)  # 5-o'rin
+        r = give("a4")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("rejalashtirilgan", str(r.json()))
+        # bloklangan loginni qayta yoqish (Sozlamalar → Foydalanuvchilar) ham o'rin talab qiladi
+        self.assertEqual(active("a3", False).status_code, 200)
+        self.assertEqual(give("a4").status_code, 200)
+        r = active("a3", True)
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertEqual(User.objects.filter(company=self.c1, is_active=True).count(), 5)
+        # rejani bekor qilsa — Korporativ o'rinlari qaytadi
+        self.assertEqual(self.api.delete("/api/billing/plan/").json()["user_limit"], 10)
+        self.assertEqual(active("a3", True).status_code, 200)
 
     def test_tenant_isolation(self):
         self.api.force_authenticate(self.owner1)
@@ -3815,6 +3886,8 @@ class AccessTreeTests(Base):
         self.acc = Account.objects.create(name="Kassa A", currency="UZS", opening_balance=1000)
         self.acc2 = Account.objects.create(name="Kassa B", currency="UZS", opening_balance=5000)
         post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=1000))
+        # rollar testi uchun ko'p login kerak — o'rinlar yetarli bo'lsin (avtomatik rejim o'zidan kattalashmaydi)
+        Company.objects.filter(pk=self.company.pk).update(max_users=0, plan=Plan.objects.get(name="Korporativ"), extra_users=20)
 
     def user(self, *roles, **kw):
         """roles: {"kalit": "vce:own"} ko'rinishida (bir nechta — asosiy va qo'shimcha rollar)."""

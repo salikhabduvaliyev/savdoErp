@@ -16,7 +16,9 @@ const fee = (p, extra) => p.base_price + extra * p.extra_user_price
 async function applyPlan(plan, extra, onDone) {
   try {
     const { data: r } = await api.post('/billing/plan/', { plan, extra_users: extra })
-    toast(r.applied === 'now' ? t('Tarif qo\'llandi') : t('Tarif {d} dan almashadi', { d: date(r.on) }))
+    toast(r.applied === 'now' ? t('Tarif qo\'llandi')
+      : r.applied === 'payment' ? t("Hisob-faktura yaratildi — to'lov tushishi bilan kuchga kiradi")
+        : t('Tarif {d} dan almashadi', { d: date(r.on) }))
     onDone()
   } catch (err) { toast(errorText(err), true) }
 }
@@ -35,6 +37,10 @@ function PlanPicker({ data, onDone }) {
   const extra = isCur ? data.extra_users : p.min_extra
   const next = fee(p, extra)
   const cheaper = data.monthly_fee != null && next < data.monthly_fee && !data.auto && data.status !== 'trial'
+  // qimmatroq tarif balans yangi oylik narxni qoplasa darhol, aks holda — avval to'lov (hisob-faktura)
+  // (teng narxda bo'lsa ham o'rinlar ko'paysa — to'lov kerak)
+  const more = data.monthly_fee == null || next > data.monthly_fee || p.included_users + extra > (data.user_limit || Infinity)
+  const needPay = more && data.balance < next
   const apply = async () => { setBusy(true); await applyPlan(p.id, extra, onDone); setBusy(false) }
   return (
     <div className="card">
@@ -68,14 +74,17 @@ function PlanPicker({ data, onDone }) {
               {extra > 0 && <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)} · {t('{n} ta qo\'shimcha o\'rin hozirgi foydalanuvchilar uchun', { n: extra })}</div>}
             </div>
             <button type="button" className={'btn' + (isAuto ? '' : ' primary')} disabled={busy} onClick={apply}>
-              <Icon name={isAuto ? 'lock' : 'check'} size={16} />{isAuto ? t('{n} tarifini qotirish', { n: p.name }) : t('{n} tarifiga o\'tish', { n: p.name })}
+              <Icon name={isAuto ? 'lock' : needPay ? 'invoice' : 'check'} size={16} />
+              {isAuto ? t('{n} tarifini qotirish', { n: p.name }) : needPay ? t("To'lab {n} tarifiga o'tish", { n: p.name }) : t('{n} tarifiga o\'tish', { n: p.name })}
             </button>
           </div>
           <p className="hint" style={{ margin: 0 }}>{isAuto
-            ? t("Hozir shu tarifda ishlayapsiz (avtomatik). Foydalanuvchi qo'shilsa, tarif o'zi kattaroqqa o'tadi. Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.")
+            ? t("Hozir shu tarifda ishlayapsiz (avtomatik). Qotirsangiz, shu tarifda qolasiz va o'rinlarni o'zingiz boshqarasiz.")
             : cheaper
               ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
-              : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>
+              : needPay
+                ? t("Balans yangi oylik to'lovni qoplamaydi: hisob-faktura yaratiladi, to'lov tushishi bilan tarif darhol kuchga kiradi.")
+                : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>
         </div>
       )}
     </div>
@@ -97,6 +106,7 @@ function Seats({ data, onDone }) {
   const trial = data.status === 'trial'
   const freeSeats = p.included_users + bought - data.active_users // sotib olingan, lekin bo'sh turgan o'rinlar
   const sc = data.scheduled && data.scheduled.plan === p.id ? data.scheduled : null
+  const needPay = delta > 0 && data.balance < next // o'rin to'lovsiz qo'shilmaydi
   const apply = async () => { setBusy(true); await applyPlan(p.id, extra, onDone); setBusy(false) }
   const cancelScheduled = async () => {
     try { await api.delete('/billing/plan/'); toast(t('Rejalashtirilgan almashtirish bekor qilindi')); onDone() } catch (err) { toast(errorText(err), true) }
@@ -126,6 +136,7 @@ function Seats({ data, onDone }) {
               <button type="button" className="link-btn" onClick={cancelScheduled}>{t('Bekor qilish')}</button>
             </div>
           )}
+          {sc && <p className="hint" style={{ margin: 0 }}>{t("O'tish kunigacha ham yangi login {n} tagacha ochiladi. Rejani bekor qilsangiz, hozirgi o'rinlar qaytadi.", { n: data.user_limit })}</p>}
           {delta === 0 && bought > 0 && freeSeats > 0 && <p className="hint" style={{ margin: 0 }}>{t("{n} ta sotib olingan o'rin bo'sh turibdi. Kerak bo'lmasa, − bilan kamaytiring — pul tejaladi.", { n: Math.min(freeSeats, bought) })}</p>}
           {extra <= min && min > 0 && <p className="hint" style={{ margin: 0 }}>{t("Hamma o'rin band. O'rinni bekor qilish uchun avval ortiqcha loginni bloklang: Sozlamalar → Foydalanuvchilar.")}</p>}
           {extra >= max && p.max_users > 0 && <p className="hint" style={{ margin: 0 }}>{t("{p} tarifi {n} foydalanuvchigacha. Ko'proq kerak bo'lsa, yuqoridan kattaroq tarifni tanlang.", { p: p.name, n: p.max_users })}</p>}
@@ -138,11 +149,13 @@ function Seats({ data, onDone }) {
                   <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)}</div>
                 </div>
                 <button type="button" className="btn primary" disabled={busy} onClick={apply}>
-                  <Icon name={delta > 0 ? 'user-plus' : 'check'} size={16} />
-                  {delta > 0 ? t("{n} ta o'rin sotib olish", { n: delta }) : t("{n} ta o'rinni kamaytirish", { n: -delta })}
+                  <Icon name={needPay ? 'invoice' : delta > 0 ? 'user-plus' : 'check'} size={16} />
+                  {needPay ? t("{n} ta o'rin uchun to'lash", { n: delta }) : delta > 0 ? t("{n} ta o'rin sotib olish", { n: delta }) : t("{n} ta o'rinni kamaytirish", { n: -delta })}
                 </button>
               </div>
-              <p className="hint" style={{ margin: 0 }}>{delta > 0
+              <p className="hint" style={{ margin: 0 }}>{needPay
+                ? t("Balans yangi oylik to'lovni qoplamaydi: hisob-faktura yaratiladi, to'lov tushishi bilan o'rinlar qo'shiladi va yangi login ochish mumkin bo'ladi.")
+                : delta > 0
                 ? t("O'rinlar darhol qo'shiladi va yangi login yaratish mumkin bo'ladi; ertadan boshlab balansdan yangi narx bo'yicha yechiladi.")
                 : trial
                   ? t('Sinov muddatida kamaytirish darhol kuchga kiradi.')
@@ -191,6 +204,7 @@ function TopUp({ data, onChanged }) {
           <dt>{t("To'lanadi")}</dt><dd className="bold">{money(inv.amount)}</dd>
           <dt>{t('Balansga tushadi')}</dt>
           <dd>{money(inv.credit)}{Number(inv.credit) > Number(inv.amount) && <> · <Badge kind="ok">{t('bonus {s}', { s: money(inv.credit - inv.amount) })}</Badge></>}</dd>
+          {inv.target_plan && <><dt>{t("To'langach")}</dt><dd>{t("{p} tarifi · {n} ta qo'shimcha o'rin kuchga kiradi", { p: inv.target_plan_name, n: inv.target_extra || 0 })}</dd></>}
         </dl>
         <h4 className="plan-sub">{t("To'lov usuli")}</h4>
         <div className="plan-methods">
@@ -336,7 +350,7 @@ export default function CompanyPlan() {
           </div>
         )}
         <p className="hint">{data.auto
-          ? t("Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarifni va qo'shimcha foydalanuvchilarni o'zingiz tanlashingiz mumkin.")
+          ? t("Hozir avtomatik rejim: {n} ta o'ringacha ishlaysiz. Ko'proq foydalanuvchi kerak bo'lsa, pastda qo'shimcha o'rin yoki kattaroq tarif sotib oling.", { n: data.user_limit })
           : t("To'lov balansga tushadi va darhol ishlaydi. Har kuni oylik narxning bir kunlik ulushi yechiladi; balans tugasa, tizim faqat ko'rish rejimiga o'tadi, ma'lumotlar saqlanadi.")}</p>
       </div>
       <PlanPicker key={`p-${data.plan?.id}-${data.extra_users}-${stamp}`} data={data} onDone={reload} />

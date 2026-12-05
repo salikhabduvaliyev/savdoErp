@@ -109,10 +109,10 @@ class PlatformCompanySerializer(serializers.ModelSerializer):
         return None if fee is None else int(fee)
 
     def update(self, instance, validated_data):
-        # tarif almashtirilsa va chegara alohida berilmasa — chegara tarifdan olinadi
+        # tarif almashtirilsa va chegara alohida berilmasa — alohida chegara olib tashlanadi: o'rinlar tarifdan
+        # (narxga kiradigan + sotib olingan) va tarif cheklovi o'rin sotib olishda tekshiriladi. Eski tarif chegarasi qolib ketmasin.
         if "plan" in validated_data and validated_data["plan"] != instance.plan and "max_users" not in self.initial_data:
-            plan = validated_data["plan"]
-            validated_data["max_users"] = plan.max_users if plan else 0  # avtomatik — chegara yo'q, tarif o'zi almashadi
+            validated_data["max_users"] = 0
         # admin muddatni qo'lda o'zgartirsa — balansdan yechish shu kundan keyin boshlanadi
         if "paid_until" in validated_data and validated_data["paid_until"] != instance.paid_until and validated_data["paid_until"]:
             validated_data["charged_through"] = validated_data["paid_until"]

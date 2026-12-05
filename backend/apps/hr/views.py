@@ -12,7 +12,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.accounts.models import Role, User
-from apps.core.models import Branch
+from apps.core.models import Branch, locked_company
 from apps.core.tenancy import current_branch_id
 from apps.accounts.views import check_role_change
 from apps.accounts.permissions import CompanyAdmin, TenantUser, allowed, guard_profit_account, module_perm, sees, user_of
@@ -285,12 +285,9 @@ class EmployeeViewSet(viewsets.ModelViewSet):
                     raise serializers.ValidationError({"password": "Yangi foydalanuvchi uchun parol kiriting"})
                 user = User(username=d["username"], company=request.user.company)
             if d["is_active"] and not (user.pk and user.is_active):  # yangi yoki qayta yoqilayotgan login — o'rin kerak
-                company = request.user.company
-                limit = company.user_limit
-                if limit and company.users.filter(is_active=True).count() >= limit:
-                    raise serializers.ValidationError(
-                        f"Tarifdagi o'rinlar tugadi ({limit} ta). Kompaniya → Kompaniya tarifi bo'limida qo'shimcha foydalanuvchi "
-                        "sotib oling yoki ishlatilmayotgan loginni bloklang.")
+                err = locked_company(request.user.company_id).seat_error()
+                if err:
+                    raise serializers.ValidationError(err)
             if user.is_owner and not d["is_active"]:
                 raise serializers.ValidationError("Kompaniya egasining roli va holatini o'zgartirib bo'lmaydi")
             check_role_change(request.user, user, d)

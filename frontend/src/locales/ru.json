@@ -2292,5 +2292,18 @@
   "Bu amal bajarilmadi, hech narsa o'zgarmadi. Hozir faqat ko'rish mumkin.": "Действие не выполнено, ничего не изменилось. Сейчас доступен только просмотр.",
   "Balansni to'ldiring — pul tushishi bilan tizim darhol ochiladi. Ma'lumotlaringiz saqlanib turadi.": "Пополните баланс — как только деньги поступят, система сразу откроется. Ваши данные сохраняются.",
   "Ishlashni davom ettirish uchun kompaniya rahbari balansni to'ldirishi kerak. Ma'lumotlaringiz saqlanib turadi.": "Чтобы продолжить работу, руководитель компании должен пополнить баланс. Ваши данные сохраняются.",
-  "Balans: {n} kunga yetadi": "Баланс: хватит на {n} дн."
+  "Balans: {n} kunga yetadi": "Баланс: хватит на {n} дн.",
+  "Tarif va balans": "Тариф и баланс",
+  "Rekvizitlar, filiallar, xodimlar, tuzilma va tarif": "Реквизиты, филиалы, сотрудники, структура и тариф",
+  "qo'shimcha foydalanuvchi sotilmaydi": "доп. пользователи не продаются",
+  "{n} ta qo'shimcha o'rin hozirgi foydalanuvchilar uchun": "{n} доп. мест для текущих пользователей",
+  "{n} tarifiga o'tish": "Перейти на тариф {n}",
+  "{p} tarifida qo'shimcha foydalanuvchi sotilmaydi — {n} tagacha ishlaydi. Ko'proq kerak bo'lsa, yuqoridan boshqa tarifni tanlang.": "В тарифе {p} доп. пользователи не продаются — работает до {n}. Если нужно больше, выберите другой тариф выше.",
+  "{p} tarifida {n} foydalanuvchi narxga kiradi, har bir qo'shimcha +{s} / oy": "В тариф {p} входит {n} пользователей, каждый дополнительный +{s} / мес.",
+  "{p} tarifi {n} foydalanuvchigacha. Ko'proq kerak bo'lsa, yuqoridan kattaroq tarifni tanlang.": "Тариф {p} — до {n} пользователей. Если нужно больше, выберите тариф крупнее выше.",
+  "{n} ta o'rin sotib olish": "Купить мест: {n}",
+  "{n} ta o'rinni kamaytirish": "Уменьшить на {n} мест",
+  "O'rinlar darhol qo'shiladi va yangi login yaratish mumkin bo'ladi; ertadan boshlab balansdan yangi narx bo'yicha yechiladi.": "Места добавляются сразу, можно создавать новые логины; с завтрашнего дня с баланса списывается по новой цене.",
+  "Kamaytirish keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.": "Уменьшение вступит в силу с 1-го числа следующего месяца — оплаченное за этот месяц не сгорает.",
+  "Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarifni va qo'shimcha foydalanuvchilarni o'zingiz tanlashingiz mumkin.": "Сейчас автоматический режим: берётся самый дешёвый тариф под число пользователей. Ниже можно самостоятельно выбрать тариф и доп. пользователей."
 }

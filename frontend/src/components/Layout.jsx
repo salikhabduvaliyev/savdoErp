@@ -156,7 +156,7 @@ function ReadOnlyNotice({ company, admin }) {
     return () => window.removeEventListener('erp:expired', on)
   }, [])
   const navigate = useNavigate()
-  const goPay = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }
+  const goPay = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'plan'); navigate('/company#tarif') }
   if (!company?.read_only) return null
   const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Balans tugagan')
   const when = company.access_until ? ` (${date(company.access_until)})` : ''
@@ -193,7 +193,7 @@ function SubscriptionBadge({ company, admin }) {
     text = t('Balans: {n} kunga yetadi', { n: company.days_left })
   } else return null
   if (!admin) return <span className={'sub-badge ' + cls}>{text}</span>
-  const go = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'info'); navigate('/company#tarif') }
+  const go = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'plan'); navigate('/company#tarif') }
   return <a className={'sub-badge ' + cls} href="/company#tarif" onClick={go} title={t("Kompaniya tarifi va to'lov")}>{text}</a>
 }
 

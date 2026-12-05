@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import api, { errorText } from '../../api'
 import { Badge, Loading, toast, useFetch } from '../../components/ui'
 import { confirmDialog } from '../../components/Confirm'
-import { date, money, num } from '../../format'
+import { date, money } from '../../format'
 import { t } from '../../i18n'
 import Icon from '../../components/Icon'
 
@@ -12,39 +12,34 @@ const STATUS_KIND = { active: 'ok', trial: 'trial', blocked: 'low' }
 const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr']
 const fee = (p, extra) => p.base_price + extra * p.extra_user_price
 
-/* ---- Tarifni tanlash: kartalar + qo'shimcha o'rinlar ---- */
+/* ---- Tarifni tanlash: kartalar. O'rinlar soni pastdagi "Qo'shimcha foydalanuvchilar" blokida ---- */
+async function applyPlan(plan, extra, onDone) {
+  try {
+    const { data: r } = await api.post('/billing/plan/', { plan, extra_users: extra })
+    toast(r.applied === 'now' ? t('Tarif qo\'llandi') : t('Tarif {d} dan almashadi', { d: date(r.on) }))
+    onDone()
+  } catch (err) { toast(errorText(err), true) }
+}
+
 function PlanPicker({ data, onDone }) {
   const cur = data.auto ? null : data.plan
   const [sel, setSel] = useState(() => cur?.id || data.best_plan)
-  const p = data.plans.find((x) => x.id === sel)
-  const [extra, setExtra] = useState(() => (cur && p?.id === cur.id ? data.extra_users : p?.min_extra || 0))
   const [busy, setBusy] = useState(false)
-  const pick = (x) => {
-    if (!x.fits) return
-    setSel(x.id)
-    setExtra(cur && x.id === cur.id ? Math.max(data.extra_users, x.min_extra) : x.min_extra)
-  }
+  const p = data.plans.find((x) => x.id === sel)
   if (!p) return null
-  const sells = p.extra_user_price > 0
-  const max = p.max_extra ?? 999
+  const isCur = cur?.id === p.id
+  // boshqa tarifga o'tishda hozirgi faol foydalanuvchilar uchun kerakli o'rinlar avtomatik olinadi
+  const extra = isCur ? data.extra_users : p.min_extra
   const next = fee(p, extra)
-  const unchanged = cur && cur.id === p.id && extra === data.extra_users
   const cheaper = data.monthly_fee != null && next < data.monthly_fee && !data.auto && data.status !== 'trial'
-  const apply = async () => {
-    setBusy(true)
-    try {
-      const { data: r } = await api.post('/billing/plan/', { plan: p.id, extra_users: extra })
-      toast(r.applied === 'now' ? t('Tarif qo\'llandi') : t('Tarif {d} dan almashadi', { d: date(r.on) }))
-      onDone()
-    } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
-  }
+  const apply = async () => { setBusy(true); await applyPlan(p.id, extra, onDone); setBusy(false) }
   return (
     <div className="card">
       <h3 className="h-ic"><Icon name="plans" />{t('Tarifni tanlash')}</h3>
       <div className="plan-cards" role="radiogroup" aria-label={t('Tarif')}>
         {data.plans.map((x) => (
           <button key={x.id} type="button" role="radio" aria-checked={sel === x.id} disabled={!x.fits}
-            className={'plan-card' + (sel === x.id ? ' on' : '')} onClick={() => pick(x)}>
+            className={'plan-card' + (sel === x.id ? ' on' : '')} onClick={() => x.fits && setSel(x.id)}>
             <span className="pc-head">
               <b>{x.name}</b>
               {cur?.id === x.id && <Badge kind="ok">{t('Hozirgi')}</Badge>}
@@ -52,57 +47,100 @@ function PlanPicker({ data, onDone }) {
             </span>
             <span className="pc-price">{money(x.base_price)} <small>/ {t('oy')}</small></span>
             <span className="pc-line"><Icon name="team" size={15} />{t('{n} foydalanuvchi narxga kiradi', { n: x.included_users })}</span>
-            {x.extra_user_price > 0 && <span className="pc-line"><Icon name="user-plus" size={15} />{t("har bir qo'shimcha +{s}", { s: money(x.extra_user_price) })}</span>}
+            {x.extra_user_price > 0
+              ? <span className="pc-line"><Icon name="user-plus" size={15} />{t("har bir qo'shimcha +{s}", { s: money(x.extra_user_price) })}</span>
+              : <span className="pc-line muted"><Icon name="user-plus" size={15} />{t("qo'shimcha foydalanuvchi sotilmaydi")}</span>}
             <span className="pc-line muted">{x.max_users ? t('{n} tagacha', { n: x.max_users }) : t('cheksiz')}</span>
             {!x.fits && <span className="pc-why">{t("{n} foydalanuvchiga sig'maydi", { n: data.active_users })}</span>}
           </button>
         ))}
       </div>
-
-      <div className="plan-config">
-        {sells ? (
-          <div className="seat-row">
+      {!isCur && (
+        <div className="plan-config">
+          <div className="plan-total">
             <div>
-              <b>{t("Qo'shimcha foydalanuvchilar")}</b>
-              <div className="muted small">{t('Jami o\'rin: {n} · hozir faol: {a}', { n: p.included_users + extra, a: data.active_users })}</div>
+              <div className="muted small">{t('Yangi oylik to\'lov')}</div>
+              <div className="plan-fee">{money(next)}</div>
+              {extra > 0 && <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)} · {t('{n} ta qo\'shimcha o\'rin hozirgi foydalanuvchilar uchun', { n: extra })}</div>}
             </div>
-            <div className="stepper" role="group" aria-label={t("Qo'shimcha foydalanuvchilar")}>
-              <button type="button" className="icon-act" aria-label={t('Kamaytirish')} disabled={extra <= p.min_extra} onClick={() => setExtra(extra - 1)}>−</button>
-              <output aria-live="polite">{extra}</output>
-              <button type="button" className="icon-act" aria-label={t('Ko\'paytirish')} disabled={extra >= max} onClick={() => setExtra(extra + 1)}><Icon name="plus" size={15} /></button>
-            </div>
+            <button type="button" className="btn primary" disabled={busy} onClick={apply}>
+              <Icon name="check" size={16} />{t('{n} tarifiga o\'tish', { n: p.name })}
+            </button>
           </div>
-        ) : <div className="muted small">{t('Jami o\'rin: {n} · hozir faol: {a}', { n: p.included_users, a: data.active_users })}</div>}
-        <div className="plan-total">
-          <div>
-            <div className="muted small">{t('Yangi oylik to\'lov')}</div>
-            <div className="plan-fee">{money(next)}</div>
-            {extra > 0 && <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)}</div>}
-          </div>
-          <button type="button" className="btn primary" disabled={busy || unchanged} onClick={apply}>
-            <Icon name="check" size={16} />{unchanged ? t('Hozirgi tarif') : t('Tarifni qo\'llash')}
-          </button>
+          <p className="hint" style={{ margin: 0 }}>{cheaper
+            ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
+            : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>
         </div>
-        {!unchanged && <p className="hint" style={{ margin: 0 }}>{cheaper
-          ? t("Arzonroq tarif keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")
-          : t('Darhol kuchga kiradi: ertadan boshlab balansdan yangi narx bo\'yicha yechiladi.')}</p>}
-      </div>
+      )}
     </div>
   )
 }
 
-/* ---- Balansni to'ldirish: paket (chegirma bonus bo'lib tushadi) yoki ixtiyoriy summa ---- */
+/* ---- Qo'shimcha foydalanuvchilar: tarifni almashtirmasdan o'rin sotib olish (yoki kamaytirish) ---- */
+function Seats({ data, onDone }) {
+  const p = data.plan
+  const [extra, setExtra] = useState(data.extra_users || 0)
+  const [busy, setBusy] = useState(false)
+  if (!p) return null
+  const sells = p.extra_user_price > 0
+  const min = Math.max(0, data.active_users - p.included_users)
+  const max = p.max_users ? Math.max(0, p.max_users - p.included_users) : 999
+  const delta = extra - (data.extra_users || 0)
+  const next = fee(p, extra)
+  const apply = async () => { setBusy(true); await applyPlan(p.id, extra, onDone); setBusy(false) }
+  return (
+    <div className="card">
+      <h3 className="h-ic"><Icon name="user-plus" />{t("Qo'shimcha foydalanuvchilar")}</h3>
+      {!sells ? (
+        <p className="muted" style={{ margin: 0 }}>{t("{p} tarifida qo'shimcha foydalanuvchi sotilmaydi — {n} tagacha ishlaydi. Ko'proq kerak bo'lsa, yuqoridan boshqa tarifni tanlang.", { p: p.name, n: p.included_users })}</p>
+      ) : (
+        <div className="plan-config" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+          <div className="seat-row">
+            <div>
+              <div>{t('{p} tarifida {n} foydalanuvchi narxga kiradi, har bir qo\'shimcha +{s} / oy', { p: p.name, n: p.included_users, s: money(p.extra_user_price) })}</div>
+              <div className="muted small">{t('Jami o\'rin: {n} · hozir faol: {a}', { n: p.included_users + extra, a: data.active_users })}{p.max_users ? ` · ${t('{n} tagacha', { n: p.max_users })}` : ''}</div>
+            </div>
+            <div className="stepper" role="group" aria-label={t("Qo'shimcha foydalanuvchilar")}>
+              <button type="button" className="icon-act" aria-label={t('Kamaytirish')} disabled={extra <= min} onClick={() => setExtra(extra - 1)}>−</button>
+              <output aria-live="polite">{extra}</output>
+              <button type="button" className="icon-act" aria-label={t('Ko\'paytirish')} disabled={extra >= max} onClick={() => setExtra(extra + 1)}><Icon name="plus" size={15} /></button>
+            </div>
+          </div>
+          {extra >= max && p.max_users > 0 && <p className="hint" style={{ margin: 0 }}>{t("{p} tarifi {n} foydalanuvchigacha. Ko'proq kerak bo'lsa, yuqoridan kattaroq tarifni tanlang.", { p: p.name, n: p.max_users })}</p>}
+          {delta !== 0 && (
+            <>
+              <div className="plan-total">
+                <div>
+                  <div className="muted small">{t('Yangi oylik to\'lov')}</div>
+                  <div className="plan-fee">{money(next)}</div>
+                  <div className="muted small">{money(p.base_price)} + {extra} × {money(p.extra_user_price)}</div>
+                </div>
+                <button type="button" className="btn primary" disabled={busy} onClick={apply}>
+                  <Icon name={delta > 0 ? 'user-plus' : 'check'} size={16} />
+                  {delta > 0 ? t("{n} ta o'rin sotib olish", { n: delta }) : t("{n} ta o'rinni kamaytirish", { n: -delta })}
+                </button>
+              </div>
+              <p className="hint" style={{ margin: 0 }}>{delta > 0
+                ? t("O'rinlar darhol qo'shiladi va yangi login yaratish mumkin bo'ladi; ertadan boshlab balansdan yangi narx bo'yicha yechiladi.")
+                : t("Kamaytirish keyingi oyning 1-kunidan kuchga kiradi — shu oy uchun to'langan pul kuymaydi.")}</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---- Balansni to'ldirish: faqat tarif paketi (1/3/6/12 oy, chegirma bonus bo'lib tushadi) ---- */
 function TopUp({ data, onChanged }) {
   const [months, setMonths] = useState(1)
-  const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
   const inv = data.pending
   const create = async () => {
     setBusy(true)
     try {
-      await api.post('/billing/invoices/', custom ? { amount: Number(custom) } : { months })
+      await api.post('/billing/invoices/', { months })
       toast(t('Hisob-faktura yaratildi — to\'lov usulini tanlang'))
-      setCustom('')
       onChanged()
     } catch (err) { toast(errorText(err), true) } finally { setBusy(false) }
   }
@@ -152,15 +190,15 @@ function TopUp({ data, onChanged }) {
   }
 
   const q = data.packages.find((x) => x.months === months) || data.packages[0]
-  const sum = custom ? Number(custom) : q?.credit || 0
+  const sum = q?.credit || 0
   return (
     <div className="card plan-pay">
       <h3 className="h-ic"><Icon name="card" />{t("Balansni to'ldirish")}</h3>
       {data.packages.length > 0 && (
         <div className="plan-periods" role="radiogroup" aria-label={t("To'lov davri")}>
           {data.packages.map((x) => (
-            <button key={x.months} type="button" role="radio" aria-checked={!custom && months === x.months}
-              className={'plan-period' + (!custom && months === x.months ? ' on' : '')} onClick={() => { setMonths(x.months); setCustom('') }}>
+            <button key={x.months} type="button" role="radio" aria-checked={months === x.months}
+              className={'plan-period' + (months === x.months ? ' on' : '')} onClick={() => setMonths(x.months)}>
               <span className="pp-m">{t('{n} oy', { n: x.months })}</span>
               <span className="pp-a">{money(x.amount)}</span>
               {x.discount_pct > 0
@@ -170,13 +208,8 @@ function TopUp({ data, onChanged }) {
           ))}
         </div>
       )}
-      <div className="topup-custom">
-        <label htmlFor="topup-sum">{t('Yoki boshqa summa')}</label>
-        <input id="topup-sum" inputMode="numeric" value={custom ? num(custom) : ''} placeholder={t("so'm")}
-          onChange={(e) => setCustom(e.target.value.replace(/\D/g, ''))} />
-      </div>
       <dl className="kv" style={{ marginTop: 14 }}>
-        <dt>{t("To'lanadi")}</dt><dd className="bold">{money(custom ? Number(custom) : q?.amount)}</dd>
+        <dt>{t("To'lanadi")}</dt><dd className="bold">{money(q?.amount)}</dd>
         <dt>{t('Balansga tushadi')}</dt><dd>{money(sum)}</dd>
         {data.daily_fee > 0 && <><dt>{t('Yetadi')}</dt><dd>{t('~{n} kun', { n: Math.floor(sum / data.daily_fee) })}</dd></>}
       </dl>
@@ -279,11 +312,12 @@ export default function CompanyPlan() {
           </div>
         )}
         <p className="hint">{data.auto
-          ? t("Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarif va o'rinlarni o'zingiz tanlashingiz mumkin.")
+          ? t("Hozir avtomatik rejim: foydalanuvchilar soniga mos eng arzon tarif olinadi. Pastda tarifni va qo'shimcha foydalanuvchilarni o'zingiz tanlashingiz mumkin.")
           : t("To'lov balansga tushadi va darhol ishlaydi. Har kuni oylik narxning bir kunlik ulushi yechiladi; balans tugasa, tizim faqat ko'rish rejimiga o'tadi, ma'lumotlar saqlanadi.")}</p>
       </div>
+      <PlanPicker key={`p-${data.plan?.id}-${data.extra_users}-${stamp}`} data={data} onDone={reload} />
+      <Seats key={`s-${data.plan?.id}-${data.extra_users}-${stamp}`} data={data} onDone={reload} />
       <TopUp data={data} onChanged={reload} />
-      <PlanPicker key={`${data.plan?.id}-${data.extra_users}-${stamp}`} data={data} onDone={reload} />
       <History stamp={stamp} />
     </section>
   )

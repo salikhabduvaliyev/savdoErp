@@ -417,10 +417,11 @@ class ApiTests(TestCase):
         Company.objects.filter(pk=self.c1.pk).update(trial_ends=today - timedelta(days=3), charged_through=today - timedelta(days=3), settled_on=None)
         self.api.force_authenticate(User.objects.get(pk=self.owner1.pk))
         self.assertEqual(self.api.post("/api/crm/counterparties/", {"name": "Y"}, format="json").status_code, 402)
-        # to'ldirish: paket yoki ixtiyoriy summa; bitta ochiq hisob-faktura
+        # to'ldirish: faqat tarif paketi (ixtiyoriy summa yo'q); bitta ochiq hisob-faktura
         self.assertEqual(self.api.post("/api/billing/invoices/", {"months": 2}, format="json").status_code, 400)
-        first = self.api.post("/api/billing/invoices/", {"amount": 200000}, format="json").json()
-        self.assertEqual((first["months"], first["credit"]), (0, "200000"))
+        self.assertEqual(self.api.post("/api/billing/invoices/", {"amount": 200000}, format="json").status_code, 400)
+        first = self.api.post("/api/billing/invoices/", {"months": 1}, format="json").json()
+        self.assertEqual((first["months"], first["credit"]), (1, "599000"))
         inv = self.api.post("/api/billing/invoices/", {"months": 3}, format="json")
         self.assertEqual(inv.status_code, 201, inv.content)
         inv = inv.json()

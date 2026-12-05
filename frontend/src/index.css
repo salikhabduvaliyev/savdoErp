@@ -1407,8 +1407,4 @@ tr.pw-row > td { padding: 0 12px 14px; background: var(--surface-2); }
 .stepper .icon-act { width: 32px; height: 32px; font-size: 18px; }
 .stepper output { min-width: 34px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .plan-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.topup-custom { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; font-size: 13px; }
-.topup-custom label { color: var(--text-2); font-weight: 500; }
-.topup-custom input { width: 200px; border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 11px; font: inherit; background: var(--input-bg); color: var(--text); text-align: right; }
-.topup-custom input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
 @media (max-width: 700px) { .plan-balance { text-align: left; } }

@@ -1,5 +1,6 @@
 import WorkSchedule from './WorkSchedule'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canEdit, rightsOf, useAuth } from '../../auth'
 import EntityForm from '../../components/EntityForm'
@@ -529,22 +530,27 @@ function Accounts({ rights }) {
 
 export default function CompanyPage() {
   const { user } = useAuth()
-  const tabs = TABS.filter(([k]) => can(user, `company.${k}`))
+  // "Tarif va balans" — huquqlar daraxtida emas: faqat kompaniya egasi va Direktor (is_company_admin)
+  const tabs = [...TABS.filter(([k]) => can(user, `company.${k}`)), ...(user.is_company_admin ? [['plan', t('Tarif va balans')]] : [])]
   const [tab, setTab] = useState(() => {
-    if (window.location.hash === '#tarif' && tabs.some(([k]) => k === 'info')) return 'info'
+    if (window.location.hash === '#tarif' && tabs.some(([k]) => k === 'plan')) return 'plan'
     const v = sessionStorage.getItem('company.tab')
     return tabs.some(([k]) => k === v) ? v : tabs[0]?.[0]
   })
+  const { hash, key } = useLocation()
+  // "Balansni to'ldirish" havolasi (/company#tarif) sahifa ochiq turganda ham tarif tabiga o'tkazadi
+  useEffect(() => { if (hash === '#tarif' && user.is_company_admin) setTab('plan') }, [hash, key, user.is_company_admin])
   const rights = rightsOf(user, `company.${tab}`)
   const editable = rights.edit
   const pick = (k) => { setTab(k); sessionStorage.setItem('company.tab', k) }
   return (
     <>
-      <div className="page-head"><div><h1>{t("Kompaniya")}</h1><div className="page-sub">{t("Rekvizitlar, filiallar, xodimlar va tuzilma")}</div></div></div>
+      <div className="page-head"><div><h1>{t("Kompaniya")}</h1><div className="page-sub">{t("Rekvizitlar, filiallar, xodimlar, tuzilma va tarif")}</div></div></div>
       <div className="tabs">
         {tabs.map(([k, l]) => <button key={k} className={'btn' + (tab === k ? ' active' : '')} onClick={() => pick(k)}>{l}</button>)}
       </div>
-      {tab === 'info' && <><CompanyInfo editable={editable} />{user.is_company_admin && <CompanyPlan />}</>}
+      {tab === 'info' && <CompanyInfo editable={editable} />}
+      {tab === 'plan' && <CompanyPlan />}
       {tab === 'branches' && <Branches rights={rights} />}
       {tab === 'employees' && <Employees rights={rights} user={user} />}
       {tab === 'departments' && <Departments rights={rights} />}

@@ -169,13 +169,13 @@ class CompanyInvoiceViewSet(viewsets.ReadOnlyModelViewSet):
         return get_object_or_404(Invoice, company_id=self.request.user.company_id, pk=self.kwargs["pk"])
 
     def create(self, request):
-        """Balansni to'ldirish: {months: 1|3|6|12} (chegirma bonus bilan) yoki {amount}. Ochiq eskisi bekor qilinadi."""
+        """Balansni to'ldirish faqat tarif paketi bilan: {months: 1|3|6|12} (chegirma bonus bilan). Ochiq eskisi bekor qilinadi.
+        Ixtiyoriy summa yo'q — uni faqat platforma admini balansga qo'lda qo'shadi."""
+        if request.data.get("amount") not in (None, ""):
+            raise serializers.ValidationError("Balans faqat tarif paketi bilan to'ldiriladi")
         try:
             c = Company.objects.select_related("plan").get(pk=request.user.company_id)
-            if request.data.get("amount") not in (None, ""):
-                inv = services.create_invoice(c, amount=request.data["amount"], user=request.user)
-            else:
-                inv = services.create_invoice(c, months=int(request.data.get("months", 1)), user=request.user)
+            inv = services.create_invoice(c, months=int(request.data.get("months", 1)), user=request.user)
         except (TypeError, ValueError) as e:
             raise serializers.ValidationError(str(e)) from None
         return Response(InvoiceSerializer(inv).data, status=201)

@@ -1,5 +1,5 @@
 // Asosiy qobiq: pastki menyu rolga (huquqlarga) qarab quriladi, tepada filial tanlash.
-// Usta: Ishlarim · Ishbay · Profil. Qolganlar: Bosh · Buyurtmalar · Ishlarim · Ombor (ruxsatiga qarab, 4 tagacha) · Ko'proq.
+// Usta (faqat o'z ishlari): Ishlarim · Ishbay · Profil. Qolganlar: Bosh · Buyurtmalar · Kassa · Ombor (ruxsatiga qarab, 4 tagacha) · Ko'proq.
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +10,9 @@ import '../core/session.dart';
 import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'cash.dart';
+import 'counterparty.dart';
+import 'debts.dart';
 import 'home.dart';
 import 'more.dart';
 import 'my_work.dart';
@@ -33,8 +36,11 @@ List<Section> allowedSections() {
   return [
     if (s.can('dashboard')) Section('home', t('Bosh'), Icons.home_outlined, (_) => const HomeScreen()),
     if (s.can('orders')) Section('orders', t('Buyurtmalar'), Icons.receipt_long_outlined, (_) => const OrdersScreen()),
-    if (s.can('production.board')) Section('tasks', t('Ishlarim'), Icons.handyman_outlined, (_) => const TasksScreen()),
+    if (s.can('finance.payments') || s.can('company.accounts')) Section('cash', t('Kassa'), Icons.account_balance_wallet_outlined, (_) => const CashScreen()),
     if (s.can('warehouse.stock')) Section('stock', t('Ombor'), Icons.inventory_2_outlined, (_) => const StockScreen()),
+    if (s.can('production.board')) Section('tasks', t('Ishlarim'), Icons.handyman_outlined, (_) => const TasksScreen()),
+    if (s.can('finance.settlements') || s.can('finance.summary')) Section('debts', t('Qarzlar'), Icons.request_quote_outlined, (_) => const DebtsScreen()),
+    if (s.can('counterparties')) Section('counterparties', t('Kontragentlar'), Icons.people_alt_outlined, (_) => const CounterpartiesScreen()),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen()),
   ];
 }
@@ -69,7 +75,8 @@ class _ShellState extends State<Shell> {
 
   List<Section> tabs() {
     final all = allowedSections();
-    final worker = !Session.I.can('orders') && !Session.I.can('dashboard');
+    // usta: faqat o'z ishlari va ishbayi (boshqa bo'lim huquqi yo'q) — kassir yoki omborchi bu menyuga tushmaydi
+    final worker = all.every((x) => x.id == 'tasks' || x.id == 'work');
     if (worker) {
       return [
         ...all.where((x) => x.id == 'tasks' || x.id == 'work'),

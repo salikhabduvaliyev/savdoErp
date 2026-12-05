@@ -62,3 +62,12 @@ String shortDate(dynamic iso) {
 String isoDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 const monthsUz = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+
+/// Kiritilgan summa: "1 200 000" yoki "12,5" → son (bo'sh joy va vergul hisobga olinadi)
+double parseAmount(String s) => double.tryParse(s.replaceAll(RegExp(r'[\s  ]'), '').replaceAll(',', '.')) ?? 0;
+
+/// Valyuta belgisi maydon yonida: so'm yoki USD
+String curLabel(String? c) => (c ?? 'UZS') == 'UZS' ? t("so'm") : c!;
+
+/// Serverga yuboriladigan summa: so'm — butun, boshqa valyuta — 2 xona
+num amountOut(double v, String? cur) => (cur ?? 'UZS') == 'UZS' ? v.round() : double.parse(v.toStringAsFixed(2));

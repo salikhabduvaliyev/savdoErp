@@ -207,7 +207,12 @@ class Tile extends StatelessWidget {
             Text(label, style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 4),
             for (final (i, l) in lines.indexed)
-              Text(l, style: TextStyle(fontSize: i == 0 ? 18 : 14, fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600, color: color, fontFeatures: tabular)),
+              // summa plitkaga sig'masa — kichrayadi (bo'linib ketmaydi)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(l, maxLines: 1, style: TextStyle(fontSize: i == 0 ? 18 : 14, fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600, color: color, fontFeatures: tabular)),
+              ),
             if (sub != null) Text(sub!, style: TextStyle(color: C.muted, fontSize: 12)),
           ]),
         ),

@@ -10,6 +10,8 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'order_detail.dart';
+import 'order_form.dart';
+import 'orders_extra.dart';
 import 'orders_board.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -21,13 +23,15 @@ class OrdersScreen extends StatefulWidget {
 
 class _OrdersScreenState extends State<OrdersScreen> {
   static const filters = {
+    'all': <String, String>{},
     'active': {'status': 'new,confirmed,in_production'},
     'ready': {'status': 'ready'},
     'debt': {'has_debt': 'true'},
     'late': {'overdue': 'true'},
   };
   String filter = 'active';
-  bool board = false; // ro'yxat yoki ustunlar (kanban)
+  String view = 'list'; // list | board | calendar
+  bool get board => view == 'board';
   String search = '';
   Timer? _debounce;
   final items = <dynamic>[];
@@ -80,8 +84,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final seesAmount = Session.I.can('orders.amount');
-    final labels = {'active': t('Faol'), 'ready': t('Tayyor'), if (seesAmount) 'debt': t('Qarzdor'), 'late': t('Kechikkan')};
-    return Column(children: [
+    final labels = {'all': t('Hammasi'), 'active': t('Faol'), 'ready': t('Tayyor'), if (seesAmount) 'debt': t('Qarzdor'), 'late': t('Kechikkan')};
+    final canCreate = Session.I.can('orders', 'create') && !Session.I.readOnly;
+    return Scaffold(
+      floatingActionButton: canCreate && view != 'calendar'
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const OrderFormScreen()));
+                if (id != null && context.mounted) {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(id: id)));
+                  load(reset: true);
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: Text(t('Buyurtma')),
+            )
+          : null,
+      body: Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: Row(children: [
@@ -102,15 +121,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
           ),
           const SizedBox(width: 6),
-          IconButton.outlined(
-            tooltip: board ? t("Ro'yxat") : t('Ustunlar'),
-            onPressed: () => setState(() => board = !board),
-            icon: Icon(board ? Icons.view_agenda_outlined : Icons.view_kanban_outlined),
+          PopupMenuButton<String>(
+            tooltip: t("Ko'rinish"),
+            initialValue: view,
+            onSelected: (v) => setState(() => view = v),
+            icon: Icon(switch (view) { 'board' => Icons.view_kanban_outlined, 'calendar' => Icons.calendar_month_outlined, _ => Icons.view_agenda_outlined }),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'list', child: ListTile(leading: const Icon(Icons.view_agenda_outlined), title: Text(t("Ro'yxat")))),
+              PopupMenuItem(value: 'board', child: ListTile(leading: const Icon(Icons.view_kanban_outlined), title: Text(t('Ustunlar')))),
+              PopupMenuItem(value: 'calendar', child: ListTile(leading: const Icon(Icons.calendar_month_outlined), title: Text(t('Kalendar')))),
+            ],
           ),
         ]),
       ),
       if (board) Expanded(child: OrdersBoard(search: search)),
-      if (!board) ...[
+      if (view == 'calendar') Expanded(child: OrdersCalendar(search: search)),
+      if (view == 'list') ...[
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -141,21 +167,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             separatorBuilder: (_, __) => const SizedBox(height: 8),
                             itemBuilder: (context, i) {
                               if (i >= items.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-                              return OrderCard(o: items[i] as Map<String, dynamic>, seesAmount: seesAmount);
+                              return OrderCard(o: items[i] as Map<String, dynamic>, seesAmount: seesAmount, onChanged: () => load(reset: true));
                             },
                           ),
                   ),
       ),
       ],
-    ]);
+    ]));
   }
 }
 
 class OrderCard extends StatelessWidget {
-  const OrderCard({super.key, required this.o, required this.seesAmount});
+  const OrderCard({super.key, required this.o, required this.seesAmount, this.onChanged});
 
   final Map<String, dynamic> o;
   final bool seesAmount;
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +190,10 @@ class OrderCard extends StatelessWidget {
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(id: o['id'] as int))),
+        onTap: () async {
+          final ch = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(id: o['id'] as int)));
+          if (ch == true) onChanged?.call();
+        },
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

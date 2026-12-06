@@ -1,4 +1,6 @@
-// Ombor hujjatlari (kirim, qabul qilish, hisobdan chiqarish, ko'chirish, inventarizatsiya) — bitta qolip.
+// Ombor va xarid hujjatlari (kirim, qabul qilish, hisobdan chiqarish, ko'chirish, inventarizatsiya, yetkazuvchiga buyurtma,
+// yetkazuvchiga qaytarish, mijoz qaytarishi) — bitta qolip (saytdagi DOC_TYPES bilan bir xil).
+// Asos hujjatdan yaratish: yetkazuvchiga buyurtma → qabul qilish → yetkazuvchiga qaytarish.
 // Tovar qidiruv yoki skaner bilan qo'shiladi. Narx hujjat valyutasida; bo'sh qoldirilsa — tovar kartasidagi xarid narxi
 // hujjat sanasidagi kurs bilan (server hisoblaydi). Chiqim va ko'chirishda ombordagi qoldiq ko'rinadi, ortig'i qizaradi.
 // O'tkazilgan hujjat telefonda faqat ko'riladi (o'zgartirish — saytda): ombor qoldig'i tasodifan buzilmaydi.
@@ -8,6 +10,7 @@ import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../ui/forms.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
@@ -21,11 +24,32 @@ final docTypes = [
   ('loss', 'Hisobdan chiqarish', 'stock_loss'),
   ('move', "Ko'chirish", 'stock_move'),
   ('inventory', 'Inventarizatsiya', 'stock_inventory'),
+  ('purchase_order', 'Yetkazuvchiga buyurtma', 'purchase_orders'),
+  ('purchase_return', 'Yetkazuvchiga qaytarish', 'purchase_returns'),
+  ('sales_return', 'Mijoz qaytarishi', 'sales_returns'),
 ];
+
+/// Ombor bo'limidagi turlar va Xaridlar bo'limidagi turlar
+const stockTypes = ['enter', 'supply', 'loss', 'move', 'inventory'];
+const purchaseTypes = ['purchase_order', 'supply', 'purchase_return'];
+
+/// Kontragent kim: yetkazuvchi yoki mijoz (null — kontragentsiz)
+String? partyRole(String type) => switch (type) {
+      'supply' || 'purchase_order' || 'purchase_return' => 'supplier',
+      'sales_return' => 'client',
+      _ => null,
+    };
+
+/// Asos hujjatdan yaratiladigan hujjat: (tur, tugma matni)
+(String, String)? deriveOf(String type) => switch (type) {
+      'purchase_order' => ('supply', 'Qabul qilish yaratish'),
+      'supply' => ('purchase_return', 'Qaytarish yaratish'),
+      _ => null,
+    };
 
 String moduleOf(String type) => docTypes.firstWhere((d) => d.$1 == type).$3;
 String typeName(String type) => t(docTypes.firstWhere((d) => d.$1 == type, orElse: () => (type, type, '')).$2);
-const pricedTypes = {'enter', 'supply'};
+const pricedTypes = {'enter', 'supply', 'purchase_order', 'purchase_return', 'sales_return'};
 
 Future<List<Map<String, dynamic>>> loadWarehouses() async {
   final r = await Api.get('/warehouse/warehouses/');
@@ -34,7 +58,11 @@ Future<List<Map<String, dynamic>>> loadWarehouses() async {
 
 /// Hujjatlar ro'yxati (Ombor → Hujjatlar)
 class StockDocsScreen extends StatefulWidget {
-  const StockDocsScreen({super.key});
+  const StockDocsScreen({super.key, this.only = stockTypes, this.title, this.embedded = false});
+
+  final List<String> only;
+  final String? title;
+  final bool embedded; // bo'lim ichida (o'z sarlavhasi yo'q)
 
   @override
   State<StockDocsScreen> createState() => _StockDocsScreenState();
@@ -44,8 +72,8 @@ class _StockDocsScreenState extends State<StockDocsScreen> {
   String? type;
   int stamp = 0;
 
-  List<String> get viewable => [for (final d in docTypes) if (Session.I.can(d.$3)) d.$1];
-  List<String> get creatable => [for (final d in docTypes) if (Session.I.can(d.$3, 'create')) d.$1];
+  List<String> get viewable => [for (final d in docTypes) if (widget.only.contains(d.$1) && Session.I.can(d.$3)) d.$1];
+  List<String> get creatable => [for (final d in docTypes) if (widget.only.contains(d.$1) && Session.I.can(d.$3, 'create')) d.$1];
 
   Future<void> open(Widget screen) async {
     final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => screen));
@@ -80,7 +108,7 @@ class _StockDocsScreenState extends State<StockDocsScreen> {
   Widget build(BuildContext context) {
     final types = viewable;
     return Scaffold(
-      appBar: AppBar(title: Text(t('Ombor hujjatlari'))),
+      appBar: widget.embedded ? null : AppBar(title: Text(widget.title ?? t('Ombor hujjatlari'))),
       floatingActionButton: creatable.isEmpty || Session.I.readOnly
           ? null
           : FloatingActionButton.extended(onPressed: create, icon: const Icon(Icons.add), label: Text(t('Yangi hujjat'))),
@@ -111,12 +139,13 @@ class _StockDocsScreenState extends State<StockDocsScreen> {
                 final d = (list[i] as Map).cast<String, dynamic>();
                 final tp = d['type'] as String;
                 final where = tp == 'move' ? '${d['warehouse_name']} → ${d['to_warehouse_name']}' : '${d['warehouse_name'] ?? ''}';
+                final postedLabel = tp == 'purchase_order' ? t('Tasdiqlangan') : t("O'tkazilgan");
                 return Card(
                   child: ListTile(
                     onTap: () => open(tp == 'inventory' ? InventoryScreen(id: d['id'] as int) : StockDocScreen(id: d['id'] as int, type: tp)),
                     title: Row(children: [
                       Expanded(child: Text('${typeName(tp)} №${d['number']}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                      d['posted'] == true ? Pill(t("O'tkazilgan"), color: C.green) : Pill(t('Qoralama'), color: C.amber),
+                      d['posted'] == true ? Pill(postedLabel, color: C.green) : Pill(t('Qoralama'), color: C.amber),
                     ]),
                     subtitle: Text([
                       shortDate(d['date']),
@@ -141,6 +170,9 @@ IconData _icon(String tp) => switch (tp) {
       'supply' => Icons.local_shipping_outlined,
       'loss' => Icons.remove_circle_outline,
       'move' => Icons.swap_horiz_rounded,
+      'purchase_order' => Icons.shopping_cart_outlined,
+      'purchase_return' => Icons.assignment_return_outlined,
+      'sales_return' => Icons.keyboard_return_rounded,
       _ => Icons.fact_check_outlined,
     };
 
@@ -178,7 +210,8 @@ class _StockDocScreenState extends State<StockDocScreen> {
   Map<String, dynamic>? doc; // saqlangan hujjat (ochilganda)
   int? warehouse;
   int? toWarehouse;
-  Map<String, dynamic>? supplier;
+  Map<String, dynamic>? supplier; // kontragent: yetkazuvchi yoki mijoz (partyRole)
+  String? planDate; // yetkazuvchiga buyurtma: kutilgan sana
   String currency = 'UZS';
   final note = TextEditingController();
   final lines = <_Line>[];
@@ -189,7 +222,9 @@ class _StockDocScreenState extends State<StockDocScreen> {
 
   String get type => widget.type;
   bool get priced => pricedTypes.contains(type);
-  bool get outgoing => type == 'loss' || type == 'move';
+  bool get outgoing => type == 'loss' || type == 'move' || type == 'purchase_return';
+  String? get role => partyRole(type);
+  bool get needsWarehouse => type != 'purchase_order';
   bool get locked => doc?['posted'] == true || Session.I.readOnly || !Session.I.can(moduleOf(type), widget.id == null ? 'create' : 'edit');
 
   Future<void> _init() async {
@@ -203,6 +238,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
       toWarehouse = d['to_warehouse'] as int?;
       if (d['counterparty'] != null) supplier = {'id': d['counterparty'], 'name': d['counterparty_name']};
       currency = d['currency'] as String? ?? 'UZS';
+      planDate = d['plan_date'] as String?;
       note.text = d['note'] as String? ?? '';
       for (final it in (d['items'] as List)) {
         lines.add(_Line(it['material'] as int, '${it['material_name']}', '${it['unit'] ?? ''}',
@@ -255,9 +291,9 @@ class _StockDocScreenState extends State<StockDocScreen> {
   }
 
   String? _problem() {
-    if (warehouse == null) return t('Omborni tanlang');
+    if (role != null && supplier == null) return role == 'client' ? t('Mijozni tanlang') : t('Yetkazuvchini tanlang');
+    if (needsWarehouse && warehouse == null) return t('Omborni tanlang');
     if (type == 'move' && toWarehouse == null) return t('Qaysi omborga ko\'chirilishini tanlang');
-    if (type == 'supply' && supplier == null) return t('Yetkazuvchini tanlang');
     if (lines.isEmpty) return t("Tovar qo'shing");
     if (lines.any((l) => l.qty <= 0)) return t("Miqdor noldan katta bo'lishi kerak");
     return null;
@@ -274,7 +310,8 @@ class _StockDocScreenState extends State<StockDocScreen> {
       'type': type,
       'warehouse': warehouse,
       if (type == 'move') 'to_warehouse': toWarehouse,
-      if (type == 'supply') 'counterparty': supplier!['id'],
+      if (role != null) 'counterparty': supplier!['id'],
+      if (type == 'purchase_order') 'plan_date': planDate,
       'currency': priced ? currency : 'UZS',
       'note': note.text.trim(),
       'posted': post,
@@ -288,7 +325,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
       if (!mounted) return;
       final posted = (r as Map)['posted'] == true;
       toast(context, posted
-          ? t("{t} №{n} o'tkazildi", {'t': typeName(type), 'n': r['number']})
+          ? (type == 'purchase_order' ? t('{t} №{n} tasdiqlandi', {'t': typeName(type), 'n': r['number']}) : t("{t} №{n} o'tkazildi", {'t': typeName(type), 'n': r['number']}))
           : t('{t} №{n} qoralama sifatida saqlandi', {'t': typeName(type), 'n': r['number']}));
       Navigator.pop(context, true);
     } on ApiError catch (e) {
@@ -298,9 +335,23 @@ class _StockDocScreenState extends State<StockDocScreen> {
     }
   }
 
+  /// Asos hujjatdan yangi hujjat (qoralama) — ochiladi, tekshirib saqlanadi
+  Future<void> derive((String, String) d) async {
+    try {
+      final r = (await Api.post('/warehouse/docs/${doc!['id']}/derive/', {'type': d.$1}) as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      toast(context, t('{d} yaratildi — tekshirib saqlang', {'d': typeName(d.$1)}));
+      await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => StockDocScreen(type: d.$1, id: r['id'] as int)));
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = doc == null ? typeName(type) : '${typeName(type)} №${doc!['number']}';
+    final der = deriveOf(type);
+    final canDerive = doc?['posted'] == true && der != null && Session.I.can(moduleOf(der.$1), 'create') && !Session.I.readOnly;
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: [
         if (!locked) IconButton(tooltip: t('Skaner'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner)),
@@ -319,7 +370,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Row(children: [
-                  doc!['posted'] == true ? Pill(t("O'tkazilgan"), color: C.green) : Pill(t('Qoralama'), color: C.amber),
+                  doc!['posted'] == true ? Pill(type == 'purchase_order' ? t('Tasdiqlangan') : t("O'tkazilgan"), color: C.green) : Pill(t('Qoralama'), color: C.amber),
                   const SizedBox(width: 8),
                   Text('${date(doc!['date'])}${doc!['created_by_name'] != null ? ' · ${doc!['created_by_name']}' : ''}', style: TextStyle(color: C.muted)),
                 ]),
@@ -329,30 +380,51 @@ class _StockDocScreenState extends State<StockDocScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(t("O'tkazilgan hujjatni o'zgartirish — saytda (qoldiq qayta hisoblanadi)."), style: TextStyle(color: C.muted, fontSize: 13)),
               ),
-            _whField(type == 'move' ? t('Qaysi ombordan') : t('Ombor'), warehouse, (v) {
-              setState(() => warehouse = v);
-              _refreshHave();
-            }),
-            if (type == 'move') ...[
-              const SizedBox(height: 12),
-              _whField(t('Qaysi omborga'), toWarehouse, (v) => setState(() => toWarehouse = v), exclude: warehouse),
-            ],
-            if (type == 'supply') ...[
-              const SizedBox(height: 12),
+            if (canDerive)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OutlinedButton.icon(onPressed: () => derive(der), icon: Icon(_icon(der.$1)), label: Text(t(der.$2))),
+              ),
+            if (role != null) ...[
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.local_shipping_outlined),
-                  title: Text(supplier?['name'] as String? ?? t('Yetkazuvchini tanlang'),
+                  leading: Icon(role == 'client' ? Icons.person_outline : Icons.local_shipping_outlined),
+                  title: Text(supplier?['name'] as String? ?? (role == 'client' ? t('Mijozni tanlang') : t('Yetkazuvchini tanlang')),
                       style: TextStyle(fontWeight: FontWeight.w600, color: supplier == null ? C.muted : C.text)),
                   trailing: locked ? null : const Icon(Icons.chevron_right),
                   onTap: locked
                       ? null
                       : () async {
-                          final c = await pickCounterparty(context, role: 'supplier');
+                          final c = await pickCounterparty(context, role: role);
                           if (c != null) setState(() => supplier = c);
                         },
                 ),
               ),
+              const SizedBox(height: 12),
+            ],
+            _whField(
+                type == 'move' || type == 'purchase_return'
+                    ? t('Qaysi ombordan')
+                    : (type == 'sales_return' ? t('Qaysi omborga') : (type == 'purchase_order' ? t('Ombor (ixtiyoriy)') : t('Ombor'))),
+                warehouse, (v) {
+              setState(() => warehouse = v);
+              _refreshHave();
+            }),
+            if (type == 'purchase_order') ...[
+              const SizedBox(height: 12),
+              DateTimeField(
+                label: t('Kutilgan sana'),
+                date: planDate,
+                time: null,
+                withTime: false,
+                clearable: true,
+                enabled: !locked,
+                onChanged: (d, _) => setState(() => planDate = d),
+              ),
+            ],
+            if (type == 'move') ...[
+              const SizedBox(height: 12),
+              _whField(t('Qaysi omborga'), toWarehouse, (v) => setState(() => toWarehouse = v), exclude: warehouse),
             ],
             if (priced && currencies.length > 1) ...[
               const SizedBox(height: 12),
@@ -419,7 +491,13 @@ class _StockDocScreenState extends State<StockDocScreen> {
                         onPressed: busy ? null : () => save(post: true),
                         child: busy
                             ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                            : Text(type == 'move' ? t("Ko'chirish") : (outgoing ? t('Hisobdan chiqarish') : t('Omborga kiritish'))),
+                            : Text(switch (type) {
+                                'move' => t("Ko'chirish"),
+                                'purchase_order' => t('Tasdiqlash'),
+                                'purchase_return' => t('Qaytarish'),
+                                'sales_return' => t('Omborga qaytarish'),
+                                _ => outgoing ? t('Hisobdan chiqarish') : t('Omborga kiritish'),
+                              }),
                       ),
                     ),
                   ],

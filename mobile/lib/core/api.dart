@@ -47,6 +47,33 @@ class Api {
   static Future<dynamic> patch(String path, [Object? body]) => _send('PATCH', path, body: body);
   static Future<dynamic> delete(String path) => _send('DELETE', path);
 
+  /// Fayl yuklash (multipart): maydon nomi "file"
+  static Future<dynamic> upload(String path, List<int> bytes, String filename, {bool retried = false}) async {
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll({..._headers()}..remove('Content-Type'))
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    http.Response r;
+    try {
+      r = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 120)));
+    } on TimeoutException {
+      throw ApiError(t("Server javob bermayapti. Internetni tekshirib, qayta urinib ko'ring."), network: true);
+    } on SocketException {
+      throw ApiError(t("Serverga ulanib bo'lmadi. Internetni tekshiring."), network: true);
+    } on http.ClientException {
+      throw ApiError(t("Serverga ulanib bo'lmadi. Internetni tekshiring."), network: true);
+    }
+    if (r.statusCode == 401 && !retried && refresh != null && await _refresh()) return upload(path, bytes, filename, retried: true);
+    final text = utf8.decode(r.bodyBytes);
+    dynamic data;
+    try {
+      data = text.isEmpty ? null : jsonDecode(text);
+    } catch (_) {
+      data = text;
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return data;
+    throw ApiError(_errorText(data, r.statusCode), status: r.statusCode);
+  }
+
   static Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body, bool retried = false}) async {
     final req = http.Request(method, _uri(path, query))..headers.addAll(_headers());
     if (body != null) req.body = jsonEncode(body);

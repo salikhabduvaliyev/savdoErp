@@ -20,6 +20,8 @@ import 'hr.dart';
 import 'more.dart';
 import 'my_work.dart';
 import 'orders.dart';
+import 'orders_extra.dart';
+import 'stock_docs.dart';
 import 'production_status.dart';
 import 'profile.dart';
 import 'sales.dart';
@@ -53,6 +55,12 @@ List<Section> allowedSections() {
     if (s.can('finance.cashflow')) Section('cashflow', t('Pul oqimi'), Icons.waterfall_chart_rounded, (_) => const CashFlowScreen(), group: money),
     if (s.can('finance.pnl')) Section('pnl', t('Foyda va zarar'), Icons.trending_up_rounded, (_) => const PnlScreen(), group: money),
     if (s.can('finance.adjustments')) Section('adjustments', t('Korrektirovkalar'), Icons.tune_rounded, (_) => const AdjustmentsScreen(), group: money),
+    if (s.can('orders.profit')) Section('orders_profit', t('Buyurtmalar foydasi'), Icons.insights_outlined, (_) => const OrdersProfitScreen(), group: trade),
+    if (s.can('sales.profit')) Section('sales_profit', t('Savdo foydaliligi'), Icons.query_stats_rounded, (_) => const SalesProfitScreen(), group: trade),
+    if (s.can('sales_returns')) Section('sales_returns', t('Mijoz qaytarishlari'), Icons.keyboard_return_rounded,
+        (_) => const StockDocsScreen(only: ['sales_return'], embedded: true), group: trade),
+    if (s.can('purchase_orders') || s.can('supplies') || s.can('purchase_returns'))
+      Section('purchases', t('Xaridlar'), Icons.shopping_cart_outlined, (_) => const StockDocsScreen(only: purchaseTypes, embedded: true), group: trade),
     if (s.can('counterparties')) Section('counterparties', t('Kontragentlar'), Icons.people_alt_outlined, (_) => const CounterpartiesScreen(), group: trade),
     if (s.can('production.status')) Section('production', t('Ishlab chiqarish holati'), Icons.precision_manufacturing_outlined, (_) => const ProductionStatusScreen(), group: prod),
     if (s.can('hr.timesheet')) Section('timesheet', t('Tabel'), Icons.event_available_outlined, (_) => const TimesheetScreen(), group: hr),

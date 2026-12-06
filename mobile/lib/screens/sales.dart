@@ -6,14 +6,17 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/models.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'cash_form.dart' show confirmDelete;
 import 'counterparty.dart';
-import 'stock_docs.dart' show loadWarehouses;
+import 'tx_row.dart';
+import 'stock_docs.dart' show loadWarehouses, StockDocScreen;
 
 Color _statusColor(String? s) => switch (s) { 'completed' => C.green, 'cancelled' => C.muted, _ => C.amber };
 
@@ -26,6 +29,7 @@ class SalesScreen extends StatefulWidget {
 
 class _SalesScreenState extends State<SalesScreen> {
   String search = '';
+  String status = '';
   Timer? _debounce;
   int stamp = 0;
 
@@ -58,11 +62,26 @@ class _SalesScreenState extends State<SalesScreen> {
             },
           ),
         ),
+        SizedBox(
+          height: 42,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+            for (final (k, l) in [('', t('Hammasi')), ('draft', t('Qoralama')), ('completed', t('Yakunlangan')), ('cancelled', t('Bekor qilingan'))])
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(label: Text(l), selected: status == k, showCheckmark: false, onSelected: (_) => setState(() { status = k; stamp++; })),
+              ),
+          ]),
+        ),
         Expanded(
           child: Loader<List<dynamic>>(
             key: ValueKey(stamp),
             load: () async {
-              final r = await Api.get('/sales/', query: {'search': search, 'page': 1, 'page_size': 50});
+              final r = await Api.get('/sales/', query: {
+                'search': search,
+                if (status.isNotEmpty) 'status': status,
+                'page': 1,
+                'page_size': 50,
+              });
               return (r as Map)['results'] as List;
             },
             isEmpty: (l) => l.isEmpty,
@@ -295,6 +314,7 @@ class _SaleScreenState extends State<SaleScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: [
         if (!locked) IconButton(tooltip: t('Skaner'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner)),
+        if (sale != null && !Session.I.readOnly) _menu(),
       ]),
       body: FutureBuilder<void>(
         future: ready,
@@ -401,12 +421,69 @@ class _SaleScreenState extends State<SaleScreen> {
               Expanded(child: Text(t('Jami · {n} pozitsiya', {'n': items.length}), style: TextStyle(color: C.muted))),
               Text(money(draft ? total : toNum(sale!['total']), currency), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, fontFeatures: tabular)),
             ]),
+            if (sale != null && !draft && Session.I.can('sales.payments')) _payments(),
           ]);
         },
       ),
       bottomNavigationBar: _bottom(),
     );
   }
+
+  /// Sotuv amallari: mijoz qaytarishi, yakunlashni bekor qilish, o'chirish (huquqqa qarab; xavflilari menyuda)
+  Widget _menu() {
+    final s = Session.I;
+    final done = sale!['status'] == 'completed';
+    final items = <PopupMenuEntry<String>>[
+      if (done && s.can('sales_returns', 'create')) PopupMenuItem(value: 'return', child: Text(t('Mijoz qaytarishi'))),
+      if (done && s.can('sales', 'post')) PopupMenuItem(value: 'unpost', child: Text(t('Yakunlashni bekor qilish'))),
+      if (s.can('sales', 'delete')) PopupMenuItem(value: 'delete', child: Text(t("Sotuvni o'chirish"), style: TextStyle(color: C.red))),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<String>(itemBuilder: (_) => items, onSelected: _action);
+  }
+
+  Future<void> _action(String a) async {
+    final id = sale!['id'];
+    try {
+      if (a == 'return') {
+        final d = await Api.post('/warehouse/docs/from_sale/?type=sales_return', {'sale': id}) as Map;
+        if (!mounted) return;
+        toast(context, t('Mijoz qaytarishi yaratildi — tekshirib saqlang'));
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => StockDocScreen(type: 'sales_return', id: d['id'] as int)));
+        return;
+      }
+      final ok = await confirmDelete(
+          context,
+          a == 'unpost' ? t('Sotuv qoralamaga qaytarilsinmi?') : t("Sotuv №{n} o'chirilsinmi?", {'n': sale!['number']}),
+          a == 'unpost' ? t("Tovarlar omborga qaytadi, sotuvni o'zgartirib qayta yakunlash mumkin.") : null);
+      if (!ok) return;
+      if (a == 'unpost') {
+        await Api.post('/sales/$id/unpost/');
+        if (!mounted) return;
+        toast(context, t('Qoralamaga qaytarildi'));
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SaleScreen(id: id as int)));
+      } else {
+        await Api.delete('/sales/$id/');
+        if (!mounted) return;
+        toast(context, t("O'chirildi"));
+        Navigator.pop(context, true);
+      }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
+  Widget _payments() => FutureBuilder<dynamic>(
+        future: Api.get('/sales/${sale!['id']}/payments/'),
+        builder: (context, snap) {
+          final rows = snap.data is List ? (snap.data as List).map((e) => Tx((e as Map).cast())).toList() : <Tx>[];
+          if (rows.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SectionTitle(t("To'lovlar · {n}", {'n': rows.length})),
+            for (final x in rows) TxRow(x: x),
+          ]);
+        },
+      );
 
   Widget _summary() {
     final s = sale!;

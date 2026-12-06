@@ -44,6 +44,35 @@ class Refs {
         return r.map((e) => (e as Map).cast<String, dynamic>()).where((e) => e['active'] != false).toList();
       });
 
+  /// Tanlash uchun foydalanuvchilar (sotuvchi, operator)
+  static Future<List<Map<String, dynamic>>> users() => _get('users', () async {
+        final r = await Api.get('/auth/users-lookup/') as List;
+        return r.map((e) => (e as Map).cast<String, dynamic>()).toList();
+      });
+
+  /// Hamma xodimlar (ishdan ketganlar ham — oldin tanlangani nomi bilan ko'rinsin)
+  static Future<List<Map<String, dynamic>>> allEmployees() => _get('all-employees', () async {
+        final r = await Api.get('/hr/employees-lookup/') as List;
+        return r.map((e) => (e as Map).cast<String, dynamic>()).toList();
+      });
+
+  /// Qo'shimcha maydonlar: entity = order | counterparty | sale
+  static Future<List<Map<String, dynamic>>> customFields(String entity) => _get('cf-$entity', () async {
+        final r = await Api.get('/core/custom-fields/', query: {'entity': entity});
+        return ((r is Map ? r['results'] : r) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
+      });
+
+  static Future<List<Map<String, dynamic>>> priceTypes() => _get('price-types', () async {
+        final r = await Api.get('/warehouse/price-types/');
+        return ((r is Map ? r['results'] : r) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
+      });
+
+  /// Buyurtma holatlari (sozlanadigan ustunlar)
+  static Future<List<Map<String, dynamic>>> orderStates() => _get('order-states', () async {
+        final r = await Api.get('/orders/states/');
+        return ((r is Map ? r['results'] : r) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
+      });
+
   /// Sozlamalar: valyutalar, holatlar, asosiy valyuta (/core/meta/)
   static Future<Map<String, dynamic>> meta() => _get('meta', () async => ((await Api.get('/core/meta/')) as Map).cast<String, dynamic>());
 

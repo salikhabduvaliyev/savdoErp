@@ -57,7 +57,16 @@ class _AkfaAppState extends State<AkfaApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     C.dark = resolveDark(Session.I.themeMode);
-    return MaterialApp(title: 'Akfa ERP', theme: buildTheme(), debugShowCheckedModeBanner: false, home: const Boot());
+    return MaterialApp(
+      title: 'Akfa ERP',
+      theme: buildTheme(),
+      debugShowCheckedModeBanner: false,
+      // kalendar, soat va tizim tugmalari ("Bekor qilish", "OK") ilova tilida
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('uz'), Locale('ru')],
+      locale: Locale(lang == 'ru' ? 'ru' : 'uz'),
+      home: const Boot(),
+    );
   }
 }
 

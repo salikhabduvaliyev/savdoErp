@@ -40,11 +40,12 @@ class _Party {
 }
 
 class MoneyFormScreen extends StatefulWidget {
-  const MoneyFormScreen({super.key, required this.direction, this.counterparty, this.item});
+  const MoneyFormScreen({super.key, required this.direction, this.counterparty, this.item, this.order});
 
   final String direction; // in | out
   final Map<String, dynamic>? counterparty; // kontragent kartasidan — oldindan tanlangan
   final Tx? item; // tahrirlash
+  final Map<String, dynamic>? order; // buyurtma kartasidan: kirim — mijoz va shu buyurtma, chiqim — buyurtma xarajati
 
   @override
   State<MoneyFormScreen> createState() => _MoneyFormScreenState();
@@ -66,6 +67,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   final orderAmount = TextEditingController();
 
   List<Map<String, dynamic>>? docs; // to'lanmagan hujjatlar
+  Map<String, dynamic>? _presetDoc; // buyurtmadan ochilganda — shu hujjat tanlanadi
   final alloc = <String, TextEditingController>{}; // "type:id" → summa (kassa valyutasidagi hujjatlar)
   Map<String, dynamic>? linked; // bitta hujjat (boshqa valyuta yoki tahrirlash)
 
@@ -112,6 +114,16 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       if (it.orderAmount != null && toNum(it.orderAmount) != 0) orderAmount.text = amountText(toNum(it.orderAmount), null).replaceAll(' ', '');
     } else if (widget.counterparty != null) {
       party = _Party.cp(widget.counterparty!['id'] as int, '${widget.counterparty!['name']}');
+    } else if (widget.order != null) {
+      final o = widget.order!;
+      final link = {'type': 'order', 'id': o['id'], 'label': 'Buyurtma №${o['number']}', 'currency': o['currency'], 'debt': o['debt']};
+      if (inn) {
+        party = _Party.cp(o['client'] as int, '${o['client_name']}');
+        _presetDoc = link;
+      } else {
+        linked = link;
+        category = null;
+      }
     }
     _load();
   }
@@ -126,7 +138,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
         account = accounts.where((a) => a.id == item!.account).firstOrNull;
       } else {
         final last = await Refs.lastInt('account.${inn ? 'in' : 'out'}');
-        account = accounts.where((a) => a.id == last).firstOrNull ?? accounts.firstOrNull;
+        final want = widget.order?['currency'];
+        account = accounts.where((a) => a.id == last && (want == null || a.currency == want)).firstOrNull ??
+            accounts.where((a) => want != null && a.currency == want).firstOrNull ??
+            accounts.firstOrNull;
         if (!inn && category == null) {
           final lc = await Refs.lastInt('category');
           if (lc != null && cats.any((c) => c.id == lc)) category = '$lc';
@@ -147,8 +162,16 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       if (!mounted) return;
       setState(() {
         docs = l;
-        // bitta hujjat bo'lsa va summa hali yozilmagan — o'sha hujjat tanlanadi
-        if (item == null && l.length == 1 && total == 0) _toggle(l.first);
+        final pre = _presetDoc == null ? null : l.where((d) => d['type'] == _presetDoc!['type'] && d['id'] == _presetDoc!['id']).firstOrNull;
+        final wasDirty = dirty;
+        if (pre != null) {
+          _presetDoc = null;
+          _toggle(pre);
+        } else if (item == null && l.length == 1 && total == 0) {
+          // bitta hujjat bo'lsa va summa hali yozilmagan — o'sha hujjat tanlanadi
+          _toggle(l.first);
+        }
+        dirty = wasDirty; // avtomatik tanlov foydalanuvchi o'zgarishi emas
       });
     } on ApiError catch (e) {
       if (mounted) {
@@ -163,7 +186,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       c.dispose();
     }
     alloc.clear();
-    if (item == null) linked = null;
+    if (item == null && widget.order == null) linked = null;
   }
 
   String _key(Map d) => '${d['type']}:${d['id']}';
@@ -415,7 +438,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
     final emp = isEmp;
     final cpNeeded = inn ? !other : category == '__supplier';
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      if (inn && widget.counterparty == null && item == null) ...[
+      if (inn && widget.counterparty == null && widget.order == null && item == null) ...[
         SizedBox(
           width: double.infinity,
           child: SegmentedButton<bool>(
@@ -461,6 +484,17 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
           onTap: canSave ? pickCategory : null,
         ),
       ],
+      if (!inn && widget.order != null && linked != null && cpId == null) ...[
+        const SizedBox(height: 14),
+        Card(
+          color: C.surface2,
+          child: ListTile(
+            leading: Icon(Icons.receipt_long_outlined, color: C.primary),
+            title: Text(t('Buyurtma xarajati'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(docLabel('${linked!['label']}')),
+          ),
+        ),
+      ],
       if (!inn && (category == '__salary' || emp)) ...[
         const SizedBox(height: 14),
         PickerField(
@@ -480,8 +514,8 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
           icon: Icons.person_outline,
           placeholder: inn ? t('Mijozni tanlang') : (category == '__supplier' ? t('Yetkazuvchini tanlang') : t("Kompaniyaning o'z xarajati")),
           error: err && cpNeeded && cpId == null ? (inn ? t('Mijozni tanlang') : t('Yetkazuvchini tanlang')) : null,
-          onTap: canSave && widget.counterparty == null ? pickCp : null,
-          onClear: canSave && widget.counterparty == null && !cpNeeded && cpId != null ? () => _touch(() { party = null; docs = null; linked = null; _clearAlloc(); }) : null,
+          onTap: canSave && widget.counterparty == null && widget.order == null ? pickCp : null,
+          onClear: canSave && widget.counterparty == null && widget.order == null && !cpNeeded && cpId != null ? () => _touch(() { party = null; docs = null; linked = null; _clearAlloc(); }) : null,
         ),
         if (cpId != null) PartyBalance(key: ValueKey('cp-$cpId-$cur-$stamp'), counterparty: cpId!, currency: cur),
         if (cpId != null) ..._docsBlock(),

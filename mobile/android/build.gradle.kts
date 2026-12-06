@@ -22,3 +22,9 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// Release yig'ishdagi lint tekshiruvi (lintVital*) o'chirilgan: lint JDK 21 funksiyasini (List.removeLast) chaqirib,
+// bu kompyuterdagi JDK 18 da image_picker plaginini tahlil qilishda yiqiladi. Ilova kodi flutter analyze bilan tekshiriladi.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}

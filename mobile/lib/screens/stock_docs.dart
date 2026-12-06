@@ -321,13 +321,13 @@ class _StockDocScreenState extends State<StockDocScreen> {
                 child: Row(children: [
                   doc!['posted'] == true ? Pill(t("O'tkazilgan"), color: C.green) : Pill(t('Qoralama'), color: C.amber),
                   const SizedBox(width: 8),
-                  Text('${date(doc!['date'])}${doc!['created_by_name'] != null ? ' · ${doc!['created_by_name']}' : ''}', style: const TextStyle(color: C.muted)),
+                  Text('${date(doc!['date'])}${doc!['created_by_name'] != null ? ' · ${doc!['created_by_name']}' : ''}', style: TextStyle(color: C.muted)),
                 ]),
               ),
             if (doc?['posted'] == true)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text(t("O'tkazilgan hujjatni o'zgartirish — saytda (qoldiq qayta hisoblanadi)."), style: const TextStyle(color: C.muted, fontSize: 13)),
+                child: Text(t("O'tkazilgan hujjatni o'zgartirish — saytda (qoldiq qayta hisoblanadi)."), style: TextStyle(color: C.muted, fontSize: 13)),
               ),
             _whField(type == 'move' ? t('Qaysi ombordan') : t('Ombor'), warehouse, (v) {
               setState(() => warehouse = v);
@@ -385,12 +385,12 @@ class _StockDocScreenState extends State<StockDocScreen> {
             if (priced && lines.isNotEmpty) ...[
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: Text(t('Jami · {n} pozitsiya', {'n': lines.length}), style: const TextStyle(color: C.muted))),
+                Expanded(child: Text(t('Jami · {n} pozitsiya', {'n': lines.length}), style: TextStyle(color: C.muted))),
                 Text(unknownPrice ? t('narx avtomatik') : money(total, currency), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, fontFeatures: tabular)),
               ]),
               if (unknownPrice)
                 Text(t("Narxi bo'sh tovarlar — tovar kartasidagi xarid narxi bilan, hujjat sanasidagi kurs bo'yicha"),
-                    style: const TextStyle(color: C.muted, fontSize: 12)),
+                    style: TextStyle(color: C.muted, fontSize: 12)),
             ],
             const SizedBox(height: 12),
             TextField(controller: note, enabled: !locked, decoration: InputDecoration(labelText: t('Izoh (ixtiyoriy)'))),
@@ -456,7 +456,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
                   tooltip: t("O'chirish"),
                   visualDensity: VisualDensity.compact,
                   onPressed: () => setState(() => lines.removeAt(i)),
-                  icon: const Icon(Icons.close, size: 20, color: C.muted),
+                  icon: Icon(Icons.close, size: 20, color: C.muted),
                 ),
             ]),
             const SizedBox(height: 6),
@@ -499,7 +499,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
             if (priced && l.price != null && l.qty > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(money(l.price! * l.qty, currency), style: const TextStyle(color: C.muted, fontSize: 12, fontFeatures: tabular)),
+                child: Text(money(l.price! * l.qty, currency), style: TextStyle(color: C.muted, fontSize: 12, fontFeatures: tabular)),
               ),
           ]),
         ),

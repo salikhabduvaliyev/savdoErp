@@ -91,7 +91,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
       if (canMove)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-          child: Text(t("Kartani bosib turib boshqa ustunga suring — holati o'zgaradi"), style: const TextStyle(color: C.muted, fontSize: 12)),
+          child: Text(t("Kartani bosib turib boshqa ustunga suring — holati o'zgaradi"), style: TextStyle(color: C.muted, fontSize: 12)),
         ),
       Expanded(
         child: ListView(
@@ -129,7 +129,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
     final on = hover == s;
     return Container(
       decoration: BoxDecoration(
-        color: on ? const Color(0xFFDCE7FD) : const Color(0xFFE7ECF3),
+        color: on ? C.tint : C.surface2,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: on ? C.primary : Colors.transparent, width: 1.5),
       ),
@@ -141,7 +141,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
         ),
         Expanded(
           child: rows.isEmpty
-              ? Center(child: Text(t("Bo'sh"), style: const TextStyle(color: C.muted)))
+              ? Center(child: Text(t("Bo'sh"), style: TextStyle(color: C.muted)))
               : RefreshIndicator(
                   onRefresh: () => load([s]),
                   child: ListView.separated(
@@ -178,7 +178,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
                 Text('№${o['number']}', style: const TextStyle(fontWeight: FontWeight.w800)),
                 if (o['is_overdue'] == true) ...[const SizedBox(width: 6), Flexible(child: Pill(t('kechikdi'), color: C.red))],
               ]),
-              Text('${o['client_name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 13)),
+              Text('${o['client_name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 13)),
               if (seesAmount) Text(short(o['amount'], o['currency'] as String?), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, fontFeatures: tabular)),
             ]),
           ),

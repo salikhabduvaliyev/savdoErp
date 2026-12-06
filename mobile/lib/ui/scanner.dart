@@ -209,7 +209,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                   subtitle: Text([if ('${p['code'] ?? ''}'.isNotEmpty) p['code'], if ('${p['sku'] ?? ''}'.isNotEmpty) p['sku'], t('${p['unit_display'] ?? ''}')]
                       .join(' · ')),
                   trailing: p['stock_qty'] == null ? null : Text(t('qoldiq {n}', {'n': '${p['stock_qty']}'.replaceAll(RegExp(r'\.?0+$'), '')}),
-                      style: const TextStyle(color: C.muted, fontSize: 12)),
+                      style: TextStyle(color: C.muted, fontSize: 12)),
                   onTap: () => Navigator.pop(context, p),
                 ),
               );

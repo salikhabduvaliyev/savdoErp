@@ -41,7 +41,7 @@ class _TimesheetScreenState extends State<TimesheetScreen> {
           padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${r['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            Text(t('{m} · norma {n} kun', {'m': '${t(monthsUz[month.month - 1])} ${month.year}', 'n': norm}), style: const TextStyle(color: C.muted)),
+            Text(t('{m} · norma {n} kun', {'m': '${t(monthsUz[month.month - 1])} ${month.year}', 'n': norm}), style: TextStyle(color: C.muted)),
             const SizedBox(height: 14),
             Row(children: [
               IconButton.filledTonal(onPressed: () => step(-1), icon: const Icon(Icons.remove)),
@@ -123,7 +123,7 @@ class _TimesheetScreenState extends State<TimesheetScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
                   canEdit ? t("Xodimga bosing — kunlarni o'zgartiring. Kiritilmagani ish kalendaridan olinadi.") : t('Kiritilmagan kunlar ish kalendaridan olinadi.'),
-                  style: const TextStyle(color: C.muted, fontSize: 12),
+                  style: TextStyle(color: C.muted, fontSize: 12),
                 ),
               ),
               for (final r in rows)
@@ -184,7 +184,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               const SizedBox(height: 10),
               Text(t('${ch['title']}'), style: TextStyle(fontWeight: FontWeight.w700, color: ch['level'] == 'error' ? C.red : (ch['level'] == 'warn' ? C.amber : C.muted))),
               for (final it in ((ch['items'] as List?) ?? []).take(6)) Text('· $it', style: const TextStyle(fontSize: 13)),
-              if (((ch['items'] as List?) ?? []).length > 6) Text(t('va yana {n} ta', {'n': (ch['items'] as List).length - 6}), style: const TextStyle(fontSize: 13, color: C.muted)),
+              if (((ch['items'] as List?) ?? []).length > 6) Text(t('va yana {n} ta', {'n': (ch['items'] as List).length - 6}), style: TextStyle(fontSize: 13, color: C.muted)),
             ],
           ]),
         ),
@@ -225,7 +225,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${r['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             Text([if ((r['department'] ?? '') != '') r['department'], t('${r['pay_system_display']}'), t('{d} / {n} kun', {'d': r['days'], 'n': r['norm']})].join(' · '),
-                style: const TextStyle(color: C.muted)),
+                style: TextStyle(color: C.muted)),
             const SizedBox(height: 10),
             for (final (l, v) in rows)
               Padding(
@@ -308,7 +308,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
               ] else if (c != null && !closed && c['why'] != null) ...[
                 const SizedBox(height: 10),
-                Text(t('${c['why']}'), textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 12)),
+                Text(t('${c['why']}'), textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
               ],
             ]);
           },

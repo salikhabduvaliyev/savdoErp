@@ -42,6 +42,8 @@ class Session extends ChangeNotifier {
   Future<void> restore() async {
     final prefs = await SharedPreferences.getInstance();
     await loadLang(prefs.getString('lang') ?? 'uz');
+    themeMode = prefs.getString('theme') ?? 'system';
+    tabs = prefs.getStringList('tabs');
     final b = prefs.getInt('branch');
     Api.branch = b;
     final r = await _store.read(key: 'refresh');
@@ -94,6 +96,28 @@ class Session extends ChangeNotifier {
   String get branchName {
     if (Api.branch == null) return t('Barcha filiallar');
     return branches.firstWhere((b) => b['id'] == Api.branch, orElse: () => {'name': t('Filial')})['name'] as String;
+  }
+
+  /// Rejim: system | light | dark (saytdagi bilan bir xil)
+  String themeMode = 'system';
+
+  Future<void> setTheme(String mode) async {
+    themeMode = mode;
+    (await SharedPreferences.getInstance()).setString('theme', mode);
+    notifyListeners();
+  }
+
+  /// Telefon rejimi (tizim) o'zgarganda — ekranlar qayta quriladi
+  void refreshLook() => notifyListeners();
+
+  /// Pastki menyu: foydalanuvchi tanlagan bo'limlar (null — rolga qarab avtomatik)
+  List<String>? tabs;
+
+  Future<void> setTabs(List<String>? ids) async {
+    tabs = ids;
+    final prefs = await SharedPreferences.getInstance();
+    ids == null ? await prefs.remove('tabs') : await prefs.setStringList('tabs', ids);
+    notifyListeners();
   }
 
   Future<void> setLang(String code) async {

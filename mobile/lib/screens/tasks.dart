@@ -24,6 +24,7 @@ class _TasksScreenState extends State<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     return Loader<List<dynamic>>(
+      cacheKey: 'tasks',
       key: ValueKey(stamp),
       load: () async => (await Api.get('/production/tasks/', query: {'active': 1})) as List<dynamic>,
       isEmpty: (d) => d.isEmpty,
@@ -90,7 +91,7 @@ class TaskCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${t0['job_title'] ?? '${t('Buyurtma')} №${t0['order_number']}'}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 Text([if (t0['job_number'] != null) '№${t0['job_number']}', if (t0['client_name'] != null) t0['client_name']].join(' · '),
-                    style: const TextStyle(color: C.muted, fontSize: 13)),
+                    style: TextStyle(color: C.muted, fontSize: 13)),
               ]),
             ),
             Pill(t('${t0['status_display']}'), color: statusColor),
@@ -99,15 +100,15 @@ class TaskCard extends StatelessWidget {
           // bosqichlar zanjiri: oldingi (bajargani) → shu bosqich → keyingi. Belgilar o'rniga ikonka — har shriftda chiqadi
           Wrap(spacing: 4, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (flow['prev'] != null) ...[
-              Text('${flow['prev']}', style: const TextStyle(color: C.muted, fontSize: 13)),
-              const Icon(Icons.check, size: 14, color: C.green),
-              Text(qty(flow['prev_done']), style: const TextStyle(color: C.muted, fontSize: 13)),
-              const Icon(Icons.arrow_forward, size: 14, color: C.muted),
+              Text('${flow['prev']}', style: TextStyle(color: C.muted, fontSize: 13)),
+              Icon(Icons.check, size: 14, color: C.green),
+              Text(qty(flow['prev_done']), style: TextStyle(color: C.muted, fontSize: 13)),
+              Icon(Icons.arrow_forward, size: 14, color: C.muted),
             ],
             Text('${t0['operation_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             if (flow['next'] != null) ...[
-              const Icon(Icons.arrow_forward, size: 14, color: C.muted),
-              Text('${flow['next']}', style: const TextStyle(color: C.muted, fontSize: 13)),
+              Icon(Icons.arrow_forward, size: 14, color: C.muted),
+              Text('${flow['next']}', style: TextStyle(color: C.muted, fontSize: 13)),
             ],
           ]),
           const SizedBox(height: 10),
@@ -128,9 +129,9 @@ class TaskCard extends StatelessWidget {
             ]),
           ],
           if (t0['status'] == 'blocked' && '${t0['blocked_reason']}'.isNotEmpty)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text('${t0['blocked_reason']}', style: const TextStyle(color: C.red, fontWeight: FontWeight.w600))),
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text('${t0['blocked_reason']}', style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
           if (waitingPrev)
-            Padding(padding: const EdgeInsets.only(top: 8), child: Text(t('Oldingi bosqich ({d}) tugatishini kuting', {'d': flow['prev']}), style: const TextStyle(color: C.muted))),
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(t('Oldingi bosqich ({d}) tugatishini kuting', {'d': flow['prev']}), style: TextStyle(color: C.muted))),
           if (canWork) ...[
             const SizedBox(height: 12),
             if (const ['waiting', 'paused', 'blocked'].contains(t0['status']))
@@ -154,7 +155,7 @@ class TaskCard extends StatelessWidget {
 
   Widget _num(String label, String value, {Color? color}) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(color: C.muted, fontSize: 11)),
+          Text(label, style: TextStyle(color: C.muted, fontSize: 11)),
           Text(value, style: TextStyle(fontWeight: FontWeight.w700, color: color, fontFeatures: tabular)),
         ]),
       );
@@ -271,7 +272,7 @@ class _CompleteSheetState extends State<CompleteSheet> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('${tk['job_title'] ?? '№${tk['order_number']}'} · ${tk['operation_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        Text(t('Hozir bajarsa bo\'ladi: {n} {u}', {'n': qty(ready), 'u': unit}), style: const TextStyle(color: C.muted)),
+        Text(t('Hozir bajarsa bo\'ladi: {n} {u}', {'n': qty(ready), 'u': unit}), style: TextStyle(color: C.muted)),
         const SizedBox(height: 16),
         Row(children: [
           IconButton.filledTonal(iconSize: 28, onPressed: () => step(-1), icon: const Icon(Icons.remove), tooltip: t('Kamaytirish')),
@@ -287,7 +288,7 @@ class _CompleteSheetState extends State<CompleteSheet> {
           ),
           IconButton.filledTonal(iconSize: 28, onPressed: () => step(1), icon: const Icon(Icons.add), tooltip: t("Ko'paytirish")),
         ]),
-        if (v > ready + 1e-9) Text(t('Oldingi bosqichdan faqat {n} keldi', {'n': qty(ready)}), style: const TextStyle(color: C.red)),
+        if (v > ready + 1e-9) Text(t('Oldingi bosqichdan faqat {n} keldi', {'n': qty(ready)}), style: TextStyle(color: C.red)),
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
           key: ValueKey(pool.length), // ijrochilar ro'yxati kelganda qayta quriladi
@@ -303,10 +304,10 @@ class _CompleteSheetState extends State<CompleteSheet> {
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: const Color(0xFFE7F5EE), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: C.greenBg, borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
-              Expanded(child: Text(t('Ishbay haq'), style: const TextStyle(color: C.green))),
-              Text('+${money(rate * v.clamp(0, ready), 'UZS')}', style: const TextStyle(color: C.green, fontWeight: FontWeight.w800, fontSize: 16)),
+              Expanded(child: Text(t('Ishbay haq'), style: TextStyle(color: C.green))),
+              Text('+${money(rate * v.clamp(0, ready), 'UZS')}', style: TextStyle(color: C.green, fontWeight: FontWeight.w800, fontSize: 16)),
             ]),
           ),
         ],

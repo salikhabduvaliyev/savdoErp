@@ -21,6 +21,7 @@ class _ProductionStatusScreenState extends State<ProductionStatusScreen> {
   @override
   Widget build(BuildContext context) {
     return Loader<Map<String, dynamic>>(
+      cacheKey: 'production_status',
       load: () async => ((await Api.get('/production/status/')) as Map).cast<String, dynamic>(),
       builder: (context, d, reload) {
         final deps = ((d['departments'] as List?) ?? []).cast<Map>();
@@ -95,7 +96,7 @@ class _StageCard extends StatelessWidget {
               Row(children: [
                 Expanded(child: Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
                 Text(t('{n} ta', {'n': open.length}), style: const TextStyle(fontWeight: FontWeight.w700)),
-                const Icon(Icons.chevron_right, color: C.muted),
+                Icon(Icons.chevron_right, color: C.muted),
               ]),
               const SizedBox(height: 4),
               Text(
@@ -109,7 +110,7 @@ class _StageCard extends StatelessWidget {
               ),
               if (problem)
                 for (final c in cells.where((c) => c.cell['done'] == 'blocked').take(3))
-                  Text('№${c.job['number']} · ${c.job['title']}', style: const TextStyle(color: C.red, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text('№${c.job['number']} · ${c.job['title']}', style: TextStyle(color: C.red, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
         ),
@@ -146,7 +147,7 @@ class _JobRow extends StatelessWidget {
               Pill(label, color: color),
             ]),
             const SizedBox(height: 8),
-            ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: const Color(0xFFE2E8F0))),
+            ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: C.track)),
             const SizedBox(height: 6),
             Text(
               [

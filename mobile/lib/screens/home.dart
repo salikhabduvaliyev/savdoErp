@@ -27,6 +27,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = (Session.I.me?['full_name'] as String? ?? '').split(' ').first;
     return Loader<Map<String, dynamic>>(
+      cacheKey: 'home',
       load: load,
       builder: (context, data, reload) {
         final d = data['d'] as Map<String, dynamic>;
@@ -37,7 +38,7 @@ class HomeScreen extends StatelessWidget {
         final statuses = (d['statuses'] as List?) ?? [];
         return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           Text(t('Salom, {n}', {'n': name}), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          Text(date(DateTime.now().toIso8601String()), style: const TextStyle(color: C.muted)), // filial tepada yozilgan
+          Text(date(DateTime.now().toIso8601String()), style: TextStyle(color: C.muted)), // filial tepada yozilgan
           const SizedBox(height: 14),
           GridView.count(
             crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),

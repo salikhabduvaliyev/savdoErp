@@ -73,7 +73,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               ],
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(t('Oklad va KPI oy yopilganda vedomostda qo\'shiladi.'), style: const TextStyle(color: C.muted, fontSize: 12)),
+                child: Text(t('Oklad va KPI oy yopilganda vedomostda qo\'shiladi.'), style: TextStyle(color: C.muted, fontSize: 12)),
               ),
             ]);
           },

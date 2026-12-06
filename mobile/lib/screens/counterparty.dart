@@ -11,7 +11,9 @@ import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../core/models.dart';
 import 'cash_form.dart';
+import 'tx_row.dart';
 import 'order_detail.dart';
 
 String _role(Map c) => [if (c['is_client'] == true) t('Mijoz'), if (c['is_supplier'] == true) t('Yetkazuvchi')].join(' · ');
@@ -152,7 +154,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${c['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                  Text(_role(c), style: const TextStyle(color: C.muted)),
+                  Text(_role(c), style: TextStyle(color: C.muted)),
                 ]),
               ),
               if ((c['phone'] ?? '') != '')
@@ -255,7 +257,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
   List<Widget> _pays(Map<String, dynamic> d) {
     final txs = (d['transactions'] as List? ?? []).cast<Map>();
     if (txs.isEmpty) return [EmptyView(text: t("To'lovlar yo'q"))];
-    return [for (final x in txs) TxRow(x: x.cast<String, dynamic>())];
+    return [for (final x in txs) TxRow(x: Tx(x.cast<String, dynamic>()), onChanged: () => setState(() => stamp++))];
   }
 
   List<Widget> _events(Map<String, dynamic> d) {
@@ -270,7 +272,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               Text('${n['text']}'),
               const SizedBox(height: 4),
               Text('${n['author'] ?? ''} · ${date(n['created_at'])} ${'${n['created_at'] ?? ''}'.length >= 16 ? '${n['created_at']}'.substring(11, 16) : ''}',
-                  style: const TextStyle(color: C.muted, fontSize: 12)),
+                  style: TextStyle(color: C.muted, fontSize: 12)),
             ]),
           ),
         ),
@@ -288,7 +290,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
       Card(
         child: Column(children: [
           for (final (l, v) in rows)
-            ListTile(dense: true, title: Text(l, style: const TextStyle(color: C.muted, fontSize: 12)), subtitle: SelectableText('$v', style: const TextStyle(fontSize: 15, color: C.text))),
+            ListTile(dense: true, title: Text(l, style: TextStyle(color: C.muted, fontSize: 12)), subtitle: SelectableText('$v', style: TextStyle(fontSize: 15, color: C.text))),
         ]),
       ),
     ];
@@ -304,7 +306,7 @@ class _Balance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (bal.isEmpty) {
-      return Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(t("Qarz yo'q — hisob-kitob yopilgan"), style: const TextStyle(color: C.green, fontWeight: FontWeight.w600))));
+      return Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(t("Qarz yo'q — hisob-kitob yopilgan"), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))));
     }
     return Row(children: [
       for (final (i, e) in bal.entries.indexed) ...[
@@ -339,8 +341,8 @@ class _DocRow extends StatelessWidget {
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(sub),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (amount != null) Text(amount!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text, fontFeatures: tabular)),
-              if (debt != null) Text(debt!, style: const TextStyle(color: C.red, fontSize: 13, fontWeight: FontWeight.w600)),
+              if (amount != null) Text(amount!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text, fontFeatures: tabular)),
+              if (debt != null) Text(debt!, style: TextStyle(color: C.red, fontSize: 13, fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
@@ -348,46 +350,6 @@ class _DocRow extends StatelessWidget {
 }
 
 /// Pul harakati qatori (kassa, kontragent kartasi): kim / nima, summa +/−, kassa va vaqt
-class TxRow extends StatelessWidget {
-  const TxRow({super.key, required this.x, this.showDate = true});
-
-  final Map<String, dynamic> x;
-  final bool showDate;
-
-  @override
-  Widget build(BuildContext context) {
-    final inn = x['direction'] == 'in';
-    final transfer = '${x['kind']}'.startsWith('transfer');
-    // ko'chirish: sarlavha "Ko'chirish", ostida yo'nalish (izohda "A → B")
-    final who = transfer ? t("Ko'chirish") : (x['counterparty'] ?? x['category_name'] ?? x['kind_display']);
-    final doc = [
-      if (x['order_number'] != null) '№${x['order_number']}',
-      if (x['sale_number'] != null) t('Sotuv №{n}', {'n': x['sale_number']}),
-    ].join(' ');
-    final when = [if (showDate) shortDate(x['date']), if ('${x['time'] ?? ''}'.length >= 5) '${x['time']}'.substring(0, 5)].join(' ');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text([who, if (doc.isNotEmpty) doc].join(' · '), style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
-                Text([if (!transfer) x['account_name'], when, if ((x['description'] ?? '') != '' && x['description'] != who) x['description']].join(' · '),
-                    style: const TextStyle(color: C.muted, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            Text('${inn ? '+' : '−'}${money(x['amount'], x['currency'] as String?)}',
-                style: TextStyle(color: inn ? C.green : C.text, fontWeight: FontWeight.w700, fontFeatures: tabular)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 /// Hodisa yozish: qo'ng'iroqdan keyin qisqa izoh. true — yozildi.
 Future<bool?> writeNote(BuildContext context, int counterparty) {
   final text = TextEditingController();

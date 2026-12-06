@@ -7,12 +7,16 @@ import '../core/session.dart';
 import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'shell.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
+  // til, rejim va menyu o'zgarsa — sahifa darhol yangilanadi (u alohida oynada ochilgan bo'lishi mumkin)
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Session.I, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final s = Session.I;
     final me = s.me ?? {};
     final name = '${me['full_name'] ?? me['username'] ?? ''}';
@@ -21,7 +25,7 @@ class ProfileScreen extends StatelessWidget {
       Card(
         child: ListTile(
           contentPadding: const EdgeInsets.all(14),
-          leading: CircleAvatar(radius: 26, backgroundColor: const Color(0xFFDCE7FD), child: Text(initials, style: const TextStyle(fontWeight: FontWeight.w800, color: C.primary))),
+          leading: CircleAvatar(radius: 26, backgroundColor: C.tint, child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, color: C.primary))),
           title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           subtitle: Text([me['username'], me['role_name'], me['department_name']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
         ),
@@ -32,11 +36,41 @@ class ProfileScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.language),
             title: Text(t('Til')),
-            trailing: SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'uz', label: Text('UZ')), ButtonSegment(value: 'ru', label: Text('RU'))],
-              selected: {lang},
-              onSelectionChanged: (v) => s.setLang(v.first),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<String>(
+                segments: [for (final (code, _, short) in langs) ButtonSegment(value: code, label: Text(short))],
+                selected: {lang},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => s.setLang(v.first),
+              ),
             ),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.dark_mode_outlined),
+            title: Text(t('Rejim')),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'light', label: Text(t("Yorug'"))),
+                  ButtonSegment(value: 'dark', label: Text(t('Tungi'))),
+                  ButtonSegment(value: 'system', label: Text(t('Tizim'))),
+                ],
+                selected: {s.themeMode},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => s.setTheme(v.first),
+              ),
+            ),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.space_dashboard_outlined),
+            title: Text(t('Pastki menyu')),
+            subtitle: Text(s.tabs == null ? t('Rolga qarab avtomatik') : t("{n} ta bo'lim tanlangan", {'n': s.tabs!.length})),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TabsSetupScreen())),
           ),
           const Divider(),
           ListTile(
@@ -47,8 +81,8 @@ class ProfileScreen extends StatelessWidget {
           ),
           const Divider(),
           ListTile(
-            leading: const Icon(Icons.logout, color: C.red),
-            title: Text(t('Chiqish'), style: const TextStyle(color: C.red)),
+            leading: Icon(Icons.logout, color: C.red),
+            title: Text(t('Chiqish'), style: TextStyle(color: C.red)),
             onTap: () async {
               final ok = await showDialog<bool>(
                 context: context,
@@ -70,8 +104,8 @@ class ProfileScreen extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 16),
-      Text('Akfa ERP $appVersion · Android', textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 12)),
-      Text(s.company['name'] as String? ?? '', textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 12)),
+      Text('Akfa ERP $appVersion · Android', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
+      Text(s.company['name'] as String? ?? '', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
     ]);
   }
 }
@@ -113,7 +147,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           TextField(controller: old, obscureText: true, decoration: InputDecoration(labelText: t('Hozirgi parol'))),
           const SizedBox(height: 10),
           TextField(controller: nw, obscureText: true, decoration: InputDecoration(labelText: t('Yangi parol'))),
-          if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: const TextStyle(color: C.red))),
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: C.red))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(t('Bekor qilish'))),

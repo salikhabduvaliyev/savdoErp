@@ -13,15 +13,25 @@ void toast(BuildContext context, String msg, {bool error = false}) {
     ..showSnackBar(SnackBar(content: Text(msg), backgroundColor: error ? C.red : C.navy, behavior: SnackBarBehavior.floating));
 }
 
+/// Bo'lim almashganda ko'rinib turgan ekranlar ma'lumotni jimgina yangilaydi (Shell oshiradi)
+final tabSwitch = ValueNotifier<int>(0);
+
 /// Ma'lumotni serverdan yuklaydi: yuklanmoqda → tayyor / bo'sh / xato ("Qayta urinish"). Pastga tortib yangilash.
-/// Lokal nusxa yo'q: xatoda eski ma'lumot ko'rsatilmaydi.
+/// cacheKey berilsa — oxirgi ma'lumot xotirada saqlanadi: ekran qayta ochilganda darhol ko'rinadi va orqada yangilanadi.
+/// Ma'lumot bor paytda xato bo'lsa — ma'lumot qoladi, tepada "yangilab bo'lmadi" yozuvi chiqadi.
 class Loader<T> extends StatefulWidget {
-  const Loader({super.key, required this.load, required this.builder, this.isEmpty, this.empty});
+  const Loader({super.key, required this.load, required this.builder, this.isEmpty, this.empty, this.cacheKey});
 
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
   final bool Function(T data)? isEmpty;
   final Widget? empty;
+  final String? cacheKey;
+
+  static final _cache = <String, Object?>{};
+
+  /// Chiqishda yoki filial almashganda
+  static void clearCache() => _cache.clear();
 
   @override
   State<Loader<T>> createState() => _LoaderState<T>();
@@ -31,23 +41,56 @@ class _LoaderState<T> extends State<Loader<T>> {
   T? data;
   ApiError? error;
   bool loading = true;
+  bool stale = false; // ma'lumot bor, lekin oxirgi yangilash xato bo'ldi
+  int _seq = 0;
+
+  String? get _key => widget.cacheKey == null ? null : '${widget.cacheKey}|${Api.branch}';
 
   @override
   void initState() {
     super.initState();
+    final k = _key;
+    if (k != null && Loader._cache[k] is T) {
+      data = Loader._cache[k] as T;
+      loading = false;
+    }
+    tabSwitch.addListener(_onTab);
     reload();
   }
 
+  @override
+  void dispose() {
+    tabSwitch.removeListener(_onTab);
+    super.dispose();
+  }
+
+  void _onTab() {
+    // faqat ko'rinib turgan bo'limdagi ekran yangilanadi
+    if (mounted && data != null && TickerMode.valuesOf(context).enabled) reload();
+  }
+
   Future<void> reload() async {
+    final seq = ++_seq;
     setState(() {
       loading = data == null;
       error = null;
     });
     try {
       final d = await widget.load();
-      if (mounted) setState(() { data = d; loading = false; });
+      if (!mounted || seq != _seq) return;
+      final k = _key;
+      if (k != null) Loader._cache[k] = d;
+      setState(() { data = d; loading = false; stale = false; });
     } on ApiError catch (e) {
-      if (mounted) setState(() { error = e; data = null; loading = false; });
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        loading = false;
+        if (data != null) {
+          stale = true; // eski ma'lumot qoladi
+        } else {
+          error = e;
+        }
+      });
     }
   }
 
@@ -56,10 +99,31 @@ class _LoaderState<T> extends State<Loader<T>> {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error != null) return ErrorView(error: error!, onRetry: reload);
     final d = data as T;
+    Widget body;
     if (widget.isEmpty?.call(d) ?? false) {
-      return RefreshIndicator(onRefresh: reload, child: ListView(children: [const SizedBox(height: 80), widget.empty ?? EmptyView(text: t("Hozircha hech narsa yo'q"))]));
+      body = RefreshIndicator(onRefresh: reload, child: ListView(children: [const SizedBox(height: 80), widget.empty ?? EmptyView(text: t("Hozircha hech narsa yo'q"))]));
+    } else {
+      body = RefreshIndicator(onRefresh: reload, child: widget.builder(context, d, reload));
     }
-    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, d, reload));
+    if (!stale) return body;
+    return Column(children: [
+      Material(
+        color: C.amberBg,
+        child: InkWell(
+          onTap: reload,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
+              Icon(Icons.cloud_off_rounded, size: 18, color: C.amber),
+              const SizedBox(width: 8),
+              Expanded(child: Text(t("Yangilab bo'lmadi — oxirgi ma'lumot ko'rsatilmoqda"), style: TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w600))),
+              Text(t('Qayta urinish'), style: TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ),
+      ),
+      Expanded(child: body),
+    ]);
   }
 }
 
@@ -81,7 +145,7 @@ class ErrorView extends StatelessWidget {
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
           const SizedBox(height: 6),
           Text(error.network ? t('Internet qaytgach "Qayta urinish"ni bosing. Ma\'lumot faqat serverda saqlanadi.') : error.message,
-              style: const TextStyle(color: C.muted), textAlign: TextAlign.center),
+              style: TextStyle(color: C.muted), textAlign: TextAlign.center),
           const SizedBox(height: 16),
           SizedBox(width: 200, child: OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: Text(t('Qayta urinish')))),
         ]),
@@ -100,7 +164,7 @@ class EmptyView extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(children: [
-          Text(text, style: const TextStyle(color: C.muted, fontSize: 15), textAlign: TextAlign.center),
+          Text(text, style: TextStyle(color: C.muted, fontSize: 15), textAlign: TextAlign.center),
           if (action != null) ...[const SizedBox(height: 12), action!],
         ]),
       );
@@ -108,13 +172,13 @@ class EmptyView extends StatelessWidget {
 
 /// Holat belgisi: rangi serverdan (buyurtma holati) yoki turidan
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.color = C.primary});
+  Pill(this.text, {super.key, Color? color}) : color = color ?? C.primary;
 
   final String text;
   final Color color;
 
-  static Color hex(String? h, [Color fallback = C.primary]) {
-    if (h == null || !h.startsWith('#') || h.length != 7) return fallback;
+  static Color hex(String? h, [Color? fallback]) {
+    if (h == null || !h.startsWith('#') || h.length != 7) return fallback ?? C.primary;
     return Color(int.parse('FF${h.substring(1)}', radix: 16));
   }
 
@@ -140,11 +204,11 @@ class Tile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: C.muted, fontSize: 12)),
+            Text(label, style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 4),
             for (final (i, l) in lines.indexed)
               Text(l, style: TextStyle(fontSize: i == 0 ? 18 : 14, fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600, color: color, fontFeatures: tabular)),
-            if (sub != null) Text(sub!, style: const TextStyle(color: C.muted, fontSize: 12)),
+            if (sub != null) Text(sub!, style: TextStyle(color: C.muted, fontSize: 12)),
           ]),
         ),
       );
@@ -181,7 +245,7 @@ class ReadOnlyBanner extends StatelessWidget {
         Session.I.isAdmin
             ? t("Balans tugadi — faqat ko'rish rejimi. Balansni saytda to'ldiring (Kompaniya → Tarif va balans), to'lov tushishi bilan darhol ochiladi.")
             : t("Balans tugadi — faqat ko'rish rejimi. Ma'lumotlar saqlangan; rahbaringiz balansni to'ldirgach, darhol ochiladi."),
-        style: const TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w600),
+        style: TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -73,7 +73,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         empty: EmptyView(text: t("{c} valyutasidagi sizga ruxsat etilgan kassa yo'q. Rahbaringizga ayting.", {'c': cur == 'UZS' ? t("so'm") : cur})),
         builder: (context, accounts, reload) => ListView(padding: const EdgeInsets.all(16), children: [
           Text('№${o['number']} · ${o['client_name'] ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          Text(t('Qarz: {s}', {'s': money(debt, cur)}), style: const TextStyle(color: C.red, fontWeight: FontWeight.w600)),
+          Text(t('Qarz: {s}', {'s': money(debt, cur)}), style: TextStyle(color: C.red, fontWeight: FontWeight.w600)),
           const SizedBox(height: 18),
           TextField(
             controller: amount,

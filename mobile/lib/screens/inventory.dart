@@ -95,7 +95,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
           padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(c.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            Text(t('Hisobda {n} {u}', {'n': qty(c.book), 'u': c.unit}), style: const TextStyle(color: C.muted)),
+            Text(t('Hisobda {n} {u}', {'n': qty(c.book), 'u': c.unit}), style: TextStyle(color: C.muted)),
             const SizedBox(height: 14),
             Row(children: [
               IconButton.filledTonal(onPressed: () => step(-1), icon: const Icon(Icons.remove)),
@@ -169,7 +169,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             content: Text(t('{n} ta tovar sanaldi. Chiqsangiz, ular yo\'qoladi.', {'n': counts.length})),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Qolish'))),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(t('Saqlamasdan chiqish'), style: const TextStyle(color: C.red))),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(t('Saqlamasdan chiqish'), style: TextStyle(color: C.red))),
             ],
           ),
         );
@@ -213,7 +213,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               if (counts.isNotEmpty) ...[
                 SectionTitle(t('Sanalgan · {n}', {'n': counts.length}),
                     trailing: Text([if (short > 0) t('kam {n}', {'n': short}), if (extra > 0) t('ortiq {n}', {'n': extra})].join(' · '),
-                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                        style: TextStyle(color: C.muted, fontSize: 12))),
                 for (final c in counts)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -330,7 +330,7 @@ class _InventoryResultState extends State<_InventoryResult> {
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: done[target] != null
-                        ? Text(t('{t} №{n} yaratilgan', {'t': typeName(target), 'n': done[target]!['number']}), style: const TextStyle(color: C.green, fontWeight: FontWeight.w600))
+                        ? Text(t('{t} №{n} yaratilgan', {'t': typeName(target), 'n': done[target]!['number']}), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))
                         : s.can(moduleOf(target), 'create')
                             ? OutlinedButton(onPressed: busy ? null : () => derive(target), child: Text(label))
                             : const SizedBox.shrink(),

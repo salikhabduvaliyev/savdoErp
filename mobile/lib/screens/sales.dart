@@ -84,9 +84,9 @@ class _SalesScreenState extends State<SalesScreen> {
                     subtitle: Row(children: [
                       Expanded(child: Text('${shortDate(s['date'])}${s['warehouse_name'] != null ? ' · ${s['warehouse_name']}' : ''}')),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text(money(s['total'], cur), style: const TextStyle(fontWeight: FontWeight.w700, color: C.text, fontFeatures: tabular)),
+                        Text(money(s['total'], cur), style: TextStyle(fontWeight: FontWeight.w700, color: C.text, fontFeatures: tabular)),
                         if (s['status'] == 'completed' && toNum(s['debt']) > 0)
-                          Text(t('qarz {s}', {'s': money(s['debt'], cur)}), style: const TextStyle(color: C.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                          Text(t('qarz {s}', {'s': money(s['debt'], cur)}), style: TextStyle(color: C.red, fontSize: 12, fontWeight: FontWeight.w600)),
                       ]),
                     ]),
                   ),
@@ -310,7 +310,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 child: Row(children: [
                   Pill(t('${sale!['status_display']}'), color: _statusColor(sale!['status'] as String?)),
                   const SizedBox(width: 8),
-                  Expanded(child: Text('${date(sale!['date'])}${sale!['seller_name'] != null ? ' · ${sale!['seller_name']}' : ''}', style: const TextStyle(color: C.muted))),
+                  Expanded(child: Text('${date(sale!['date'])}${sale!['seller_name'] != null ? ' · ${sale!['seller_name']}' : ''}', style: TextStyle(color: C.muted))),
                 ]),
               ),
             if (!draft) _summary(),
@@ -398,7 +398,7 @@ class _SaleScreenState extends State<SaleScreen> {
               ),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: Text(t('Jami · {n} pozitsiya', {'n': items.length}), style: const TextStyle(color: C.muted))),
+              Expanded(child: Text(t('Jami · {n} pozitsiya', {'n': items.length}), style: TextStyle(color: C.muted))),
               Text(money(draft ? total : toNum(sale!['total']), currency), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, fontFeatures: tabular)),
             ]),
           ]);
@@ -487,7 +487,7 @@ class _SaleScreenState extends State<SaleScreen> {
                   tooltip: t("O'chirish"),
                   visualDensity: VisualDensity.compact,
                   onPressed: () => setState(() => items.removeAt(i)),
-                  icon: const Icon(Icons.close, size: 20, color: C.muted),
+                  icon: Icon(Icons.close, size: 20, color: C.muted),
                 ),
             ]),
             const SizedBox(height: 6),
@@ -560,7 +560,7 @@ Future<bool?> paySale(BuildContext context, Map<String, dynamic> sale) {
           if (!snap.hasData) {
             return Padding(
               padding: const EdgeInsets.all(24),
-              child: snap.hasError ? Text('${snap.error}', style: const TextStyle(color: C.red)) : const Center(child: CircularProgressIndicator()),
+              child: snap.hasError ? Text('${snap.error}', style: TextStyle(color: C.red)) : const Center(child: CircularProgressIndicator()),
             );
           }
           final accounts = snap.data!;
@@ -573,7 +573,7 @@ Future<bool?> paySale(BuildContext context, Map<String, dynamic> sale) {
               final v = parseAmount(amount.text);
               return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(t("To'lov · Sotuv №{n}", {'n': sale['number']}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                Text(t('Qarz: {s}', {'s': money(sale['debt'], cur)}), style: const TextStyle(color: C.red, fontWeight: FontWeight.w600)),
+                Text(t('Qarz: {s}', {'s': money(sale['debt'], cur)}), style: TextStyle(color: C.red, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 14),
                 TextField(
                   controller: amount,

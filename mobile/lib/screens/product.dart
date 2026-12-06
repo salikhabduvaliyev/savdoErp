@@ -59,14 +59,14 @@ class ProductScreen extends StatelessWidget {
           return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
             Text('${p['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             Text([p['type_display'], p['group_name'], if ('${p['code'] ?? ''}'.isNotEmpty) p['code'], if ('${p['sku'] ?? ''}'.isNotEmpty) p['sku']]
-                .where((x) => '${x ?? ''}'.isNotEmpty).join(' · '), style: const TextStyle(color: C.muted)),
+                .where((x) => '${x ?? ''}'.isNotEmpty).join(' · '), style: TextStyle(color: C.muted)),
             if (low) ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(12)),
                 child: Text(t("Bo'sh qoldiq minimaldan kam: {a} {u} (minimal {m})", {'a': qty(total - reserved), 'u': unit, 'm': qty(minQ)}),
-                    style: const TextStyle(color: C.amber, fontWeight: FontWeight.w600)),
+                    style: TextStyle(color: C.amber, fontWeight: FontWeight.w600)),
               ),
             ],
             const SizedBox(height: 12),
@@ -74,11 +74,11 @@ class ProductScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t('Jami qoldiq'), style: const TextStyle(color: C.muted, fontSize: 12)),
+                  Text(t('Jami qoldiq'), style: TextStyle(color: C.muted, fontSize: 12)),
                   Text('${qty(total)} $unit', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, fontFeatures: tabular)),
                   if (reserved != 0)
                     Text(t("Bo'sh {a} {u} · rezerv {r} {u}", {'a': qty(total - reserved), 'r': qty(reserved), 'u': unit}),
-                        style: const TextStyle(color: C.muted)),
+                        style: TextStyle(color: C.muted)),
                 ]),
               ),
             ),
@@ -144,7 +144,7 @@ class _MoveRow extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${(m['note'] ?? '') != '' ? m['note'] : m['type_display']}', style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
-                Text('${shortDate(m['date'])} · $where', style: const TextStyle(color: C.muted, fontSize: 12)),
+                Text('${shortDate(m['date'])} · $where', style: TextStyle(color: C.muted, fontSize: 12)),
               ]),
             ),
             const SizedBox(width: 8),

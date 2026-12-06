@@ -41,6 +41,7 @@ class _BillingScreenState extends State<BillingScreen> {
   @override
   Widget build(BuildContext context) {
     return Loader<Map<String, dynamic>>(
+      cacheKey: 'billing',
       key: ValueKey(stamp),
       load: () async => ((await Api.get('/billing/')) as Map).cast<String, dynamic>(),
       builder: (context, d, reload) {
@@ -61,7 +62,7 @@ class _BillingScreenState extends State<BillingScreen> {
                   Pill(t('${d['status_display'] ?? ''}'), color: d['read_only'] == true ? C.red : C.green),
                 ]),
                 const SizedBox(height: 4),
-                Text(t('{f} / oy', {'f': money(d['monthly_fee'], 'UZS')}), style: const TextStyle(color: C.muted)),
+                Text(t('{f} / oy', {'f': money(d['monthly_fee'], 'UZS')}), style: TextStyle(color: C.muted)),
                 const SizedBox(height: 10),
                 Text(t('Foydalanuvchilar: {a} / {l}', {'a': d['active_users'], 'l': d['user_limit'] ?? '∞'}), style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
@@ -73,7 +74,7 @@ class _BillingScreenState extends State<BillingScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t('Balans'), style: const TextStyle(color: C.muted, fontSize: 12)),
+                Text(t('Balans'), style: TextStyle(color: C.muted, fontSize: 12)),
                 Text(money(d['balance'], 'UZS'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: tabular)),
                 const SizedBox(height: 4),
                 Text(
@@ -92,13 +93,13 @@ class _BillingScreenState extends State<BillingScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${pending['number']} · ${money(pending['amount'], 'UZS')}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  Text(t('{p} · {m} oy', {'p': pending['plan_name'] ?? plan['name'] ?? '', 'm': pending['months']}), style: const TextStyle(color: C.muted)),
+                  Text(t('{p} · {m} oy', {'p': pending['plan_name'] ?? plan['name'] ?? '', 'm': pending['months']}), style: TextStyle(color: C.muted)),
                   if ('${d['bank_details'] ?? ''}'.trim().isNotEmpty) ...[
                     const SizedBox(height: 8),
                     SelectableText('${d['bank_details']}', style: const TextStyle(fontSize: 13)),
                   ],
                   const SizedBox(height: 6),
-                  Text(t("Pul tushishi bilan balansga yoziladi va darhol ishlaydi."), style: const TextStyle(color: C.muted, fontSize: 12)),
+                  Text(t("Pul tushishi bilan balansga yoziladi va darhol ishlaydi."), style: TextStyle(color: C.muted, fontSize: 12)),
                 ]),
               ),
             ),
@@ -117,7 +118,7 @@ class _BillingScreenState extends State<BillingScreen> {
                   leading: Icon(selected == p ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: selected == p ? C.primary : C.muted),
                   title: Text(t('{m} oy', {'m': p['months']}), style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: toNum(p['credit']) > toNum(p['amount'])
-                      ? Text(t('+{b} bonus', {'b': money(toNum(p['credit']) - toNum(p['amount']), 'UZS')}), style: const TextStyle(color: C.green, fontWeight: FontWeight.w600))
+                      ? Text(t('+{b} bonus', {'b': money(toNum(p['credit']) - toNum(p['amount']), 'UZS')}), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))
                       : null,
                   trailing: Text(money(p['amount'], 'UZS'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, fontFeatures: tabular)),
                 ),
@@ -131,7 +132,7 @@ class _BillingScreenState extends State<BillingScreen> {
               child: Text(pending != null ? t("{m} oyga o'zgartirish", {'m': selected['months']}) : t('Hisob-faktura olish · {s}', {'s': money(selected['amount'], 'UZS')})),
             ),
           const SizedBox(height: 14),
-          Text(t("Tarifni almashtirish va foydalanuvchi o'rni qo'shish — saytda (Kompaniya → Tarif va balans)."), style: const TextStyle(color: C.muted, fontSize: 12)),
+          Text(t("Tarifni almashtirish va foydalanuvchi o'rni qo'shish — saytda (Kompaniya → Tarif va balans)."), style: TextStyle(color: C.muted, fontSize: 12)),
           TextButton.icon(
             onPressed: () => launchUrl(Uri.parse('${remoteConfig?.api ?? Api.base}/company'), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.open_in_browser),

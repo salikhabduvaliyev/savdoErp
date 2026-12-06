@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 import 'core/api.dart';
 import 'core/i18n.dart';
+import 'core/refs.dart';
 import 'core/session.dart';
 import 'screens/login.dart';
 import 'screens/shell.dart';
@@ -18,12 +19,46 @@ void main() {
   runApp(const AkfaApp());
 }
 
-class AkfaApp extends StatelessWidget {
+/// Rejim: Session.themeMode (system | light | dark). Tizim rejimi telefon sozlamasidan, o'zgarsa — darhol.
+bool resolveDark(String mode) =>
+    mode == 'dark' || (mode == 'system' && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
+
+class AkfaApp extends StatefulWidget {
   const AkfaApp({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      MaterialApp(title: 'Akfa ERP', theme: buildTheme(), debugShowCheckedModeBanner: false, home: const Boot());
+  State<AkfaApp> createState() => _AkfaAppState();
+}
+
+class _AkfaAppState extends State<AkfaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Session.I.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    Session.I.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (Session.I.themeMode == 'system') Session.I.refreshLook();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    C.dark = resolveDark(Session.I.themeMode);
+    return MaterialApp(title: 'Akfa ERP', theme: buildTheme(), debugShowCheckedModeBanner: false, home: const Boot());
+  }
 }
 
 String appVersion = '1.0.0';
@@ -48,6 +83,11 @@ class _BootState extends State<Boot> {
   }
 
   void _changed() {
+    if (!Session.I.loggedIn) {
+      // boshqa foydalanuvchi kirsa — eski ma'lumot ko'rinmasin
+      Loader.clearCache();
+      Refs.clear();
+    }
     if (mounted) setState(() {});
   }
 
@@ -71,6 +111,7 @@ class _BootState extends State<Boot> {
     } on ApiError catch (e) {
       if (e.network) error = e;
     }
+    Session.I.refreshLook(); // saqlangan rejim — butun ilova shu rangda
     if (mounted) setState(() => ready = true);
   }
 
@@ -80,8 +121,8 @@ class _BootState extends State<Boot> {
     final cfg = remoteConfig!;
     if (compareVersions(appVersion, cfg.minVersion) < 0) return UpdateScreen(cfg: cfg, current: appVersion);
     if (error != null) return Scaffold(body: SafeArea(child: ErrorView(error: error!, onRetry: start)));
-    // til almashsa — ekranlar yangi til bilan qayta quriladi (const vidjetlar ham)
-    return KeyedSubtree(key: ValueKey(lang), child: Session.I.loggedIn ? const Shell() : const LoginScreen());
+    // til yoki rejim almashsa — ekranlar yangi til bilan qayta quriladi (const vidjetlar ham)
+    return KeyedSubtree(key: ValueKey('$lang-${C.dark}'), child: Session.I.loggedIn ? const Shell() : const LoginScreen());
   }
 }
 
@@ -99,12 +140,12 @@ class UpdateScreen extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(children: [
               const Spacer(),
-              const CircleAvatar(radius: 34, backgroundColor: Color(0xFFDCE7FD), child: Icon(Icons.system_update_rounded, size: 36, color: C.primary)),
+              CircleAvatar(radius: 34, backgroundColor: C.tint, child: Icon(Icons.system_update_rounded, size: 36, color: C.primary)),
               const SizedBox(height: 18),
               Text(t('Yangi versiya chiqdi'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
               Text(cfg.notes.isNotEmpty ? cfg.notes : t('Ishlashni davom ettirish uchun ilovani yangilang.'),
-                  textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+                  textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
               const Spacer(),
               FilledButton.icon(
                 onPressed: cfg.apkUrl.isEmpty ? null : () => launchUrl(Uri.parse(cfg.apkUrl), mode: LaunchMode.externalApplication),
@@ -112,7 +153,7 @@ class UpdateScreen extends StatelessWidget {
                 label: Text(t('Yangilash')),
               ),
               const SizedBox(height: 8),
-              Text(t('Sizdagi versiya {v}', {'v': current}), style: const TextStyle(color: C.muted, fontSize: 12)),
+              Text(t('Sizdagi versiya {v}', {'v': current}), style: TextStyle(color: C.muted, fontSize: 12)),
             ]),
           ),
         ),

@@ -95,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: C.redBg, borderRadius: BorderRadius.circular(10)),
-                child: Text(error!, style: const TextStyle(color: C.red, fontWeight: FontWeight.w600)),
+                child: Text(error!, style: TextStyle(color: C.red, fontWeight: FontWeight.w600)),
               ),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
@@ -103,11 +103,12 @@ class _LoginScreenState extends State<LoginScreen> {
               child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : Text(t('Kirish')),
             ),
             const SizedBox(height: 14),
-            Text(t('Parolni unutdingizmi? Rahbaringizga murojaat qiling'), textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+            Text(t('Parolni unutdingizmi? Rahbaringizga murojaat qiling'), textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
             const SizedBox(height: 28),
             Center(
               child: SegmentedButton<String>(
-                segments: const [ButtonSegment(value: 'uz', label: Text("O'zbekcha")), ButtonSegment(value: 'ru', label: Text('Русский'))],
+                segments: [for (final (code, name, _) in langs) ButtonSegment(value: code, label: Text(name))],
+                showSelectedIcon: false,
                 selected: {lang},
                 onSelectionChanged: (s) => Session.I.setLang(s.first).then((_) => setState(() {})),
               ),

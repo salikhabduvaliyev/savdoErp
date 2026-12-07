@@ -36,7 +36,7 @@ const FAQ = [
   ["Xodim qo'shilsa yoki ketsa to'lov o'zgaradimi?", "Tarifga kiradigan o'rinlardan ko'p xodim qo'shish uchun qo'shimcha o'rin olinadi — narx shu kundan kunlik hisoblanadi. Ketgan xodimning loginini bloklasangiz, o'rin bo'shaydi, tarixi saqlanadi."],
   ["Bir nechta filial bilan ishlasa bo'ladimi?", "Ha. Buyurtma, ombor, kassa va xodimlar filialga bog'lanadi, foydalanuvchiga faqat ruxsat etilgan filiallar ko'rinadi."],
   ["Dollar va so'mdagi qarzlar aralashib ketmaydimi?", "Yo'q. Har bir summa o'z valyutasida yuritiladi, hisobotlarda ikkalasi alohida ko'rsatiladi."],
-  ["Telefondan ishlasa bo'ladimi?", 'Ha, tizim brauzerda ishlaydi va mobil ekranga moslashgan.'],
+  ["Telefondan ishlasa bo'ladimi?", "Ha. Android uchun mobil ilova bor: kassa, buyurtmalar, ombor, sotuv va ishlab chiqarish telefonda ishlaydi. Ilovani shu saytdan yuklab olasiz, login va parol saytdagi bilan bir xil. Tizim brauzerda ham ishlaydi va mobil ekranga moslashgan."],
 ]
 
 function Pricing() {
@@ -150,8 +150,8 @@ function MobileApp() {
       <div className="wrap split">
         <div className="rv">
           <div className="eyebrow">Mobil ilova</div>
-          <h2 style={{ fontSize: 38, fontWeight: 800, marginTop: 10 }}>Sex va montajdagi xodimlar — telefonda</h2>
-          <p style={{ fontSize: 17, color: 'var(--text-2)', marginTop: 14 }}>Usta topshirig&apos;ini telefondan bajarilgan deb belgilaydi, menejer mijozdan to&apos;lovni joyida qabul qiladi. Login va parol saytdagi bilan bir xil.</p>
+          <h2 style={{ fontSize: 38, fontWeight: 800, marginTop: 10 }}>Tizim telefoningizda ham</h2>
+          <p style={{ fontSize: 17, color: 'var(--text-2)', marginTop: 14 }}>Kassa, buyurtmalar, ombor, sotuv va ishlab chiqarish — Android ilovada. Usta topshirig&apos;ini bajarilgan deb belgilaydi, menejer to&apos;lovni joyida qabul qiladi, rahbar kassa va qarzlarni ko&apos;radi. Login va parol saytdagi bilan bir xil.</p>
           <ul className="checks">
             {["Topshiriqlar: boshlash, to'xtatish, bajarildi", "Buyurtmalar, qarz va to'lov qabul qilish", "Ombor qoldig'i va ishbay haqi"].map((x) => <li key={x}><Check />{x}</li>)}
           </ul>

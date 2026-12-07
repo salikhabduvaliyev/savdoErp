@@ -241,7 +241,7 @@ const PANELS = [
 <tr><td>Montaj</td><td>9 ta · 33,7 kv</td><td><div class="bar"><i style="width:62%"></i></div></td></tr>
 </tbody></table></div>`)
       + `<div class="final">
-<div><h2>Tanishuv tugadi</h2><p>Bo'limlar, bosqichlar va rollarni korxonangizga moslab birga sozlaymiz. Birinchi oy bepul.</p></div>
+<div><h2>Tanishuv tugadi</h2><p>Bo'limlar, bosqichlar va rollarni integrator korxonangizga moslab sozlaydi.</p></div>
 <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn ghost" href="/" data-back>← Saytga qaytish</a><a class="btn ghost" href="/#narxlar">Narxlar</a><a class="btn" href="/register">Kompaniya ochish</a></div>
 </div>`,
   },

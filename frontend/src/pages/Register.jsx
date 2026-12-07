@@ -72,7 +72,7 @@ export default function Register() {
                   <option value="">{t("Avtomatik — foydalanuvchilar soniga qarab")}</option>
                   {plans.map((p) => <option key={p.id} value={p.id}>{t("{n} — {s} so'm / oy, {u} foydalanuvchigacha", { n: p.name, s: Number(p.base_price).toLocaleString('ru-RU'), u: p.included_users })}</option>)}
                 </select>
-                <small id="plan-hint" className="muted">{t("Birinchi oy bepul. Keyin to'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.")}</small>
+                <small id="plan-hint" className="muted">{t("To'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.")}</small>
               </Field>
             )}
             <Field label={t("Login")} full><input value={v.username} onChange={set('username')} required autoComplete="username" /></Field>

@@ -32,7 +32,6 @@ const MODULES = [
 
 const FAQ = [
   ['Foydalanuvchi deganda kim hisoblanadi?', "Tizimga login bilan kiradigan har bir xodim. Faqat tabel, ishbay va oylikda turgan sex ishchilari (login'siz) to'lovga kirmaydi."],
-  ['Birinchi oy bepulmi?', "Ha. Ariza tasdiqlangan kundan boshlab birinchi oy bepul — shu vaqtda integrator tizimni korxonangizga moslab sozlaydi."],
   ["To'lov kechiksa ma'lumotlarim nima bo'ladi?", "Hech narsa o'chmaydi. Balans tugasa tizim ko'rish rejimiga o'tadi; balans to'ldirilishi bilan darhol ochiladi va ish to'xtagan joyidan davom etadi."],
   ["Xodim qo'shilsa yoki ketsa to'lov o'zgaradimi?", "Tarifga kiradigan o'rinlardan ko'p xodim qo'shish uchun qo'shimcha o'rin olinadi — narx shu kundan kunlik hisoblanadi. Ketgan xodimning loginini bloklasangiz, o'rin bo'shaydi, tarixi saqlanadi."],
   ["Bir nechta filial bilan ishlasa bo'ladimi?", "Ha. Buyurtma, ombor, kassa va xodimlar filialga bog'lanadi, foydalanuvchiga faqat ruxsat etilgan filiallar ko'rinadi."],
@@ -265,7 +264,7 @@ export default function Landing() {
         <div className="facts">
           <div className="wrap">
             {[["So'm va USD alohida", 'Qarz ham, foyda ham ikki valyutada'], ['Filiallar', "Har filial o'z kassasi va ombori bilan"],
-              ['Rollar va huquqlar', "Har xodim faqat o'z bo'limini ko'radi"], ["O'rnatib beramiz", 'Integrator korxonangizga moslab sozlaydi']].map(([b, s], i) => (
+              ['Rollar va huquqlar', "Har xodim faqat o'z bo'limini ko'radi"], ["Integrator o'rnatadi", 'Korxonangizga moslab sozlaydi']].map(([b, s], i) => (
               <div key={b} className="fact rv" style={{ '--d': `${i * 0.08}s` }}><b>{b}</b><span>{s}</span></div>
             ))}
           </div>
@@ -360,7 +359,7 @@ export default function Landing() {
             <div className="cta-band rv">
               <div>
                 <h2>Korxonangizni bitta tizimga o&apos;tkazing</h2>
-                <p>Ariza qoldiring — o&apos;rnatish, sozlash va o&apos;qitishni o&apos;zimiz qilamiz. Birinchi oy bepul.</p>
+                <p>Ariza qoldiring — o&apos;rnatish, sozlash va o&apos;qitishni integrator qiladi.</p>
               </div>
               <div className="cta">
                 <Link className="btn on-dark" to="/register"><Icon name="user-plus" />Kompaniya ochish</Link>

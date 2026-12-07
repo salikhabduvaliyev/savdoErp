@@ -2224,7 +2224,6 @@
   "Qiziqqan tarif (ixtiyoriy)": "Интересующий тариф (необязательно)",
   "Avtomatik — foydalanuvchilar soniga qarab": "Автоматически — по числу пользователей",
   "{n} — {s} so'm / oy, {u} foydalanuvchigacha": "{n} — {s} сум / мес, до {u} польз.",
-  "Birinchi oy bepul. Keyin to'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.": "Первый месяц бесплатно. Далее оплата по самому выгодному тарифу для числа активных пользователей.",
   "Loginni nusxalash": "Копировать логин",
   "Parolni nusxalash": "Копировать пароль",
   "Yashirish": "Скрыть",
@@ -2335,5 +2334,6 @@
   "Topshiriqlar, buyurtmalar, to'lov qabul qilish, ombor qoldig'i va ishbay — telefonda. Login va parol saytdagi bilan bir xil.": "Задания, заказы, приём оплаты, остатки склада и сдельная оплата — в телефоне. Логин и пароль те же, что на сайте.",
   "Hozircha faqat Android telefonlar uchun.": "Пока только для телефонов Android.",
   "Telefon kamerasi bilan skanerlang": "Отсканируйте камерой телефона",
-  "Yoki shu havolani xodimlarga Telegramda yuboring:": "Или отправьте эту ссылку сотрудникам в Telegram:"
+  "Yoki shu havolani xodimlarga Telegramda yuboring:": "Или отправьте эту ссылку сотрудникам в Telegram:",
+  "To'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.": "Оплата — по самому выгодному тарифу для числа активных пользователей."
 }

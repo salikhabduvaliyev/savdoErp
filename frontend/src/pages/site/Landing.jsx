@@ -228,7 +228,6 @@ export default function Landing() {
                 <Link className="btn primary" to="/tanishuv"><Icon name="tour" />Tizim bilan tanishish <span className="arr"><Icon name="next" size={17} /></span></Link>
                 <a className="btn ghost" href="#narxlar"><Icon name="tags" />Narxlarni ko&apos;rish</a>
               </div>
-              <p className="note muted">O&apos;rnatish, ma&apos;lumot ko&apos;chirish va xodimlarni o&apos;qitishni o&apos;zimiz qilamiz · <span className="free">Birinchi oy bepul</span></p>
             </div>
 
             <div className="preview" role="img" aria-label="Tizim ko'rinishi namunasi: direktor paneli — tushum, foyda, qarz va buyurtmalar">

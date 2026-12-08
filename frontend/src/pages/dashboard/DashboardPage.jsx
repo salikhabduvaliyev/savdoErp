@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, Stat, useFetch } from '../../components/ui'
-import { MONTHS, money, monthStartISO, pct, qty, todayISO } from '../../format'
+import { MONTHS, money, monthStartISO, pct, todayISO } from '../../format'
 import { ProductionDashboard } from '../production/Board'
 import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
@@ -77,23 +77,8 @@ function Director() {
           <span className="small muted">{full ? t("sotilganda tushum va foydaga qo'shiladi") : t("sotilganda tushumga qo'shiladi")}</span>
         </div>
       )}
-      <div className="dash-3">
+      {money_ && <div className="dash-3 two">
         <div className="card">
-          <h2>{t("Eng ko'p sotilgan 5 ta tovar")}</h2>
-          <table className="t dash-t">
-            <tbody>
-              {data.top_products.map((p, i) => (
-                <tr key={p.product}>
-                  <td className="dash-rank">{i + 1}</td>
-                  <td>{p.name}<div className="small muted">{qty(p.qty)} {t(p.unit)}{full && <> · {t('foyda')} <MoneyBag bag={p.profit} inline /></>}</div></td>
-                  <td className="num bold"><MoneyBag bag={p.revenue} /></td>
-                </tr>
-              ))}
-              {!data.top_products.length && <tr><td className="empty">{t("Davrda sotuv yo'q")}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {money_ && <><div className="card">
           <h2>{t('Eng katta qarzdorlar (bizga)')}</h2>
           <table className="t dash-t">
             <tbody>
@@ -124,8 +109,8 @@ function Director() {
             </tbody>
           </table>
           <div className="small muted dash-foot">{t('Jami')}: <MoneyBag bag={data.debts.suppliers} inline /></div>
-        </div></>}
-      </div>
+        </div>
+      </div>}
       <div className="grid-2">
         <div className="card">
           <div className="card-head">

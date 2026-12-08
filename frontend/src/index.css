@@ -375,22 +375,42 @@ input.cell:focus, select.cell:focus { outline: none; border-color: var(--primary
 .progress .over { background: var(--red); }
 
 /* ---------------- calendar ---------------- */
-.cal { display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; box-shadow: var(--shadow-xs); }
-.cal-day { border-right: 1px solid var(--border); min-height: 460px; }
-.cal-day:last-child { border-right: 0; }
-.cal-day.today .cal-head { background: var(--primary-soft); }
-.cal-day.drop { background: var(--row-click); }
-.cal-head { padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.cal-head .d { font-weight: 700; }
-.cal-head .l { font-size: 11px; color: var(--muted); }
-.cal-body { padding: 8px; }
-.ccard { border-radius: 8px; padding: 7px 9px; margin-bottom: 7px; font-size: 12px; border-left: 4px solid; cursor: grab; }
-.ccard.s-new { background: var(--green-soft); border-color: var(--green); }
-.ccard.s-confirmed { background: var(--primary-soft); border-color: var(--primary); }
-.ccard.s-in_production { background: var(--violet-soft); border-color: var(--violet); }
-.ccard.s-ready { background: var(--lime-soft); border-color: #4d6b00; }
-.ccard.s-delivered { background: var(--amber-soft); border-color: var(--amber); }
-.ccard.late { border-color: var(--red) !important; background: var(--red-soft) !important; }
+/* Oylik kalendar: setka 7 ustun, boshqa oy kunlari xira; karta rangi — muddat holati
+   (yashil — bajarilgan: topshirish rejimida sotilgan, ishlab chiqarish rejimida tayyor; sariq — muddatga 3 kun va kam; qizil — muddati o'tgan) */
+.cal-toolbar { gap: 8px 10px; }
+.cal-total { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); font-size: 13px; color: var(--text-2); box-shadow: var(--shadow-xs); }
+.cal-total b { color: var(--text); font-variant-numeric: tabular-nums; }
+.cal-month-nav { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow-xs); overflow: hidden; }
+.cal-month-tag { padding: 6px 8px 6px 12px; font-size: 13px; color: var(--muted); }
+.cal-month-name { padding: 6px 10px 6px 0; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.cal-nav-btn { border: 0; border-left: 1px solid var(--border); background: none; color: var(--text-2); width: 32px; height: 32px; font-size: 17px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.cal-nav-btn:hover { background: var(--surface-2); color: var(--text); }
+.cal-legend { display: inline-flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.cal-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; overflow-y: hidden; box-shadow: var(--shadow-xs); }
+.cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(135px, 1fr)); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.cal-weekday { padding: 8px 12px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; border-right: 1px solid var(--border); }
+.cal-weekday:last-child { border-right: 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(135px, 1fr)); margin-bottom: -1px; }
+.cal-day { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-height: 126px; display: flex; flex-direction: column; min-width: 0; transition: background .12s; }
+.cal-day:nth-child(7n) { border-right: 0; }
+.cal-day.other { background: var(--surface-2); }
+.cal-day.today { background: color-mix(in srgb, var(--primary-soft) 38%, var(--surface)); }
+.cal-day.drop { background: var(--row-click); box-shadow: inset 0 0 0 2px var(--primary); }
+.cal-head { padding: 7px 10px 4px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cal-num { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.cal-day.other .cal-num { color: var(--muted); opacity: .65; font-weight: 500; }
+.cal-day.today .cal-num { color: var(--primary); font-weight: 700; }
+.cal-today-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
+.cal-head .l { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-prog { height: 3px; margin: 0 10px 4px; }
+.cal-body { padding: 4px 7px 7px; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.ccard { border-radius: 7px; padding: 5px 8px; font-size: 11.5px; line-height: 1.35; border-left: 3px solid var(--border-strong); background: var(--surface-2); cursor: grab; transition: box-shadow .12s; }
+.ccard:hover { box-shadow: var(--shadow-sm); }
+.ccard-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccard.t-done { background: var(--green-soft); border-color: var(--green); }
+.ccard.t-near { background: var(--amber-soft); border-color: var(--amber); }
+.ccard.t-late { background: var(--red-soft); border-color: var(--red); }
 .legend { display: flex; gap: 18px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
 
 /* ---------------- dept board ---------------- */
@@ -938,7 +958,8 @@ tr.om-src td { background: var(--surface-2); font-size: 12.5px; color: var(--tex
 
 /* Direktor dashboardi: qo'shimcha bloklar */
 .dash-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
-@media (max-width: 1200px) { .dash-3 { grid-template-columns: minmax(0, 1fr); } }
+.dash-3.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .dash-3, .dash-3.two { grid-template-columns: minmax(0, 1fr); } }
 .dash-3 .card { margin: 0; }
 .dash-t td { padding: 9px 6px; vertical-align: top; }
 .dash-rank { width: 26px; color: var(--muted); font-weight: 700; }

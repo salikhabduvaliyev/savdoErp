@@ -2335,5 +2335,11 @@
   "Hozircha faqat Android telefonlar uchun.": "Пока только для телефонов Android.",
   "Telefon kamerasi bilan skanerlang": "Отсканируйте камерой телефона",
   "Yoki shu havolani xodimlarga Telegramda yuboring:": "Или отправьте эту ссылку сотрудникам в Telegram:",
-  "To'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.": "Оплата — по самому выгодному тарифу для числа активных пользователей."
+  "To'lov faol foydalanuvchilar soniga mos eng arzon tarif bo'yicha hisoblanadi.": "Оплата — по самому выгодному тарифу для числа активных пользователей.",
+  "Yuklama": "Загрузка",
+  "Rejalashtirilmagan ({n}) — kalendarga sudrang": "Незапланированные ({n}) — перетащите в календарь",
+  "Topshirilgan": "Сдан",
+  "Ishlab chiqarilgan": "Произведён",
+  "Topshirilgan (sotilgan)": "Сдан (продан)",
+  "{n} kun va kam qoldi": "Осталось {n} дн. и меньше"
 }

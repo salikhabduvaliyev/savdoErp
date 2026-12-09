@@ -1,10 +1,13 @@
-// Qarzlar: bizga qarz (mijozlar, debitor) va bizning qarz (yetkazuvchilar, kreditor). Har valyuta alohida; so'm va $ qo'shilmaydi.
-// Eng kattasi tepada (tartiblash uchungina bugungi kurs ishlatiladi). Mijozga bosilsa — kontragent kartasi: qo'ng'iroq yoki to'lov.
+// Qarzlar: bizga qarz (debitor) va bizning qarz (kreditor) — o'zaro hisob-kitob balansidan, saytdagi bilan bir xil.
+// MoySklad kabi: har kontragentga bitta saldo hisobot valyutasida (boshqa valyuta — bugungi kurs). Eng kattasi tepada.
+// Kontragentga bosilsa — kartasi: qo'ng'iroq, to'lov yoki akt-sverka.
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
+import '../core/session.dart';
+import '../ui/report_currency.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'counterparty.dart';
@@ -22,7 +25,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
 
   Future<Map<String, dynamic>> load() async {
     final res = await Future.wait([
-      Api.get(side == 'client' ? '/finance/client-debts/' : '/finance/supplier-debts/'),
+      Api.get(side == 'client' ? '/finance/client-debts/' : '/finance/supplier-debts/', query: {'display': Session.I.display}),
       Api.get('/core/meta/'),
     ]);
     return {...(res[0] as Map).cast<String, dynamic>(), 'rate': toNum((res[1] as Map)['usd_rate'])};
@@ -36,16 +39,17 @@ class _DebtsScreenState extends State<DebtsScreen> {
         child: SizedBox(
           width: double.infinity,
           child: SegmentedButton<String>(
-          segments: [ButtonSegment(value: 'client', label: Text(t('Bizga qarz'))), ButtonSegment(value: 'supplier', label: Text(t('Bizning qarz')))],
-          selected: {side},
-          showSelectedIcon: false,
-          onSelectionChanged: (x) => setState(() => side = x.first),
+            segments: [ButtonSegment(value: 'client', label: Text(t('Bizga qarz'))), ButtonSegment(value: 'supplier', label: Text(t('Bizning qarz')))],
+            selected: {side},
+            showSelectedIcon: false,
+            onSelectionChanged: (x) => setState(() => side = x.first),
           ),
         ),
       ),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ReportCurrencySwitch(onChanged: () => setState(() {}))),
       Expanded(
         child: Loader<Map<String, dynamic>>(
-          key: ValueKey(side),
+          key: ValueKey('$side-${Session.I.display}'),
           load: load,
           builder: (context, d, reload) {
             final rate = (d['rate'] as double) > 0 ? d['rate'] as double : 1.0;
@@ -75,21 +79,25 @@ class _DebtsScreenState extends State<DebtsScreen> {
                 onChanged: (v) => setState(() => search = v.trim()),
               ),
               const SizedBox(height: 10),
-              if (rows.isEmpty) EmptyView(text: all.isEmpty ? (side == 'client' ? t("Mijozlarda qarz yo'q") : t("Yetkazuvchilarga qarzimiz yo'q")) : t('Hech narsa topilmadi')),
+              if (rows.isEmpty)
+                EmptyView(text: all.isEmpty ? (side == 'client' ? t("Mijozlarda qarz yo'q") : t("Yetkazuvchilarga qarzimiz yo'q")) : t('Hech narsa topilmadi')),
               for (final r in rows)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Card(
                     child: ListTile(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(
-                          builder: (_) => CounterpartyScreen(id: (r['client'] ?? r['supplier']) as int, name: '${r['name']}'))),
+                      onTap: () => Navigator.push(
+                          context, MaterialPageRoute(builder: (_) => CounterpartyScreen(id: (r['client'] ?? r['supplier']) as int, name: '${r['name']}'))),
                       title: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                         for (final e in (r['debt'] as Map).entries)
                           if (toNum(e.value) != 0)
                             Text(
                               toNum(e.value) < 0 ? t('avans {s}', {'s': money(toNum(e.value).abs(), e.key as String)}) : money(e.value, e.key as String),
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, fontFeatures: tabular,
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: tabular,
                                   color: toNum(e.value) < 0 ? C.green : (side == 'client' ? C.red : C.text)),
                             ),
                       ]),

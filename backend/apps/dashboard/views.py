@@ -56,7 +56,8 @@ def _party_debts(request):
     from apps.finance.settlements import party_debts
 
     try:
-        return party_debts((request.query_params.get("display") or "").upper().strip() or None)
+        d = (request.query_params.get("display") or "").upper().strip()
+        return party_debts(None if d in ("", "BASE") else d)
     except RateNotFound:
         cd, sd = fin.client_debts(), fin.supplier_debts()
         return {"display": None, "rates": {}, "clients": cd, "suppliers": sd}

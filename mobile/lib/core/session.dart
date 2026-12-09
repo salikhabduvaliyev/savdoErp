@@ -26,8 +26,7 @@ class Session extends ChangeNotifier {
   bool get readOnly => company['read_only'] == true;
   bool get isAdmin => me?['is_company_admin'] == true;
   Map<String, dynamic>? get employee => (me?['employee'] as Map?)?.cast<String, dynamic>();
-  List<Map<String, dynamic>> get branches =>
-      ((me?['available_branches'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).toList();
+  List<Map<String, dynamic>> get branches => ((me?['available_branches'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).toList();
   bool get branchLimited => me?['branch_limited'] == true;
 
   /// can('orders') — ko'rish; can('orders.payments', 'create')
@@ -43,6 +42,7 @@ class Session extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await loadLang(prefs.getString('lang') ?? 'uz');
     themeMode = prefs.getString('theme') ?? 'system';
+    reportCur = prefs.getString('report_cur');
     tabs = prefs.getStringList('tabs');
     final b = prefs.getInt('branch');
     Api.branch = b;
@@ -104,6 +104,20 @@ class Session extends ChangeNotifier {
   Future<void> setTheme(String mode) async {
     themeMode = mode;
     (await SharedPreferences.getInstance()).setString('theme', mode);
+    notifyListeners();
+  }
+
+  /// Hisobot valyutasi (saytdagi "so'm | USD" bilan bir xil qoida): balans, qarz, akt-sverka va jamilar bitta valyutada,
+  /// boshqa valyutadagi hujjatlar bugungi kurs bo'yicha o'giriladi. null — kompaniyaning asosiy valyutasi.
+  String? reportCur;
+
+  /// API uchun: ?display=… (BASE — server asosiy valyutani o'zi oladi)
+  String get display => reportCur ?? 'BASE';
+
+  Future<void> setReportCur(String? code) async {
+    reportCur = code;
+    final prefs = await SharedPreferences.getInstance();
+    code == null ? await prefs.remove('report_cur') : await prefs.setString('report_cur', code);
     notifyListeners();
   }
 

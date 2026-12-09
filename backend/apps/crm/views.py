@@ -144,6 +144,10 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
             # Manfiy — u bizga qarzdor (receivable), musbat — biz unga qarzdormiz (payable).
             net = net_balances()
             disp = (request.query_params.get("display") or "").upper().strip() or None
+            if disp == "BASE":
+                from apps.core.currency import company_base_currency
+
+                disp = company_base_currency()
             for r in rows:
                 r["balance"], r["receivable"], r["payable"] = split_balance(net.get(r["id"], {}), disp)
         return Response(rows)

@@ -1,5 +1,6 @@
 // Moliya hisobotlari — saytdagi Moliya bo'limi yorliqlari bilan bir xil:
-//  · O'zaro hisob-kitoblar: kontragent × valyuta (boshlang'ich, kirim, chiqim, oxirgi qoldiq); bosilsa — akt-sverka.
+//  · O'zaro hisob-kitoblar: har kontragentga bitta qator, hisobot valyutasida (MoySklad kabi; boshqa valyuta — bugungi kurs);
+//    bosilsa — bitta akt-sverka (barcha valyutadagi hujjatlar shu valyutada, asl summasi bilan).
 //  · Korrektirovkalar: hisob qoldig'i va kontragent balansini to'g'rilash (yaratish, tahrirlash, o'chirish).
 //  · Pul oqimi: kun yoki oy bo'yicha kirim, chiqim, sof oqim va qoldiq.
 //  · Foyda va zarar: bitta hisobot valyutasida, moddalar bo'yicha (faqat huquq berilganlarga — rahbar).
@@ -16,6 +17,7 @@ import '../core/refs.dart';
 import '../core/session.dart';
 import '../ui/forms.dart';
 import '../ui/period.dart';
+import '../ui/report_currency.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'cash_form.dart';
@@ -32,7 +34,8 @@ Widget _bagText(dynamic m, {Color? color, double size = 14, FontWeight weight = 
   final l = _bag(m);
   return Column(crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
     if (l.isEmpty) Text('0', style: TextStyle(color: C.muted, fontSize: size)),
-    for (final x in l) Text(x, style: TextStyle(color: color ?? (x.startsWith('−') ? C.red : C.text), fontSize: size, fontWeight: weight, fontFeatures: tabular)),
+    for (final x in l)
+      Text(x, style: TextStyle(color: color ?? (x.startsWith('−') ? C.red : C.text), fontSize: size, fontWeight: weight, fontFeatures: tabular)),
   ]);
 }
 
@@ -50,7 +53,6 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
   Period period = Period.of('month');
   String search = '';
   bool zero = false;
-  String? currency;
   Timer? _debounce;
 
   @override
@@ -78,32 +80,20 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
         child: Row(children: [
           Checkbox(value: zero, onChanged: (v) => setState(() => zero = v ?? false)),
           Expanded(child: Text(t("Nol qoldiqlilarni ham ko'rsatish"), style: const TextStyle(fontSize: 13))),
-          FutureBuilder<List<(String, String)>>(
-            future: Refs.currencies(),
-            builder: (context, snap) => snap.hasData && snap.data!.length > 1
-                ? DropdownButton<String?>(
-                    value: currency,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(t('Hammasi'))),
-                      for (final (c, l) in snap.data!) DropdownMenuItem(value: c, child: Text(l)),
-                    ],
-                    onChanged: (v) => setState(() => currency = v),
-                  )
-                : const SizedBox.shrink(),
-          ),
+          ReportCurrencySwitch(onChanged: () => setState(() {})),
           const SizedBox(width: 8),
         ]),
       ),
       Expanded(
         child: Loader<Map<String, dynamic>>(
-          key: ValueKey('${period.from}-${period.to}-$search-$zero-$currency'),
+          key: ValueKey('${period.from}-${period.to}-$search-$zero-${Session.I.display}'),
           load: () async => ((await Api.get('/finance/settlements/', query: {
             ...period.query,
             if (search.isNotEmpty) 'search': search,
             if (zero) 'show_zero': 1,
-            if (currency != null) 'currency': currency,
-          })) as Map).cast<String, dynamic>(),
+            'display': Session.I.display,
+          })) as Map)
+              .cast<String, dynamic>(),
           builder: (context, d, reload) {
             final rows = ((d['rows'] as List?) ?? []).cast<Map>();
             final tot = (d['totals'] as Map?) ?? {};
@@ -113,7 +103,8 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(t('Oxirgi qoldiq (jami)'), style: TextStyle(color: C.muted, fontSize: 12)),
                         _bagText(tot['closing'], size: 17, weight: FontWeight.w800, end: false),
                       ])),
@@ -129,12 +120,16 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Card(
                     child: InkWell(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StatementScreen(row: r.cast(), period: period))),
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => StatementScreen(row: r.cast(), period: period)));
+                        if (mounted) setState(() {}); // aktda valyuta almashtirilgan bo'lishi mumkin
+                      },
                       child: Padding(
                         padding: const EdgeInsets.all(12),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
-                            Expanded(child: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                            Expanded(
+                                child: Text('${r['name']}', style: const TextStyle(fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
                             Text(money(r['closing'], '${r['currency']}'),
                                 style: TextStyle(fontWeight: FontWeight.w800, color: _tone(toNum(r['closing'])), fontFeatures: tabular)),
                           ]),
@@ -154,7 +149,8 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
                 ),
               if (rows.isEmpty) EmptyView(text: t("Davrda hisob-kitob yo'q")),
               const SizedBox(height: 8),
-              Text(t("Manfiy qoldiq — kontragent bizga qarzdor, musbat — biz unga qarzdormiz. Kontragentni bosing — hujjatlar (akt-sverka)."),
+              Text(
+                  '${reportNote(d['display'] as String?)}. ${t("Manfiy qoldiq — kontragent bizga qarzdor, musbat — biz unga qarzdormiz. Kontragentni bosing — hujjatlar (akt-sverka).")}',
                   style: TextStyle(color: C.muted, fontSize: 12)),
             ]);
           },
@@ -165,27 +161,42 @@ class _SettlementsScreenState extends State<SettlementsScreen> {
 }
 
 /// Akt-sverka: kontragent bo'yicha davr hujjatlari va har biridan keyingi qoldiq
-class StatementScreen extends StatelessWidget {
+class StatementScreen extends StatefulWidget {
   const StatementScreen({super.key, required this.row, required this.period});
 
   final Map<String, dynamic> row;
   final Period period;
 
   @override
+  State<StatementScreen> createState() => _StatementScreenState();
+}
+
+/// Bitta akt — barcha valyutadagi hujjatlar hisobot valyutasida (bugungi kurs); boshqa valyutadagi hujjatning asl summasi ham ko'rinadi.
+class _StatementScreenState extends State<StatementScreen> {
+  Map<String, dynamic> get row => widget.row;
+  Period get period => widget.period;
+
+  @override
   Widget build(BuildContext context) {
-    final c = '${row['currency']}';
     return Scaffold(
-      appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      appBar: AppBar(
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${row['name']}'),
-        Text('${t('Akt-sverka')} · ${curLabel(c)} · ${period.label}', style: TextStyle(fontSize: 13, color: C.muted, fontWeight: FontWeight.w500)),
+        Text('${t('Akt-sverka')} · ${period.label}', style: TextStyle(fontSize: 13, color: C.muted, fontWeight: FontWeight.w500)),
       ])),
       body: Loader<Map<String, dynamic>>(
-        load: () async => ((await Api.get('/finance/settlements/statement/', query: {'counterparty': row['counterparty'], 'currency': c, ...period.query})) as Map).cast(),
+        key: ValueKey(Session.I.display),
+        load: () async =>
+            ((await Api.get('/finance/settlements/statement/', query: {'counterparty': row['counterparty'], 'display': Session.I.display, ...period.query}))
+                    as Map)
+                .cast(),
         builder: (context, d, reload) {
+          final c = '${d['display'] ?? 'UZS'}';
           final rows = ((d['rows'] as List?) ?? []).cast<Map>();
           final open = toNum((d['opening'] as Map?)?[c]);
           final close = toNum((d['closing'] as Map?)?[c] ?? open);
           return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Center(child: ReportCurrencySwitch(onChanged: () => setState(() {})))),
             _line(t("Boshlang'ich qoldiq"), money(open, c), _tone(open), bold: true),
             const SizedBox(height: 6),
             for (final r in rows)
@@ -198,14 +209,21 @@ class StatementScreen extends StatelessWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(docLabel('${r['label']}'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if (r['orig'] is Map)
+                            Text(
+                                t('asl summa: {s}',
+                                    {'s': money(toNum(r['orig']['outcome']) != 0 ? r['orig']['outcome'] : r['orig']['income'], '${r['orig']['currency']}')}),
+                                style: TextStyle(color: C.muted, fontSize: 12)),
                           Text([date(r['date']), if ('${r['time'] ?? ''}'.length >= 5) '${r['time']}'.substring(0, 5)].join(' · '),
                               style: TextStyle(color: C.muted, fontSize: 12)),
                         ]),
                       ),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        if (toNum(r['income']) != 0) Text('+${money(r['income'], c)}', style: TextStyle(color: C.green, fontWeight: FontWeight.w700, fontFeatures: tabular)),
+                        if (toNum(r['income']) != 0)
+                          Text('+${money(r['income'], c)}', style: TextStyle(color: C.green, fontWeight: FontWeight.w700, fontFeatures: tabular)),
                         if (toNum(r['outcome']) != 0) Text('−${money(r['outcome'], c)}', style: TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular)),
-                        Text(t('qoldiq {s}', {'s': money(r['balance'], c)}), style: TextStyle(color: _tone(toNum(r['balance'])), fontSize: 12, fontFeatures: tabular)),
+                        Text(t('qoldiq {s}', {'s': money(r['balance'], c)}),
+                            style: TextStyle(color: _tone(toNum(r['balance'])), fontSize: 12, fontFeatures: tabular)),
                       ]),
                     ]),
                   ),
@@ -214,6 +232,8 @@ class StatementScreen extends StatelessWidget {
             if (rows.isEmpty) EmptyView(text: t("Davrda hujjat yo'q")),
             const SizedBox(height: 6),
             _line(t('Oxirgi qoldiq'), money(close, c), _tone(close), bold: true),
+            const SizedBox(height: 8),
+            Text('${t('Bitta akt')}: ${reportNote(c)}.', style: TextStyle(color: C.muted, fontSize: 12)),
           ]);
         },
       ),
@@ -467,7 +487,10 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                         for (final a in accounts) PickItem(a, a.name, trailing: a.balance == null ? curLabel(a.currency) : money(a.balance, a.currency)),
                       ]);
                       if (a != null) {
-                        setState(() { account = a; dirty = true; });
+                        setState(() {
+                          account = a;
+                          dirty = true;
+                        });
                         _current();
                       }
                     },
@@ -481,7 +504,10 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                     onTap: () async {
                       final c = await pickCounterparty(context);
                       if (c != null) {
-                        setState(() { cp = c; dirty = true; });
+                        setState(() {
+                          cp = c;
+                          dirty = true;
+                        });
                         _current();
                       }
                     },
@@ -493,7 +519,10 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                     onTap: () async {
                       final c = await pickOne<String>(context, title: t('Valyuta'), selected: currency, items: [for (final (k, l) in curs) PickItem(k, l)]);
                       if (c != null) {
-                        setState(() { currency = c; dirty = true; });
+                        setState(() {
+                          currency = c;
+                          dirty = true;
+                        });
                         _current();
                       }
                     },
@@ -506,7 +535,8 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                     padding: const EdgeInsets.all(12),
                     child: Row(children: [
                       Expanded(child: Text(t('Hozirgi qoldiq'), style: TextStyle(color: C.muted))),
-                      Text(current == null ? '—' : money(current, cur), style: TextStyle(fontWeight: FontWeight.w800, fontFeatures: tabular, color: _tone(current ?? 0))),
+                      Text(current == null ? '—' : money(current, cur),
+                          style: TextStyle(fontWeight: FontWeight.w800, fontFeatures: tabular, color: _tone(current ?? 0))),
                     ]),
                   ),
                 ),
@@ -515,7 +545,10 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                   controller: target,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   decoration: InputDecoration(labelText: t('Yangi qoldiq'), helperText: t("Ixtiyoriy — farq o'zi hisoblanadi"), suffixText: curLabel(cur)),
-                  onChanged: (v) => setState(() { _applyTarget(v); dirty = true; }),
+                  onChanged: (v) => setState(() {
+                    _applyTarget(v);
+                    dirty = true;
+                  }),
                 ),
                 const SizedBox(height: 14),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -523,7 +556,11 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                     segments: const [ButtonSegment(value: false, label: Text('+')), ButtonSegment(value: true, label: Text('−'))],
                     selected: {neg},
                     showSelectedIcon: false,
-                    onSelectionChanged: (x) => setState(() { neg = x.first; target.clear(); dirty = true; }),
+                    onSelectionChanged: (x) => setState(() {
+                      neg = x.first;
+                      target.clear();
+                      dirty = true;
+                    }),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -533,7 +570,10 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                       big: false,
                       label: t('Korrektirovka summasi'),
                       error: err && parseAmount(amount.text) == 0 ? t('Summani kiriting') : null,
-                      onChanged: (_) => setState(() { target.clear(); dirty = true; }),
+                      onChanged: (_) => setState(() {
+                        target.clear();
+                        dirty = true;
+                      }),
                     ),
                   ),
                 ]),
@@ -547,7 +587,14 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                DateTimeField(date: date, time: time, onChanged: (d, tm) => setState(() { date = d ?? date; time = tm; dirty = true; })),
+                DateTimeField(
+                    date: date,
+                    time: time,
+                    onChanged: (d, tm) => setState(() {
+                          date = d ?? date;
+                          time = tm;
+                          dirty = true;
+                        })),
                 const SizedBox(height: 14),
                 TextField(
                   controller: note,
@@ -617,7 +664,8 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
       Expanded(
         child: Loader<Map<String, dynamic>>(
           key: ValueKey('${period.from}-${period.to}-$group-${account?.id}'),
-          load: () async => ((await Api.get('/finance/cash-flow/', query: {...period.query, 'group': group, if (account != null) 'account': account!.id})) as Map).cast(),
+          load: () async =>
+              ((await Api.get('/finance/cash-flow/', query: {...period.query, 'group': group, if (account != null) 'account': account!.id})) as Map).cast(),
           builder: (context, d, reload) {
             final rows = ((d['rows'] as List?) ?? []).cast<Map>();
             final tot = (d['totals'] as Map?) ?? {};
@@ -653,7 +701,8 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
                         ]),
                         const SizedBox(height: 4),
                         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             for (final x in _bag(r['in'])) Text('+$x', style: TextStyle(color: C.green, fontSize: 13, fontFeatures: tabular)),
                             for (final x in _bag(r['out'])) Text('−$x', style: TextStyle(fontSize: 13, fontFeatures: tabular)),
                           ])),
@@ -703,7 +752,11 @@ class _PnlScreenState extends State<PnlScreen> {
   void initState() {
     super.initState();
     Refs.currencies().then((l) {
-      if (mounted) setState(() { curs = l; currency = l.first.$1; });
+      if (mounted)
+        setState(() {
+          curs = l;
+          currency = l.first.$1;
+        });
     }, onError: (_) {
       if (mounted) setState(() => currency = 'UZS');
     });
@@ -764,10 +817,15 @@ class _PnlScreenState extends State<PnlScreen> {
                             if (hasKids) Icon(open.contains(key) ? Icons.expand_more : Icons.chevron_right, size: 18, color: C.muted),
                             Expanded(
                               child: Text(t('${r['label']}'),
-                                  style: TextStyle(fontWeight: total ? FontWeight.w800 : (level == 0 ? FontWeight.w600 : FontWeight.w400), fontSize: level > 0 ? 13 : 14)),
+                                  style: TextStyle(
+                                      fontWeight: total ? FontWeight.w800 : (level == 0 ? FontWeight.w600 : FontWeight.w400), fontSize: level > 0 ? 13 : 14)),
                             ),
                             Text(money(r['amount'], c),
-                                style: TextStyle(fontWeight: total ? FontWeight.w800 : FontWeight.w600, color: neg ? C.red : C.text, fontFeatures: tabular, fontSize: level > 0 ? 13 : 14)),
+                                style: TextStyle(
+                                    fontWeight: total ? FontWeight.w800 : FontWeight.w600,
+                                    color: neg ? C.red : C.text,
+                                    fontFeatures: tabular,
+                                    fontSize: level > 0 ? 13 : 14)),
                           ]),
                         ),
                       ),

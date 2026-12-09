@@ -459,6 +459,10 @@ def _display(params):
     d = (params.get("display") or "").upper().strip()
     if not d:
         return None
+    if d == "BASE":  # mobil ilova: kompaniyaning asosiy valyutasi
+        from apps.core.currency import company_base_currency
+
+        return company_base_currency()
     from apps.core.money import RateNotFound, get_rate
 
     try:

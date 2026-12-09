@@ -572,5 +572,15 @@
  "masalan: pvx, termo": "например: pvx, termo",
  "metr": "метр",
  "Ishlab chiqarish maydonlari yo'q — Sozlamalar → Qo'shimcha maydonlarda «Ishlab chiqarish hajmi» belgilang": "Нет полей производства — отметьте «Объём производства» в Настройки → Дополнительные поля",
- "Bo'limni qidirish": "Поиск раздела"
+ "Bo'limni qidirish": "Поиск раздела",
+ "Barcha summalar {c}da, boshqa valyutadagi hujjatlar bugungi kurs bo'yicha": "Все суммы в {c}, документы в другой валюте — по сегодняшнему курсу",
+ "Bitta akt": "Один акт",
+ "Ish yozilgan kunlar: {n} — ma'lumot uchun; ishbay haq bajarilgan ishdan": "Дней с записанной работой: {n} — для информации; сдельная оплата считается от выполненной работы",
+ "Ishlagan kun: {d} / {n}": "Отработано дней: {d} / {n}",
+ "asl summa: {s}": "исходная сумма: {s}",
+ "avtomatik (ish kalendari)": "автоматически (рабочий календарь)",
+ "qo'lda kiritilgan": "введено вручную",
+ "{d}/{n} kun": "{d}/{n} дн.",
+ "{n} kun ish": "{n} дн. работы",
+ "{n}: ish kuni saqlandi": "{n}: рабочие дни сохранены"
 }

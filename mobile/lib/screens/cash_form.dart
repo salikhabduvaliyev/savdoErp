@@ -91,8 +91,8 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   String? get cur => account?.currency;
   double get total => parseAmount(amount.text);
   double get allocated => alloc.values.fold(0.0, (a, c) => a + parseAmount(c.text));
-  bool get canSave => !Session.I.readOnly &&
-      (item == null ? Session.I.can(inn ? 'finance.income' : 'finance.expense', 'create') : Session.I.can('finance.payments', 'edit'));
+  bool get canSave =>
+      !Session.I.readOnly && (item == null ? Session.I.can(inn ? 'finance.income' : 'finance.expense', 'create') : Session.I.can('finance.payments', 'edit'));
 
   @override
   void initState() {
@@ -133,7 +133,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { loadError = null; ready = false; });
+    setState(() {
+      loadError = null;
+      ready = false;
+    });
     try {
       final res = await Future.wait([Refs.accounts(fresh: true), if (!inn) Refs.categories()]);
       accounts = res[0] as List<Account>;
@@ -159,7 +162,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   }
 
   Future<void> _loadDocs() async {
-    setState(() { docs = null; _clearAlloc(); });
+    setState(() {
+      docs = null;
+      _clearAlloc();
+    });
     try {
       final r = await Api.get('/finance/transactions/open_documents/', query: {'counterparty': cpId, 'direction': inn ? 'in' : 'out'});
       final l = (r as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
@@ -196,7 +202,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   String _key(Map d) => '${d['type']}:${d['id']}';
   bool _multiOk(Map d) => item == null && account != null && d['currency'] == account!.currency;
 
-  void _touch(VoidCallback f) => setState(() { f(); dirty = true; });
+  void _touch(VoidCallback f) => setState(() {
+        f();
+        dirty = true;
+      });
 
   void _toggle(Map<String, dynamic> d) {
     final k = _key(d);
@@ -273,7 +282,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       if (item != null) {
         await Api.patch('/finance/transactions/${item!.id}/', payload);
       } else if (parts.isNotEmpty) {
-        payload..remove('order')..remove('sale')..remove('stock_doc');
+        payload
+          ..remove('order')
+          ..remove('sale')
+          ..remove('stock_doc');
         await Api.post('/finance/transactions/allocate/', {
           ...payload,
           'allocations': [
@@ -310,7 +322,11 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
         if (cpId != null) _loadDocs();
         // kassa qoldig'i yangilansin
         final fresh = await Refs.accounts(fresh: true);
-        if (mounted) setState(() { accounts = fresh; account = fresh.where((a) => a.id == account?.id).firstOrNull ?? account; });
+        if (mounted)
+          setState(() {
+            accounts = fresh;
+            account = fresh.where((a) => a.id == account?.id).firstOrNull ?? account;
+          });
       } else {
         dirty = false;
         Navigator.pop(context, true);
@@ -338,16 +354,13 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
 
   // ---------------------------------------------------------------- tanlovlar
   Future<void> pickAccount() async {
-    final a = await pickOne<Account>(context,
-        title: t('Kassa yoki bank'),
-        selected: account,
-        items: [
-          for (final a in accounts)
-            PickItem(a, a.name,
-                sub: [a.isBank ? t('Bank') : t('Kassa'), if (a.branchName != null) a.branchName!].join(' · '),
-                trailing: a.balance == null ? curLabel(a.currency) : money(a.balance, a.currency),
-                icon: a.isBank ? Icons.account_balance_outlined : Icons.payments_outlined),
-        ]);
+    final a = await pickOne<Account>(context, title: t('Kassa yoki bank'), selected: account, items: [
+      for (final a in accounts)
+        PickItem(a, a.name,
+            sub: [a.isBank ? t('Bank') : t('Kassa'), if (a.branchName != null) a.branchName!].join(' · '),
+            trailing: a.balance == null ? curLabel(a.currency) : money(a.balance, a.currency),
+            icon: a.isBank ? Icons.account_balance_outlined : Icons.payments_outlined),
+    ]);
     if (a == null || a == account) return;
     _touch(() {
       final reload = docs != null && account?.currency != a.currency;
@@ -366,7 +379,11 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
     _touch(() {
       category = v;
       // ish haqi ↔ boshqa modda: kim tanlovi mos kelmasa — tozalanadi
-      if (v == '__salary' && party?.type == 'cp') { party = null; docs = null; _clearAlloc(); }
+      if (v == '__salary' && party?.type == 'cp') {
+        party = null;
+        docs = null;
+        _clearAlloc();
+      }
       if (v != '__salary' && isEmp) party = null;
     });
   }
@@ -380,7 +397,14 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       ]);
       if (id == null) return;
       final e = list.firstWhere((x) => x['id'] == id);
-      _touch(() { party = _Party.emp(id, '${e['full_name']}'); category = '__salary'; docs = null; linked = null; _clearAlloc(); stamp++; });
+      _touch(() {
+        party = _Party.emp(id, '${e['full_name']}');
+        category = '__salary';
+        docs = null;
+        linked = null;
+        _clearAlloc();
+        stamp++;
+      });
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
@@ -390,7 +414,11 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
     final role = inn ? 'client' : (category == '__supplier' ? 'supplier' : null);
     final c = await pickCounterparty(context, role: role);
     if (c == null) return;
-    _touch(() { party = _Party.cp(c['id'] as int, '${c['name']}'); linked = null; stamp++; });
+    _touch(() {
+      party = _Party.cp(c['id'] as int, '${c['name']}');
+      linked = null;
+      stamp++;
+    });
     _loadDocs();
   }
 
@@ -418,7 +446,9 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
             ? null
             : SubmitBar(
                 label: total > 0 && cur != null
-                    ? (item != null ? t('Saqlash · {s}', {'s': money(total, cur)}) : (inn ? t('{s} kirim qilish', {'s': money(total, cur)}) : t('{s} chiqim qilish', {'s': money(total, cur)})))
+                    ? (item != null
+                        ? t('Saqlash · {s}', {'s': money(total, cur)})
+                        : (inn ? t('{s} kirim qilish', {'s': money(total, cur)}) : t('{s} chiqim qilish', {'s': money(total, cur)})))
                     : (item != null ? t('Saqlash') : (inn ? t('Kirim qilish') : t('Chiqim qilish'))),
                 color: inn ? null : C.navy,
                 busy: busy,
@@ -451,7 +481,11 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
             showSelectedIcon: false,
             onSelectionChanged: (x) => _touch(() {
               other = x.first;
-              if (other) { party = null; docs = null; _clearAlloc(); }
+              if (other) {
+                party = null;
+                docs = null;
+                _clearAlloc();
+              }
             }),
           ),
         ),
@@ -519,7 +553,14 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
           placeholder: inn ? t('Mijozni tanlang') : (category == '__supplier' ? t('Yetkazuvchini tanlang') : t("Kompaniyaning o'z xarajati")),
           error: err && cpNeeded && cpId == null ? (inn ? t('Mijozni tanlang') : t('Yetkazuvchini tanlang')) : null,
           onTap: canSave && widget.counterparty == null && widget.order == null ? pickCp : null,
-          onClear: canSave && widget.counterparty == null && widget.order == null && !cpNeeded && cpId != null ? () => _touch(() { party = null; docs = null; linked = null; _clearAlloc(); }) : null,
+          onClear: canSave && widget.counterparty == null && widget.order == null && !cpNeeded && cpId != null
+              ? () => _touch(() {
+                    party = null;
+                    docs = null;
+                    linked = null;
+                    _clearAlloc();
+                  })
+              : null,
         ),
         if (cpId != null) PartyBalance(key: ValueKey('cp-$cpId-$cur-$stamp'), counterparty: cpId!, currency: cur),
         if (cpId != null) ..._docsBlock(),
@@ -542,7 +583,14 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
         ),
       ],
       const SizedBox(height: 14),
-      DateTimeField(date: date, time: time, enabled: canSave, onChanged: (d, tm) => _touch(() { date = d ?? date; time = tm; })),
+      DateTimeField(
+          date: date,
+          time: time,
+          enabled: canSave,
+          onChanged: (d, tm) => _touch(() {
+                date = d ?? date;
+                time = tm;
+              })),
       const SizedBox(height: 14),
       TextField(
         controller: note,
@@ -584,7 +632,17 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
             : null,
       ),
       if (linkedMissing)
-        _docCard(on: true, title: docLabel('${linked!['label']}'), sub: t("Bog'langan hujjat"), radio: true, onTap: canSave ? () => setState(() { linked = null; dirty = true; }) : null),
+        _docCard(
+            on: true,
+            title: docLabel('${linked!['label']}'),
+            sub: t("Bog'langan hujjat"),
+            radio: true,
+            onTap: canSave
+                ? () => setState(() {
+                      linked = null;
+                      dirty = true;
+                    })
+                : null),
       for (final d in docs!)
         _docCard(
           on: alloc.containsKey(_key(d)) || (linked != null && _key(linked!) == _key(d)),
@@ -620,7 +678,14 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
     ];
   }
 
-  Widget _docCard({required bool on, required bool radio, required String title, required String sub, TextEditingController? alloc, String? cur, VoidCallback? onTap}) =>
+  Widget _docCard(
+          {required bool on,
+          required bool radio,
+          required String title,
+          required String sub,
+          TextEditingController? alloc,
+          String? cur,
+          VoidCallback? onTap}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Card(
@@ -657,13 +722,30 @@ class PartyBalance extends StatelessWidget {
     final s = Session.I;
     if (!(s.can('counterparties.balance') || s.can('finance.settlements') || s.can('finance.adjustments'))) return const SizedBox.shrink();
     return FutureBuilder<dynamic>(
-      future: Api.get('/finance/settlements/balance/', query: {'counterparty': counterparty, if (currency != null) 'currency': currency}),
+      future: Api.get('/finance/settlements/balance/', query: {'counterparty': counterparty, if (currency != null) 'currency': currency, 'display': s.display}),
       builder: (context, snap) {
         if (snap.hasError) return const SizedBox.shrink();
-        if (!snap.hasData) return Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Text('${t('Balans')}: …', style: TextStyle(color: C.muted, fontSize: 13)));
-        final bal = ((snap.data as Map)['balance'] as Map?) ?? {};
+        if (!snap.hasData)
+          return Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Text('${t('Balans')}: …', style: TextStyle(color: C.muted, fontSize: 13)));
+        final data = snap.data as Map;
+        final bal = (data['balance'] as Map?) ?? {};
         final parts = bal.entries.where((e) => toNum(e.value) != 0).toList();
         Color tone(double n) => n < 0 ? C.red : (n > 0 ? C.green : C.muted);
+        // MoySklad kabi bitta raqam (hisobot valyutasida, bugungi kurs); hujjat valyutasi boshqa bo'lsa — "≈" bilan
+        final totals = data['totals'] as Map?;
+        final main = '${data['display'] ?? data['base'] ?? 'UZS'}';
+        if (totals != null && totals[main] != null) {
+          final n = toNum(totals[main]);
+          final alt = currency != null && currency != main && totals[currency] != null ? ' ≈ ${money(totals[currency], currency)}' : '';
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Wrap(spacing: 8, children: [
+              Text('${t('Balans')}:', style: TextStyle(color: C.muted, fontSize: 13)),
+              Text('${money(n, main)}$alt${n < 0 ? ' ${t('(qarzi)')}' : (n > 0 ? ' ${t('(bizning qarz)')}' : '')}',
+                  style: TextStyle(color: tone(n), fontSize: 13, fontWeight: FontWeight.w600)),
+            ]),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
           child: Wrap(spacing: 8, children: [
@@ -701,7 +783,8 @@ class _EmployeeBalance extends StatelessWidget {
       future: Api.get('/hr/payroll/balance/', query: {'employee': employee, 'date': day}),
       builder: (context, snap) {
         if (snap.hasError) return hint;
-        if (!snap.hasData) return Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Text('${t('Balans')}: …', style: TextStyle(color: C.muted, fontSize: 13)));
+        if (!snap.hasData)
+          return Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Text('${t('Balans')}: …', style: TextStyle(color: C.muted, fontSize: 13)));
         final d = snap.data as Map;
         final bal = toNum(d['balance']);
         final after = bal - amount;
@@ -716,7 +799,8 @@ class _EmployeeBalance extends StatelessWidget {
               Text('${t('Balans')}: ', style: TextStyle(color: C.muted)),
               Text(money(bal, 'UZS'), style: TextStyle(fontWeight: FontWeight.w800, color: tone(bal), fontFeatures: tabular)),
               const SizedBox(width: 6),
-              Flexible(child: Text(bal > 0 ? t('(xodimga qarzimiz)') : (bal < 0 ? t('(ortiqcha berilgan)') : ''), style: TextStyle(color: C.muted, fontSize: 12))),
+              Flexible(
+                  child: Text(bal > 0 ? t('(xodimga qarzimiz)') : (bal < 0 ? t('(ortiqcha berilgan)') : ''), style: TextStyle(color: C.muted, fontSize: 12))),
             ]),
             const SizedBox(height: 4),
             Text(
@@ -830,7 +914,9 @@ class _TransferScreenState extends State<TransferScreen> {
           future: accounts,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ErrorView(error: snap.error is ApiError ? snap.error as ApiError : ApiError('${snap.error}'), onRetry: () => setState(() => accounts = Refs.accounts(fresh: true)));
+              return ErrorView(
+                  error: snap.error is ApiError ? snap.error as ApiError : ApiError('${snap.error}'),
+                  onRetry: () => setState(() => accounts = Refs.accounts(fresh: true)));
             }
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = snap.data!;
@@ -846,7 +932,12 @@ class _TransferScreenState extends State<TransferScreen> {
                 error: err && from == null ? t('Tanlang') : null,
                 onTap: () async {
                   final a = await _pick(list, t('Qaysi kassadan'), from);
-                  if (a != null) setState(() { from = a; if (to?.id == a.id) to = null; dirty = true; });
+                  if (a != null)
+                    setState(() {
+                      from = a;
+                      if (to?.id == a.id) to = null;
+                      dirty = true;
+                    });
                 },
               ),
               const SizedBox(height: 14),
@@ -858,7 +949,11 @@ class _TransferScreenState extends State<TransferScreen> {
                 error: err && to == null ? t('Tanlang') : null,
                 onTap: () async {
                   final a = await _pick(list.where((x) => x.id != from?.id).toList(), t('Qaysi kassaga'), to);
-                  if (a != null) setState(() { to = a; dirty = true; });
+                  if (a != null)
+                    setState(() {
+                      to = a;
+                      dirty = true;
+                    });
                 },
               ),
               const SizedBox(height: 14),
@@ -881,7 +976,14 @@ class _TransferScreenState extends State<TransferScreen> {
                 ),
               ],
               const SizedBox(height: 14),
-              DateTimeField(date: date, time: time, onChanged: (d, tm) => setState(() { date = d ?? date; time = tm; dirty = true; })),
+              DateTimeField(
+                  date: date,
+                  time: time,
+                  onChanged: (d, tm) => setState(() {
+                        date = d ?? date;
+                        time = tm;
+                        dirty = true;
+                      })),
               const SizedBox(height: 14),
               TextField(controller: note, decoration: InputDecoration(labelText: t('Izoh (ixtiyoriy)')), onChanged: (_) => dirty = true),
             ]);

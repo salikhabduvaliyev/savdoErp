@@ -16,7 +16,8 @@ class HomeScreen extends StatelessWidget {
   Future<Map<String, dynamic>> load() async {
     final s = Session.I;
     final res = await Future.wait([
-      Api.get('/dashboard/director/'),
+      Api.get('/dashboard/director/',
+          query: {'display': s.display, 'date_from': isoDate(DateTime(DateTime.now().year, DateTime.now().month)), 'date_to': isoDate(DateTime.now())}),
       s.can('orders') ? Api.get('/orders/', query: {'overdue': 'true', 'page_size': 5}) : Future.value(null),
       s.isAdmin ? Api.get('/billing/').catchError((_) => null) : Future.value(null),
     ]);
@@ -36,19 +37,29 @@ class HomeScreen extends StatelessWidget {
         final bill = data['bill'] as Map?;
         final days = bill?['covered_days'] as int?;
         final statuses = (d['statuses'] as List?) ?? [];
+        // bitta valyutada (saytdagi kabi, bugungi kurs); kurs kiritilmagan bo'lsa — valyuta bo'yicha
+        final one = d['in_display'] as Map?;
+        List<String> sum(String key, dynamic bag) => one != null && one[key] != null ? [money(one[key], '${one['currency']}')] : moneyMap(bag);
         return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           Text(t('Salom, {n}', {'n': name}), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           Text(date(DateTime.now().toIso8601String()), style: TextStyle(color: C.muted)), // filial tepada yozilgan
           const SizedBox(height: 14),
           GridView.count(
-            crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.45,
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.45,
             children: [
-              Tile(label: t('Shu oy tushum'), lines: moneyMap(d['revenue']).map((x) => x).toList()),
-              if (d['money_hidden'] != true && d['cash'] != null) Tile(label: t('Kassada'), lines: moneyMap(d['cash'])),
-              if (d['money_hidden'] != true && d['debts'] != null)
-                Tile(label: t('Mijozlar qarzi'), lines: moneyMap(d['debts']['clients']), color: C.red),
-              if (d['pending'] != null) Tile(label: t('Jarayondagi buyurtmalar'), lines: ['${d['pending']['count']}'], sub: lateCount > 0 ? t('{n} ta kechikkan', {'n': lateCount}) : null),
+              Tile(label: t('Shu oy tushum'), lines: sum('revenue', d['revenue'])),
+              if (d['money_hidden'] != true && d['cash'] != null) Tile(label: t('Kassada'), lines: sum('cash', d['cash'])),
+              if (d['money_hidden'] != true && d['debts'] != null) Tile(label: t('Mijozlar qarzi'), lines: moneyMap(d['debts']['clients']), color: C.red),
+              if (d['pending'] != null)
+                Tile(
+                    label: t('Jarayondagi buyurtmalar'),
+                    lines: ['${d['pending']['count']}'],
+                    sub: lateCount > 0 ? t('{n} ta kechikkan', {'n': lateCount}) : null),
             ],
           ),
           if (late.isNotEmpty || (days != null && days <= 7)) SectionTitle(t('Diqqat talab qiladi')),

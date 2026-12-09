@@ -16,6 +16,9 @@ import 'cash_form.dart';
 import 'tx_row.dart';
 import 'order_detail.dart';
 import 'people.dart' show editCounterparty;
+import 'finance_reports.dart' show StatementScreen;
+import '../ui/period.dart';
+import '../ui/report_currency.dart';
 
 String _role(Map c) => [if (c['is_client'] == true) t('Mijoz'), if (c['is_supplier'] == true) t('Yetkazuvchi')].join(' · ');
 
@@ -91,7 +94,12 @@ class _CounterpartyListState extends State<_CounterpartyList> {
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('Nomi, telefon yoki INN')),
           onChanged: (v) {
             _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 350), () => setState(() { search = v.trim(); stamp++; }));
+            _debounce = Timer(
+                const Duration(milliseconds: 350),
+                () => setState(() {
+                      search = v.trim();
+                      stamp++;
+                    }));
           },
         ),
       ),
@@ -153,7 +161,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     final seesBalance = s.can('counterparties.balance') || s.can('finance.settlements');
     final res = await Future.wait([
       Api.get('/crm/counterparties/${widget.id}/card/'),
-      if (seesBalance) Api.get('/finance/settlements/balance/', query: {'counterparty': widget.id}),
+      if (seesBalance) Api.get('/finance/settlements/balance/', query: {'counterparty': widget.id, 'display': s.display}),
     ]);
     return {...(res[0] as Map).cast<String, dynamic>(), if (seesBalance) 'bal': res[1]};
   }
@@ -205,7 +213,29 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                   icon: const Icon(Icons.call),
                 ),
             ]),
-            if (d['bal'] != null) ...[const SizedBox(height: 12), _Balance(bal: (d['bal']['balance'] as Map?) ?? {})],
+            if (d['bal'] != null) ...[
+              const SizedBox(height: 12),
+              _Balance(data: (d['bal'] as Map).cast<String, dynamic>()),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.fact_check_outlined, size: 18),
+                    label: Text(t('Akt-sverka')),
+                    onPressed: () async {
+                      await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  StatementScreen(row: {'counterparty': widget.id, 'name': widget.name ?? d['name'] ?? ''}, period: Period.of('year'))));
+                      if (mounted) setState(() => stamp++);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ReportCurrencySwitch(onChanged: () => setState(() => stamp++)),
+              ]),
+            ],
             const SizedBox(height: 14),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -247,7 +277,11 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), padding: const EdgeInsets.symmetric(horizontal: 8)),
                 onPressed: () async {
-                  if (await writeNote(context, widget.id) == true) setState(() { tab = 'events'; stamp++; });
+                  if (await writeNote(context, widget.id) == true)
+                    setState(() {
+                      tab = 'events';
+                      stamp++;
+                    });
                 },
                 child: Text(t('Hodisa yozish'), maxLines: 1),
               ),
@@ -259,8 +293,8 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               child: FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), padding: const EdgeInsets.symmetric(horizontal: 8)),
                 onPressed: () async {
-                  final ok = await Navigator.push<bool>(context, MaterialPageRoute(
-                      builder: (_) => MoneyFormScreen(direction: 'in', counterparty: {'id': widget.id, 'name': widget.name})));
+                  final ok = await Navigator.push<bool>(
+                      context, MaterialPageRoute(builder: (_) => MoneyFormScreen(direction: 'in', counterparty: {'id': widget.id, 'name': widget.name})));
                   if (ok == true) setState(() => stamp++);
                 },
                 child: Text(t("To'lov qabul qilish"), maxLines: 1),
@@ -322,8 +356,15 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
 
   List<Widget> _info(Map<String, dynamic> c) {
     final rows = [
-      (t('Telefon'), c['phone']), (t('Telefon 2'), c['phone2']), (t('Kontakt shaxs'), c['contact_person']), (t('Manzil'), c['address']),
-      ('Email', c['email']), (t('INN'), c['inn']), (t('Bank'), c['bank_name']), (t('MFO'), c['bank_mfo']), (t('Hisob raqam'), c['bank_account']),
+      (t('Telefon'), c['phone']),
+      (t('Telefon 2'), c['phone2']),
+      (t('Kontakt shaxs'), c['contact_person']),
+      (t('Manzil'), c['address']),
+      ('Email', c['email']),
+      (t('INN'), c['inn']),
+      (t('Bank'), c['bank_name']),
+      (t('MFO'), c['bank_mfo']),
+      (t('Hisob raqam'), c['bank_account']),
       (t('Izoh'), c['note']),
     ].where((r) => '${r.$2 ?? ''}'.trim().isNotEmpty).toList();
     if (rows.isEmpty) return [EmptyView(text: t("Rekvizitlar kiritilmagan"))];
@@ -331,36 +372,62 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
       Card(
         child: Column(children: [
           for (final (l, v) in rows)
-            ListTile(dense: true, title: Text(l, style: TextStyle(color: C.muted, fontSize: 12)), subtitle: SelectableText('$v', style: TextStyle(fontSize: 15, color: C.text))),
+            ListTile(
+                dense: true,
+                title: Text(l, style: TextStyle(color: C.muted, fontSize: 12)),
+                subtitle: SelectableText('$v', style: TextStyle(fontSize: 15, color: C.text))),
         ]),
       ),
     ];
   }
 }
 
-/// Qarz plitkalari: manfiy balans — u bizga qarz, musbat — biz unga qarzmiz. Har valyuta alohida.
+/// Balans — MoySklad kabi bitta raqam hisobot valyutasida (bugungi kurs): manfiy — u bizga qarz, musbat — biz unga qarzmiz.
+/// Kurs kiritilmagan bo'lsa — valyuta bo'yicha alohida. Tarkibi (har valyuta) — kichik yozuvda.
 class _Balance extends StatelessWidget {
-  const _Balance({required this.bal});
+  const _Balance({required this.data});
 
-  final Map bal;
+  final Map<String, dynamic> data;
 
   @override
   Widget build(BuildContext context) {
+    final bal = ((data['balance'] as Map?) ?? {}).cast<String, dynamic>();
+    final cur = '${data['display'] ?? data['base'] ?? 'UZS'}';
+    final totals = data['totals'] as Map?;
     if (bal.isEmpty) {
-      return Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(t("Qarz yo'q — hisob-kitob yopilgan"), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))));
+      return Card(
+          child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(t("Qarz yo'q — hisob-kitob yopilgan"), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))));
     }
-    return Row(children: [
-      for (final (i, e) in bal.entries.indexed) ...[
-        if (i > 0) const SizedBox(width: 8),
-        Expanded(
-          child: Tile(
-            label: toNum(e.value) < 0 ? t('Bizga qarz, {c}', {'c': curLabel(e.key as String)}) : t('Bizning qarz, {c}', {'c': curLabel(e.key as String)}),
-            lines: [money(toNum(e.value).abs(), e.key as String)],
-            color: toNum(e.value) < 0 ? C.red : C.amber,
+    if (totals == null || totals[cur] == null) {
+      return Row(children: [
+        for (final (i, e) in bal.entries.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Tile(
+              label: toNum(e.value) < 0 ? t('Bizga qarz, {c}', {'c': curLabel(e.key)}) : t('Bizning qarz, {c}', {'c': curLabel(e.key)}),
+              lines: [money(toNum(e.value).abs(), e.key)],
+              color: toNum(e.value) < 0 ? C.red : C.amber,
+            ),
           ),
-        ),
-      ],
-    ]);
+        ],
+      ]);
+    }
+    final n = toNum(totals[cur]);
+    final mixed = bal.length > 1 || bal.keys.first != cur;
+    if (n == 0) {
+      return Card(
+          child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(t("Qarz yo'q — hisob-kitob yopilgan"), style: TextStyle(color: C.green, fontWeight: FontWeight.w600))));
+    }
+    return Tile(
+      label: n < 0 ? t('Bizga qarz') : t('Bizning qarz'),
+      lines: [money(n.abs(), cur)],
+      color: n < 0 ? C.red : C.amber,
+      sub: mixed ? bal.entries.map((e) => money(e.value, e.key)).join(' + ') : null,
+    );
   }
 }
 
@@ -405,7 +472,11 @@ Future<bool?> writeNote(BuildContext context, int counterparty) {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(t('Hodisa yozish'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          TextField(controller: text, autofocus: true, minLines: 3, maxLines: 6,
+          TextField(
+              controller: text,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 6,
               decoration: InputDecoration(hintText: t("Masalan: qo'ng'iroq qildim, juma kuni to'layman dedi"))),
           const SizedBox(height: 12),
           FilledButton(

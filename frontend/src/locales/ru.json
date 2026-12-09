@@ -2376,5 +2376,16 @@
   "Barcha summalar {c}da: boshqa valyutadagi hujjatlar bugungi kurs bo'yicha o'girilgan": "Все суммы в валюте {c}: документы в других валютах пересчитаны по сегодняшнему курсу",
   "Bitta akt — barcha valyutadagi hujjatlar {c}da, bugungi kurs bo'yicha": "Один акт — документы во всех валютах в валюте {c}, по сегодняшнему курсу",
   "Manfiy qoldiq — kontragent bizga qarzdor, musbat — biz unga qarzdormiz. Qatorni bosing — akt-sverka.": "Отрицательный остаток — контрагент должен нам, положительный — мы ему. Нажмите на строку — акт сверки.",
-  "kurs": "курс"
+  "kurs": "курс",
+  "Avtomatik hisoblangan. O'zgartirish uchun son yozing": "Рассчитано автоматически. Чтобы изменить, введите число",
+  "Hammasi avtomatik: oklad — ish kunlari bo'yicha (bugungacha; xodim kelmagan bo'lsa, «Kun» katakchasiga ishlagan kunini yozing); bajarilgan ish — hajm × stavka, unga ish kuni ta'sir qilmaydi. Okladli xodim ish bajarsa, u okladga qo'shiladi.": "Всё автоматически: оклад — по рабочим дням (до сегодня; если сотрудник отсутствовал, впишите отработанные дни в ячейку «Дни»); выполненная работа — объём × ставка, рабочие дни на неё не влияют. Если сотрудник на окладе выполняет работу, она добавляется к окладу.",
+  "Ish kuni saqlandi": "Рабочие дни сохранены",
+  "Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda; boshqa valyutadagi sotuvlar bugungi kurs bo'yicha o'girilgan.": "Синий — выручка, зелёный — прибыль (красный — убыток). По месяцу продажи; продажи в других валютах пересчитаны по сегодняшнему курсу.",
+  "Qo'lda yozilgan. Bo'shatsangiz — avtomatik": "Введено вручную. Если очистить — автоматически",
+  "Sotilgan oyda; boshqa valyutadagi sotuvlar bugungi kurs bo'yicha o'girilgan.": "По месяцу продажи; продажи в других валютах пересчитаны по сегодняшнему курсу.",
+  "barcha sotuvlar, {c}da": "все продажи, в валюте {c}",
+  "Ish kunini o'zgartirish (vedomostda)": "Изменение рабочих дней (в ведомости)",
+  "Ishbay: haq bajarilgan ishdan hisoblanadi, kun soni unga ta'sir qilmaydi. Bu — shu oyda ish yozilgan kunlar (ma'lumot uchun).": "Сдельно: оплата считается по выполненной работе, число дней на неё не влияет. Это — дни месяца, когда записана работа (для информации).",
+  "ish bo'yicha": "по работе",
+  "Okladli xodim: ishlagan kun / norma — okladga ta'sir qiladi, katakchada o'zgartirish mumkin. Ishbay xodim: ish yozilgan kunlar — faqat ma'lumot, haq bajarilgan ishdan.": "Сотрудник на окладе: отработанные дни / норма — влияют на оклад, можно изменить в ячейке. Сдельщик: дни с записанной работой — только для информации, оплата по выполненной работе."
 }

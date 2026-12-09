@@ -1491,3 +1491,15 @@ input.cell.bold { font-weight: 700; }
 /* Hisobot valyutasi (so'm | $): balans va jamilar bitta valyutada */
 .segmented.report-cur.sm button { padding: 4px 10px; font-size: 12.5px; }
 .conv { border-bottom: 1px dotted var(--border-strong, var(--muted)); cursor: help; }
+/* Oylik vedomost: ish kuni katakchasi (joyida tahrirlash) */
+.days-cell { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.days-cell input.cell { width: 56px; text-align: right; }
+.dash-head { flex-wrap: wrap; row-gap: 8px; }
+/* Bo'lim ekrani telefonda: karta ekrandan chiqmaydi */
+.tcard, .tcard > * { min-width: 0; }
+@media (max-width: 560px) {
+  .tcard { padding: 14px 12px; }
+  .tcard-nums { grid-template-columns: repeat(2, 1fr); }
+  .tcard-actions .emp-select { max-width: none; flex: 1 1 100%; }
+  .tcard-actions .btn.huge { flex: 1 1 100%; justify-content: center; }
+}

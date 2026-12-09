@@ -3,6 +3,7 @@
 Maketdagi muammo: kartochkada "Jami 13 000 000", jadvalda "13 400 000".
 Yechim — kartochkalar va jadval jami bitta funksiyadan (payroll) olinadi.
 """
+from collections import defaultdict
 from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
@@ -161,6 +162,10 @@ def payroll_live(month):
         return {(r[:-1] if keys else r[0]): r[-1] or ZERO for r in rows}
 
     pieces = by_employee(PieceworkEntry.objects.filter(date__gte=start, date__lt=end))
+    # ish yozilgan kunlar (ishbay xodimga ma'lumot uchun: haqqiga ta'sir qilmaydi — haq bajarilgan ishdan)
+    active_days = defaultdict(int)
+    for eid, _d in PieceworkEntry.objects.filter(date__gte=start, date__lt=end).order_by().values_list("employee_id", "date").distinct():
+        active_days[eid] += 1
     adjustments = by_employee(PayrollAdjustment.objects.filter(month=start), "kind")
     payments = by_employee(Transaction.objects.filter(kind=Transaction.Kind.SALARY, date__gte=start, date__lt=end))  # kassadan, so'mda
     sheets = {t.employee_id: t for t in Timesheet.objects.filter(month=start)}
@@ -207,7 +212,7 @@ def payroll_live(month):
             "department": emp.department.name if emp.department else None,
             "pay_system": emp.pay_system, "pay_system_display": emp.get_pay_system_display(),
             "is_active": emp.is_active, "base_salary": str(emp.base_salary), "timesheet": ts.id if ts else None,
-            "days": days, "norm": norm, "salary": salary, "piece": piece, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
+            "days": days, "norm": norm, "work_days": active_days.get(emp.id, 0), "salary": salary, "piece": piece, "accrued": q2(accrued), "kpi_coefficient": str(coef) if coef is not None else None, "kpi": kpis,
             "bonus": q2(bonus), "advance": q2(adj["advance"]), "deduction": q2(adj["deduction"]), "paid": q2(paid), "net": q2(net),
         }
         for k in totals:

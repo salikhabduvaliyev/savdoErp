@@ -271,10 +271,12 @@ const taken = (r) => Number(r.advance) + Number(r.deduction) + Number(r.paid)
 
 function Payroll({ month, onMonth }) {
   const { user } = useAuth()
-  const { data, error } = useFetch('/hr/payroll/', { month })
+  const [stamp, setStamp] = useState(0)
+  const { data, error } = useFetch('/hr/payroll/', { month, stamp })
   const [f, setF] = useState({ search: '', department: '', system: '', due: false })
   const [openWork, setOpenWork] = useState(null)   // bajarilgan ish tafsiloti ochilgan xodim
   if (!data) return <Loading error={error} />
+  const editDays = canEdit(user, 'hr.timesheet') && !data.closed
   const deps = [...new Set(data.rows.map((r) => r.department).filter(Boolean))].sort()
   const systems = [...new Map(data.rows.map((r) => [r.pay_system, r.pay_system_display])).entries()]
   const rows = data.rows.filter((r) => (!f.search.trim() || r.name.toLowerCase().includes(f.search.trim().toLowerCase()))
@@ -291,7 +293,7 @@ function Payroll({ month, onMonth }) {
     columns: [[tr('Xodim')], [tr("Bo'lim")], [tr('Tizim')], [tr('Kun'), 'int'], [tr('Norma'), 'int'], [tr('Oklad'), 'money'], [tr('Bajarilgan ish'), 'money'],
       [tr('Hisoblangan'), 'money'], [tr('KPI bonus'), 'money'], [tr('Avans'), 'money'], [tr('Ushlanma'), 'money'], [tr("Kassadan to'langan"), 'money'],
       [tr("To'lanadi"), 'money'], [tr('Imzo')]],
-    rows: rows.map((r) => [r.name + (r.is_active ? '' : ` (${tr('ishdan ketgan')})`), r.department, tr(r.pay_system_display), r.days, r.norm, r.days === null ? null : r.salary,
+    rows: rows.map((r) => [r.name + (r.is_active ? '' : ` (${tr('ishdan ketgan')})`), r.department, tr(r.pay_system_display), r.days ?? r.work_days, r.norm, r.days === null ? null : r.salary,
       r.piece, r.accrued, r.bonus, r.advance, r.deduction, r.paid, r.net]),
     total: [tr('Jami'), null, null, null, null, t.salary, t.piece, t.accrued, t.bonus, t.advance, t.deduction, t.paid, t.net],
   })
@@ -322,15 +324,17 @@ function Payroll({ month, onMonth }) {
       </div>
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num" title={tr("Ish kuni faqat okladga ta'sir qiladi")}>{tr("Kun")}</th><th className="num" title={tr('Oklad × kun ÷ norma')}>{tr('Oklad')}</th><th className="num" title={tr("Bosqichlar (miqdor × stavka) va montaj tarifi — ish kuni ta'sir qilmaydi")}>{tr('Bajarilgan ish')}</th><th className="num">{tr("Hisoblangan")}</th><th className="num">{tr("KPI bonus")}</th><th className="num">{tr("Olingan va ushlangan")}</th><th className="num">{tr("To'lanadi")}</th></tr></thead>
+          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num" title={tr("Okladli xodim: ishlagan kun / norma — okladga ta'sir qiladi, katakchada o'zgartirish mumkin. Ishbay xodim: ish yozilgan kunlar — faqat ma'lumot, haq bajarilgan ishdan.")}>{tr("Kun")}</th><th className="num" title={tr('Oklad × kun ÷ norma')}>{tr('Oklad')}</th><th className="num" title={tr("Bosqichlar (miqdor × stavka) va montaj tarifi — ish kuni ta'sir qilmaydi")}>{tr('Bajarilgan ish')}</th><th className="num">{tr("Hisoblangan")}</th><th className="num">{tr("KPI bonus")}</th><th className="num">{tr("Olingan va ushlangan")}</th><th className="num">{tr("To'lanadi")}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <Fragment key={r.employee}>
               <tr className={openWork === r.employee ? 'pw-open' : ''}>
                 <td>{r.name}{r.department && ` · ${r.department}`}{!r.is_active && <span className="small muted"> ({tr('ishdan ketgan')})</span>}</td>
                 <td>{tr(r.pay_system_display)}</td>
-                <td className="num">{r.days === null ? <span className="muted">—</span> : <>{r.days}<span className="muted"> / {r.norm}</span>
-                  <div className="small muted">{r.timesheet ? tr("qo'lda") : tr('avtomatik')}</div></>}</td>
+                <td className="num nowrap">{r.days === null
+                  ? <span title={tr("Ishbay: haq bajarilgan ishdan hisoblanadi, kun soni unga ta'sir qilmaydi. Bu — shu oyda ish yozilgan kunlar (ma'lumot uchun).")}>
+                      {r.work_days || <span className="muted">0</span>}<div className="small muted">{tr('ish bo\'yicha')}</div></span>
+                  : <DaysCell r={r} month={month} editable={editDays} onSaved={() => setStamp((x) => x + 1)} />}</td>
                 <td className="num">{r.days === null ? <span className="muted">—</span> : num(r.salary)}</td>
                 <td className="num">{Number(r.piece) ? (
                   <button type="button" className="pw-btn" aria-expanded={openWork === r.employee} title={tr("Nima ishdan qancha — ko'rish")}
@@ -367,22 +371,16 @@ function Payroll({ month, onMonth }) {
           </tfoot>
         </table>
       </div>
-      <div className="hint">{tr("Hammasi avtomatik: oklad — ish kunlari bo'yicha (bugungacha, Davomatda tuzatish mumkin); bajarilgan ish — hajm × stavka, unga ish kuni ta'sir qilmaydi. Okladli xodim ish bajarsa, u okladga qo'shiladi.")}</div>
+      <div className="hint">{tr("Hammasi avtomatik: oklad — ish kunlari bo'yicha (bugungacha; xodim kelmagan bo'lsa, «Kun» katakchasiga ishlagan kunini yozing); bajarilgan ish — hajm × stavka, unga ish kuni ta'sir qilmaydi. Okladli xodim ish bajarsa, u okladga qo'shiladi.")}</div>
       <div className="hint">{tr("Ish haqi so'mda yuritiladi. «Kassadan to'langan» — Pul bo'limida chiqim orderi orqali xodimga berilgan ish haqi (kontragent tanlashda «Xodimlar» guruhi).")}</div>
     </>
   )
 }
 
-/* Davomat: faqat okladli xodimlar. Kun o'zi hisoblanadi; kelmagan kuni bo'lsa qo'lda yoziladi, bo'shatilsa yana avtomatik */
-function Timesheets({ month }) {
-  const { user } = useAuth()
-  const editable = canEdit(user, 'hr.timesheet')
-  const seePay = can(user, 'hr.payroll')   // faqat Davomat ochiq bo'lsa summalar kelmaydi
-  const [stamp, setStamp] = useState(0)
-  const { data, error } = useFetch('/hr/payroll/', { month, stamp })
-  if (!data) return <Loading error={error} />
-  const list = data.rows.filter((r) => r.days !== null)
-  const save = async (r, raw) => {
+/* Ish kuni (faqat okladli): o'zi hisoblanadi (Kompaniya → Ish kunlari, bugungacha). Kelmagan kuni bo'lsa — shu katakchada
+   qo'lda yoziladi (qalin, oy oxirigacha shu son), ↺ — avtomatikka qaytarish. Oy yopilgan bo'lsa yoki huquq yo'q — faqat ko'rish. */
+function DaysCell({ r, month, editable, onSaved }) {
+  const save = async (raw) => {
     const days = raw.trim()
     try {
       if (days === '') {
@@ -390,40 +388,23 @@ function Timesheets({ month }) {
         await api.delete(`/hr/timesheets/${r.timesheet}/`)
       } else if (r.timesheet) await api.patch(`/hr/timesheets/${r.timesheet}/`, { days_worked: days })
       else await api.post('/hr/timesheets/', { employee: r.employee, month, days_worked: days })
-      toast(days === '' ? tr('Avtomatik hisobga qaytarildi') : tr('Tabel saqlandi'))
+      toast(days === '' ? tr('Avtomatik hisobga qaytarildi') : tr('Ish kuni saqlandi'))
     } catch (e) { toast(errorText(e), true) }
-    setStamp((s) => s + 1)
+    onSaved()
+  }
+  if (!editable) {
+    return <>{r.days}<span className="muted"> / {r.norm}</span><div className="small muted">{r.timesheet ? tr("qo'lda") : tr('avtomatik')}</div></>
   }
   return (
-    <>
-      <div className="table-wrap" style={{ maxWidth: 900 }}>
-        <table className="t">
-          <thead><tr><th>{tr("Xodim")}</th><th>{tr("Tizim")}</th><th className="num">{tr("Ishlagan kun")}</th><th className="num">{tr("Norma")}</th>{seePay && <><th className="num">{tr('Oklad, oyiga')}</th><th className="num">{tr('Hisoblangan oklad')}</th></>}</tr></thead>
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.employee}>
-                <td>{r.name}</td>
-                <td>{tr(r.pay_system_display)}</td>
-                <td className="num nowrap">
-                  {/* qo'lda yozilgan — qalin va yonida "avtomatikka qaytarish" ikonkasi; avtomatik — bo'sh maydon, son placeholder'da */}
-                  {r.timesheet && editable && <IconBtn icon="refresh" size={15} title="Avtomatikka qaytarish" onClick={() => save(r, '')} />}
-                  <input className={'cell num' + (r.timesheet ? ' bold' : '')} style={{ width: 90 }} inputMode="numeric" disabled={!editable} aria-label={`${r.name}: ${tr('Ishlagan kun')}`}
-                    title={r.timesheet ? tr("qo'lda") : tr('avtomatik')}
-                    defaultValue={r.timesheet ? r.days : ''} placeholder={String(r.days)} key={`${r.employee}-${month}-${stamp}`}
-                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                    onBlur={(e) => e.target.value.trim() !== (r.timesheet ? String(r.days) : '') && save(r, e.target.value)} />
-                </td>
-                <td className="num muted">{r.norm}</td>
-                {seePay && <><td className="num">{Number(r.base_salary) ? num(r.base_salary) : <span className="amber">{tr('kiritilmagan')}</span>}</td>
-                <td className="num bold">{num(r.salary)}</td></>}
-              </tr>
-            ))}
-            {!list.length && <tr><td colSpan={6} className="empty">{tr("Okladli xodim yo'q")}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div className="hint">{tr("Ish kuni faqat okladga ta'sir qiladi, shuning uchun ishbay xodimlar bu yerda ko'rinmaydi. Kunlar Kompaniya → Ish kunlari bo'yicha bugungacha o'zi hisoblanadi. Xodim kelmagan kuni bo'lsa, ishlagan kunini qo'lda yozing: u oy oxirigacha shu son bo'lib turadi (qalin raqam). Avtomatikka qaytarish — raqam yonidagi ↺ belgisi.")}</div>
-    </>
+    <div className="days-cell">
+      {r.timesheet && <IconBtn icon="refresh" size={14} title="Avtomatikka qaytarish" onClick={() => save('')} />}
+      <input className={'cell num' + (r.timesheet ? ' bold' : '')} inputMode="numeric" aria-label={`${r.name}: ${tr('Ishlagan kun')}`}
+        title={r.timesheet ? tr("Qo'lda yozilgan. Bo'shatsangiz — avtomatik") : tr("Avtomatik hisoblangan. O'zgartirish uchun son yozing")}
+        defaultValue={r.timesheet ? r.days : ''} placeholder={String(r.days)} key={`${r.employee}-${month}-${r.days}-${r.timesheet}`}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onBlur={(e) => e.target.value.trim() !== (r.timesheet ? String(r.days) : '') && save(e.target.value)} />
+      <span className="muted">/ {r.norm}</span>
+    </div>
   )
 }
 
@@ -530,7 +511,7 @@ function MonthClose({ onOpenPayroll }) {
 export default function HrPage() {
   const { user } = useAuth()
   const tabs = [['kpi', tr("KPI natijalar"), 'hr.kpi'], ['give', tr("KPI berish"), 'hr.give'], ['payroll', tr("Oylik vedomost"), 'hr.payroll'],
-    ['tabel', tr("Davomat (tabel)"), 'hr.timesheet'], ['close', tr('Oyni yopish'), 'hr.close']].filter(([, , key]) => can(user, key))
+    ['close', tr('Oyni yopish'), 'hr.close']].filter(([, , key]) => can(user, key))
   const [tab, setTab] = useState(tabs[0]?.[0])
   const [month, setMonth] = useState(monthStartISO())
   return (
@@ -546,7 +527,6 @@ export default function HrPage() {
       {tab === 'kpi' && <KpiResults month={month} />}
       {tab === 'give' && <KpiResults month={month} give />}
       {tab === 'payroll' && <Payroll month={month} onMonth={setMonth} />}
-      {tab === 'tabel' && <Timesheets month={month} />}
       {tab === 'close' && <MonthClose onOpenPayroll={(m) => { setMonth(m); setTab('payroll') }} />}
     </>
   )

@@ -2343,5 +2343,10 @@
   "Topshirilgan (sotilgan)": "Сдан (продан)",
   "{n} kun va kam qoldi": "Осталось {n} дн. и меньше",
   "Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi. Ish bo'lim ekranida bosqich xodimlariga ko'rinadi — kim boshlasa, o'shaniki bo'ladi.": "Запускаются только отмеченные работы, остальное — позже. Работа видна сотрудникам этапа на экране отдела — кто начнёт, тому она и достанется.",
-  "Xodim biriktirilmagan": "Сотрудник не назначен"
+  "Xodim biriktirilmagan": "Сотрудник не назначен",
+  "— texkartadan tashqari sarflangan bo'lsa": "— если израсходовано сверх техкарты",
+  "Bekor qilish (ro'yxat tozalanadi)": "Отменить (список очистится)",
+  "Yana material qo'shish…": "Добавить ещё материал…",
+  "Materialni tanlang…": "Выберите материал…",
+  "«Bajarildi» bosilganda ombordan chiqim qilinadi. Manfiy (−) miqdor — ortgani omborga qaytariladi.": "Списывается со склада при нажатии «Выполнено». Отрицательное (−) количество — излишек возвращается на склад."
 }

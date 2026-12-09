@@ -96,7 +96,7 @@ function TaskCard({ t, onDone, employees, me, worker, canWork, canExtra, canOrde
             </select>
             <button className="btn success huge" disabled={busy || !(amount > 0) || amount > ready || (assigned.length > 1 && !emp)}
               onClick={() => { call('complete', { qty: amount, employee: emp || undefined, extra_materials: extraPayload(extra) }); setDone(''); setExtra([]) }}>
-              ✓ {tr('Bajarildi')} {qty(amount)} {unit}
+              ✓ {tr('Bajarildi')} {qty(amount)} {unit}{extraPayload(extra).length > 0 && ` · +${extraPayload(extra).length} ${tr('material')}`}
             </button>
             {t.status === 'in_progress' && (
               <button className="btn huge-ghost" disabled={busy} onClick={async () => { const r = await promptDialog(tr("To'xtatish sababi:")); if (r !== null) call('pause', { reason: r }) }}>❚❚ {tr("To'xtatish")}</button>

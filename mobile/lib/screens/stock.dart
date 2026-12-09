@@ -13,6 +13,7 @@ import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'product.dart';
 import 'stock_docs.dart';
+import 'product_form.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({super.key});
@@ -82,6 +83,15 @@ class _StockScreenState extends State<StockScreen> {
                     stamp++;
                   })),
           const Spacer(),
+          if (Session.I.can('products', 'create') && !Session.I.readOnly)
+            TextButton.icon(
+              icon: const Icon(Icons.add, size: 20),
+              label: Text(t('Tovar')),
+              onPressed: () async {
+                final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const ProductFormScreen()));
+                if (id != null) setState(() => stamp++);
+              },
+            ),
           if (docTypes.any((d) => Session.I.can(d.$3)))
             TextButton.icon(
               onPressed: () => Navigator.push(context,

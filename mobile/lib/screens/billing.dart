@@ -1,16 +1,15 @@
 // Tarif va balans — faqat kompaniya egasi va Direktorga. Saytdagi qoida: to'lov balansga tushadi, har kuni yechiladi,
 // oldindan bir necha oyga to'lansa bonus. Telefonda: holat, foydalanuvchilar, balans va hisob-faktura olish (bank o'tkazmasi).
-// Tarifni almashtirish va o'rin qo'shish — saytda (to'lov bilan bog'liq murakkab tanlov, xato qilib qo'ymaslik uchun).
+// Tarifni almashtirish va o'rin qo'shish — PlanChangeScreen (sozlamalar).
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
-import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'settings.dart' show PlanChangeScreen;
 
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -132,12 +131,15 @@ class _BillingScreenState extends State<BillingScreen> {
               child: Text(pending != null ? t("{m} oyga o'zgartirish", {'m': selected['months']}) : t('Hisob-faktura olish · {s}', {'s': money(selected['amount'], 'UZS')})),
             ),
           const SizedBox(height: 14),
-          Text(t("Tarifni almashtirish va foydalanuvchi o'rni qo'shish — saytda (Kompaniya → Tarif va balans)."), style: TextStyle(color: C.muted, fontSize: 12)),
-          TextButton.icon(
-            onPressed: () => launchUrl(Uri.parse('${remoteConfig?.api ?? Api.base}/company'), mode: LaunchMode.externalApplication),
-            icon: const Icon(Icons.open_in_browser),
-            label: Text(t('Saytni ochish')),
-          ),
+          if (Session.I.isAdmin && !Session.I.readOnly)
+            OutlinedButton.icon(
+              onPressed: () async {
+                final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => PlanChangeScreen(current: d)));
+                if (ok == true) setState(() => stamp++);
+              },
+              icon: const Icon(Icons.swap_vert),
+              label: Text(t("Tarifni almashtirish yoki o'rin qo'shish")),
+            ),
         ]);
       },
     );

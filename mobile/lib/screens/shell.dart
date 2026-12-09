@@ -22,6 +22,12 @@ import 'my_work.dart';
 import 'orders.dart';
 import 'orders_extra.dart';
 import 'stock_docs.dart';
+import 'catalogs.dart';
+import 'people.dart';
+import 'product_form.dart';
+import 'production.dart';
+import 'settings.dart';
+import '../ui/crud.dart';
 import 'production_status.dart';
 import 'profile.dart';
 import 'sales.dart';
@@ -41,7 +47,7 @@ class Section {
 /// Ilovadagi bo'limlar va ularni ko'rish huquqi (saytdagi sidebar kalitlari bilan bir xil)
 List<Section> allowedSections() {
   final s = Session.I;
-  final money = t('Moliya'), trade = t('Savdo'), stock = t('Ombor'), prod = t('Ishlab chiqarish'), hr = t('Xodimlar'), co = t('Kompaniya');
+  final money = t('Moliya'), trade = t('Savdo'), stock = t('Ombor'), prod = t('Ishlab chiqarish'), hr = t('Xodimlar'), co = t('Kompaniya'), cfg = t('Sozlamalar');
   return [
     if (s.can('dashboard')) Section('home', t('Bosh'), Icons.home_outlined, (_) => const HomeScreen()),
     if (s.can('orders')) Section('orders', t('Buyurtmalar'), Icons.receipt_long_outlined, (_) => const OrdersScreen(), group: trade),
@@ -65,7 +71,48 @@ List<Section> allowedSections() {
     if (s.can('production.status')) Section('production', t('Ishlab chiqarish holati'), Icons.precision_manufacturing_outlined, (_) => const ProductionStatusScreen(), group: prod),
     if (s.can('hr.timesheet')) Section('timesheet', t('Tabel'), Icons.event_available_outlined, (_) => const TimesheetScreen(), group: hr),
     if (s.can('hr.payroll')) Section('payroll', t('Oylik'), Icons.request_page_outlined, (_) => const PayrollScreen(), group: hr),
+    // ombor va tovarlar
+    if (s.can('warehouse.turnover')) Section('turnover', t('Aylanma'), Icons.sync_alt_rounded, (_) => const TurnoverScreen(), group: stock),
+    if (s.can('warehouse.moves')) Section('moves', t('Harakatlar jurnali'), Icons.receipt_outlined, (_) => const MovesScreen(), group: stock),
+    if (s.can('warehouse.stock') && docTypes.any((d) => stockTypes.contains(d.$1) && s.can(d.$3)))
+      Section('stockdocs', t('Ombor hujjatlari'), Icons.description_outlined, (_) => const StockDocsScreen(embedded: true), group: stock),
+    if (s.can('products')) Section('product_groups', t('Tovar guruhlari'), Icons.folder_outlined, (_) => CrudListScreen(spec: productGroups), group: stock),
+    if (s.can('products.prices')) Section('price_types', t('Narx turlari'), Icons.sell_outlined, (_) => CrudListScreen(spec: priceTypes), group: stock),
+    if (s.can('warehouse.places') || s.can('company.warehouses')) Section('warehouses', t('Omborlar'), Icons.warehouse_outlined, (_) => CrudListScreen(spec: warehousesSpec), group: stock),
+    // ishlab chiqarish
+    if (s.can('production.dash')) Section('prod_dash', t("Ishlab chiqarish ko'rsatkichlari"), Icons.speed_rounded, (_) => const ProdDashScreen(), group: prod),
+    if (s.can('production.orders')) Section('prod_orders', t('Ishlab chiqarish buyurtmalari'), Icons.factory_outlined, (_) => const ProdOrdersScreen(), group: prod),
+    if (s.can('production.jobs')) Section('jobs', t('Topshiriqlar'), Icons.assignment_outlined, (_) => const JobsScreen(), group: prod),
+    if (s.can('production.completions')) Section('completions', t('Bosqichlarni bajarish'), Icons.task_alt_rounded, (_) => const CompletionsScreen(), group: prod),
+    if (s.can('production.labor')) Section('labor', t('Mehnatga haq'), Icons.engineering_outlined, (_) => const LaborScreen(), group: prod),
+    if (s.can('production.requests')) Section('requests', t('Material zayavkalari'), Icons.playlist_add_check_rounded, (_) => CrudListScreen(spec: requestsSpec), group: prod),
+    if (s.can('production.processes')) Section('techcards', t('Texkartalar'), Icons.article_outlined, (_) => const TechcardsScreen(), group: prod),
+    if (s.can('production.processes')) Section('processes', t('Texjarayonlar'), Icons.route_outlined, (_) => const ProcessesScreen(), group: prod),
+    if (s.can('production.stages')) Section('stages', t('Bosqichlar'), Icons.linear_scale_rounded, (_) => CrudListScreen(spec: operationsSpec), group: prod),
+    // kontragentlar
+    if (s.can('counterparties.groups')) Section('cp_groups', t('Kontragent guruhlari'), Icons.label_outline, (_) => CrudListScreen(spec: cpGroups), group: trade),
+    if (s.can('counterparties.groups')) Section('cp_statuses', t('Kontragent holatlari'), Icons.flag_outlined, (_) => CrudListScreen(spec: cpStatuses), group: trade),
+    if (s.can('orders.states')) Section('order_states', t('Buyurtma holatlari'), Icons.view_column_outlined, (_) => CrudListScreen(spec: orderStatesSpec), group: trade),
+    // xodimlar
+    if (s.can('company.employees')) Section('employees', t('Xodimlar'), Icons.badge_outlined, (_) => const EmployeesScreen(), group: hr),
+    if (s.can('hr.kpi') || s.can('hr.give')) Section('kpi', t('KPI'), Icons.emoji_events_outlined, (_) => const KpiScreen(), group: hr),
+    if (s.can('hr.give')) Section('kpi_templates', t('KPI shablonlari'), Icons.rule_rounded, (_) => CrudListScreen(spec: kpiTemplatesSpec), group: hr),
+    if (s.can('hr.payroll')) Section('hr_adjust', t('Avans, ushlanma va bonus'), Icons.price_change_outlined, (_) => CrudListScreen(spec: hrAdjustmentsSpec), group: hr),
+    if (s.can('company.schedule')) Section('schedule', t('Ish kalendari'), Icons.calendar_month_outlined, (_) => const WorkScheduleScreen(), group: hr),
+    // kompaniya
+    if (s.can('company.info')) Section('company_info', t("Kompaniya ma'lumotlari"), Icons.business_outlined, (_) => const CompanyInfoScreen(), group: co),
+    if (s.can('company.branches')) Section('branches', t('Filiallar'), Icons.store_mall_directory_outlined, (_) => CrudListScreen(spec: branchesSpec), group: co),
+    if (s.can('company.departments')) Section('departments', t("Bo'limlar"), Icons.account_tree_outlined, (_) => CrudListScreen(spec: departmentsSpec), group: co),
+    if (s.can('company.accounts')) Section('accounts', t('Kassa va bank hisoblari'), Icons.account_balance_outlined, (_) => CrudListScreen(spec: accountsSpec), group: co),
+    if (s.isAdmin) Section('users', t('Foydalanuvchilar'), Icons.manage_accounts_outlined, (_) => CrudListScreen(spec: usersSpec), group: co),
+    if (s.isAdmin) Section('roles', t('Rollar va huquqlar'), Icons.admin_panel_settings_outlined, (_) => const RolesScreen(), group: co),
     if (s.isAdmin) Section('billing', t('Tarif va balans'), Icons.workspace_premium_outlined, (_) => const BillingScreen(), group: co),
+    // sozlamalar
+    if (s.can('settings.general')) Section('settings', t('Umumiy sozlamalar'), Icons.settings_outlined, (_) => const GeneralSettingsScreen(), group: cfg),
+    if (s.can('settings.rates')) Section('currencies', t('Valyutalar'), Icons.currency_exchange_rounded, (_) => CrudListScreen(spec: currenciesSpec), group: cfg),
+    if (s.can('settings.rates')) Section('rates', t('Valyuta kurslari'), Icons.show_chart_rounded, (_) => CrudListScreen(spec: ratesSpec), group: cfg),
+    if (s.can('settings.refs')) Section('categories', t('Xarajat moddalari'), Icons.category_outlined, (_) => CrudListScreen(spec: categoriesSpec), group: cfg),
+    if (s.can('settings.fields')) Section('custom_fields', t("Qo'shimcha maydonlar"), Icons.dynamic_form_outlined, (_) => CrudListScreen(spec: customFieldsSpec), group: cfg),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen(), group: hr),
   ];
 }

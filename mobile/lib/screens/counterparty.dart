@@ -15,6 +15,7 @@ import '../core/models.dart';
 import 'cash_form.dart';
 import 'tx_row.dart';
 import 'order_detail.dart';
+import 'people.dart' show editCounterparty;
 
 String _role(Map c) => [if (c['is_client'] == true) t('Mijoz'), if (c['is_supplier'] == true) t('Yetkazuvchi')].join(' · ');
 
@@ -31,11 +32,36 @@ class CounterpartiesScreen extends StatelessWidget {
   const CounterpartiesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const _CounterpartyList();
+  Widget build(BuildContext context) => const _CounterpartyListPage();
+}
+
+class _CounterpartyListPage extends StatefulWidget {
+  const _CounterpartyListPage();
+
+  @override
+  State<_CounterpartyListPage> createState() => _CounterpartyListPageState();
+}
+
+class _CounterpartyListPageState extends State<_CounterpartyListPage> {
+  int stamp = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: _CounterpartyList(key: ValueKey(stamp)),
+        floatingActionButton: Session.I.can('counterparties', 'create') && !Session.I.readOnly
+            ? FloatingActionButton.extended(
+                onPressed: () async {
+                  if (await editCounterparty(context)) setState(() => stamp++);
+                },
+                icon: const Icon(Icons.person_add_alt),
+                label: Text(t('Kontragent')),
+              )
+            : null,
+      );
 }
 
 class _CounterpartyList extends StatefulWidget {
-  const _CounterpartyList({this.role, this.pick = false});
+  const _CounterpartyList({super.key, this.role, this.pick = false});
 
   final String? role;
   final bool pick;
@@ -136,7 +162,22 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
   Widget build(BuildContext context) {
     final s = Session.I;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.name ?? t('Kontragent'))),
+      appBar: AppBar(title: Text(widget.name ?? t('Kontragent')), actions: [
+        if (s.can('counterparties', 'edit') && !s.readOnly)
+          IconButton(
+            tooltip: t('Tahrirlash'),
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              try {
+                final c = (await Api.get('/crm/counterparties/${widget.id}/') as Map).cast<String, dynamic>();
+                if (!context.mounted) return;
+                if (await editCounterparty(context, c)) setState(() => stamp++);
+              } on ApiError catch (e) {
+                if (context.mounted) toast(context, e.message, error: true);
+              }
+            },
+          ),
+      ]),
       body: Loader<Map<String, dynamic>>(
         key: ValueKey(stamp),
         load: load,

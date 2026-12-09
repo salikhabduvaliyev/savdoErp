@@ -2,12 +2,13 @@
 // Minimal qoldiqdan kam bo'lsa — tepada sariq ogohlantirish. Harakatlar — faqat tarixni ko'rish huquqi bo'lsa.
 import 'package:material_ui/material_ui.dart';
 
-import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'product_form.dart';
+import '../core/api.dart';
 
 /// Birlik narxi: so'm — butun, boshqa valyuta — kerak bo'lsa 4 xonagacha (masalan $6,8500 emas, $6,85)
 String unitPrice(dynamic v, String? cur) {
@@ -42,7 +43,14 @@ class ProductScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(name ?? t('Tovar'))),
+      appBar: AppBar(title: Text(name ?? t('Tovar')), actions: [
+        if (Session.I.can('products', 'edit') && !Session.I.readOnly)
+          IconButton(
+            tooltip: t('Tahrirlash'),
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ProductFormScreen(id: id))),
+          ),
+      ]),
       body: Loader<Map<String, dynamic>>(
         load: load,
         builder: (context, d, reload) {

@@ -40,11 +40,12 @@ class _Party {
 }
 
 class MoneyFormScreen extends StatefulWidget {
-  const MoneyFormScreen({super.key, required this.direction, this.counterparty, this.item, this.order});
+  const MoneyFormScreen({super.key, required this.direction, this.counterparty, this.item, this.order, this.employee});
 
   final String direction; // in | out
   final Map<String, dynamic>? counterparty; // kontragent kartasidan — oldindan tanlangan
   final Tx? item; // tahrirlash
+  final Map<String, dynamic>? employee; // xodim kartasidan: ish haqi to'lash ({id, name})
   final Map<String, dynamic>? order; // buyurtma kartasidan: kirim — mijoz va shu buyurtma, chiqim — buyurtma xarajati
 
   @override
@@ -114,6 +115,9 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
       if (it.orderAmount != null && toNum(it.orderAmount) != 0) orderAmount.text = amountText(toNum(it.orderAmount), null).replaceAll(' ', '');
     } else if (widget.counterparty != null) {
       party = _Party.cp(widget.counterparty!['id'] as int, '${widget.counterparty!['name']}');
+    } else if (widget.employee != null) {
+      party = _Party.emp(widget.employee!['id'] as int, '${widget.employee!['name']}');
+      category = '__salary';
     } else if (widget.order != null) {
       final o = widget.order!;
       final link = {'type': 'order', 'id': o['id'], 'label': 'Buyurtma №${o['number']}', 'currency': o['currency'], 'debt': o['debt']};

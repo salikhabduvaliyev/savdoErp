@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth, can, rightsOf } from '../../auth'
-import { ChipPicker, SearchSelect, usePager } from '../../components/Controls'
+import { SearchSelect, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../components/ui'
@@ -66,15 +66,6 @@ function ProdOrderForm({ item, onClose, onSaved }) {
       </div>
       <DocFooter comment={v.note} onComment={(note) => setV({ ...v, note })} rows={[['Mahsulotlar', lines.length], ['Jami miqdor', qty(lines.reduce((a, l) => a + Number(l.qty || 0), 0)), true]]} />
     </DocPage>
-  )
-}
-
-/* Bosqichni kim bajaradi: biriktirilganlardan bittasi (haq avtomatik shunga yoziladi); bitta bo'lsa o'zi tanlanadi */
-function StagePerson({ people, value, onChange, stage, need }) {
-  if (!people.length) return <div className="sw-nobody">{tr("Xodim biriktirilmagan — «Bosqichlar» tabida biriktiring")}</div>
-  return (
-    <ChipPicker single warn={need} value={value ? [value] : []} options={people.map((p) => [p.id, p.name])} disabled={people.length === 1}
-      onChange={([id]) => onChange(id)} placeholder={tr('Xodimni tanlang…')} label={tr('{s}: ijrochi', { s: stage })} />
   )
 }
 
@@ -197,12 +188,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   const chosen = open.filter((i) => rows[i.id].on && filled(i))
   const later = open.filter((i) => !chosen.includes(i))
   const needWh = chosen.some((i) => i.techcard)
-  // bosqichning yagona ijrochisi: biriktirilgan bitta bo'lsa — o'zi, bir nechta bo'lsa — tanlangani
-  const peopleOf = (st) => opList.find((o) => String(o.id) === String(st.operation))?.people || []
-  const personOf = (st) => { const p = peopleOf(st); return p.length === 1 ? p[0].id : p.some((x) => x.id === st.employee) ? st.employee : '' }
-  const unassigned = chosen.filter((i) => !i.techcard).flatMap((i) => rows[i.id].stages
-    .filter((st) => Number(st.qty) > 0 && peopleOf(st).length > 1 && !personOf(st))
-    .map((st) => `${i.product_name} — ${opList.find((o) => String(o.id) === String(st.operation))?.name}`))
+  // ijrochi bu yerda tanlanmaydi: ish bo'lim ekranida bosqichga biriktirilgan xodimlarga ko'rinadi, kim boshlasa — o'shaniki
   const start = async () => {
     setBusy(true)
     setError(null)
@@ -210,7 +196,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       const { data } = await api.post(`/production/orders/${po.id}/start/`, {
         materials_warehouse: needWh ? mw : null, products_warehouse: needWh ? pw : null,
         items: chosen.map((i) => ({ item: i.id, qty: rows[i.id].qty, process: rows[i.id].process || null,
-          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0, employee: personOf(st) || null })) })),
+          stages: i.techcard ? [] : rows[i.id].stages.map((st) => ({ operation: st.operation, qty: st.qty || 0 })) })),
       })
       toast(tr('Ish boshlandi: {n} ta topshiriq', { n: data.created }))
       onStarted()
@@ -220,7 +206,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   return (
     <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
-      <p className="hint sw-hint">{tr('Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi.')}</p>
+      <p className="hint sw-hint">{tr("Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi. Ish bo'lim ekranida bosqich xodimlariga ko'rinadi — kim boshlasa, o'shaniki bo'ladi.")}</p>
       <div className="sw-list">
         {po.items.map((i) => {
           const r = rows[i.id]
@@ -268,8 +254,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
                         <span className="sw-qty"><NumInput className="cell num" value={st.qty} aria-label={`${op?.name || ''}: ${tr('Miqdor')}`}
                           onChange={(e) => setStage({ qty: e.target.value })} />
                           <span>{tr(op?.unit_display || '')}</span></span>
-                        {ops.data && <StagePerson people={peopleOf(st)} value={personOf(st)} stage={op?.name || ''} need={Number(st.qty) > 0}
-                          onChange={(v) => setStage({ employee: v })} />}
+                        <span className="sw-people muted small">{(op?.people || []).map((x) => x.name).join(', ') || tr("Xodim biriktirilmagan")}</span>
                       </div>
                     )
                   })}
@@ -288,11 +273,10 @@ function ItemsStartModal({ po, onClose, onStarted }) {
       {chosen.length > 0 && later.length > 0 && (
         <p className="hint">{tr('Keyin beriladi')}: <b>{later.map((i) => i.product_name).join(', ')}</b></p>
       )}
-      {unassigned.length > 0 && <p className="small amber">{tr('Ijrochi tanlanmagan')}: <b>{unassigned.join(', ')}</b></p>}
       <div className="form-actions">
         <button className="btn ghost" onClick={onClose}>{tr('Bekor')}</button>
-        <button className="btn success" title={!chosen.length ? tr('Kamida bitta ishga texjarayon tanlang') : unassigned.length ? tr('Har bir bosqichga bitta xodimni tanlang') : ''}
-          disabled={busy || !ops.data || !chosen.length || unassigned.length > 0} onClick={start}>
+        <button className="btn success" title={!chosen.length ? tr('Kamida bitta ishga texjarayon tanlang') : ''}
+          disabled={busy || !ops.data || !chosen.length} onClick={start}>
           <Icon name="check" size={16} /> {tr('Ishni boshlash')} {chosen.length > 0 && `(${chosen.length})`}
         </button>
       </div>

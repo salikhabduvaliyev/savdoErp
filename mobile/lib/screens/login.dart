@@ -51,13 +51,12 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
           children: [
             Row(children: [
-              Container(
-                width: 44, height: 44, alignment: Alignment.center,
-                decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
-                child: const Text('A', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              ),
+              Image.asset('assets/brand/mark.png', width: 48, height: 48),
               const SizedBox(width: 12),
-              const Text('Akfa ERP', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Akfa ERP', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                Text('by Finora Systems', style: TextStyle(fontSize: 12, color: C.muted, letterSpacing: .5)),
+              ]),
             ]),
             const SizedBox(height: 36),
             Text(t('Kirish'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),

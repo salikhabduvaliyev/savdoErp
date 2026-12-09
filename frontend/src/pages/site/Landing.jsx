@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BrandLogo, BrandMark } from '../../components/Brand'
 import { Link } from 'react-router-dom'
 import api from '../../api'
 import Icon from '../../components/Icon'
@@ -197,7 +198,7 @@ export default function Landing() {
     <div className="lp" ref={root}>
       <header className={scrolled ? 'scrolled' : ''}>
         <div className="wrap">
-          <Link className="logo" to="/"><b>F</b><span className="logo-t"><i>FinoraSystems </i>Akfa ERP</span></Link>
+          <Link className="logo" to="/" aria-label="Akfa ERP by Finora Systems"><BrandLogo height={46} /></Link>
           <nav id="lp-nav" className={'lp-nav' + (menu ? ' open' : '')} aria-label="Asosiy" onClick={(e) => e.target.closest('a') && setMenu(false)}>
             <a href="#imkoniyatlar"><span className="mi"><Icon name="sparkles" /></span>Imkoniyatlar</a>
             <a href="#tannarx"><span className="mi"><Icon name="calculator" /></span>Tannarx</a>
@@ -233,7 +234,7 @@ export default function Landing() {
               <div className="pv-bar"><i /><i /><i /><span>Direktor paneli</span></div>
               <div className="pv">
                 <div className="pv-side">
-                  <div className="logo"><b>F</b>Akfa ERP</div>
+                  <div className="logo"><BrandMark size={24} />Akfa ERP</div>
                   {['Dashboard', 'Buyurtmalar', 'Sotuvlar', 'Ishlab chiqarish', 'Ombor', 'Moliya', 'Xodimlar'].map((x, i) => <span key={x} className={i ? '' : 'on'}>{x}</span>)}
                 </div>
                 <div className="pv-main">

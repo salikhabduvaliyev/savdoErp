@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
+import { BrandMark } from './Brand'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import api, { errorText } from '../api'
 import { can, useAuth } from '../auth'
@@ -240,7 +241,7 @@ export default function Layout({ platform = false }) {
     <div className={'shell' + (collapsed ? ' collapsed' : '') + (mobileOpen ? ' mobile-open' : '')}>
       <aside className="sidebar">
         <div className="sb-brand">
-          {company?.logo ? <img src={company.logo} alt="" /> : <span className="sb-logo">{platform ? 'F' : (company?.name || 'F')[0]}</span>}
+          {company?.logo ? <img src={company.logo} alt="" /> : <BrandMark size={32} />}
           <span className="sb-name">{platform ? 'FinoraSystems Akfa ERP · Platforma' : company?.name || 'FinoraSystems Akfa ERP'}</span>
         </div>
         <nav className="sb-nav">

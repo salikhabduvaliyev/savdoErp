@@ -30,3 +30,4 @@ flutter:
   assets:
     - assets/ru.json
     - assets/ru_mobile.json
+    - assets/brand/mark.png

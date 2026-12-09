@@ -2341,5 +2341,7 @@
   "Topshirilgan": "Сдан",
   "Ishlab chiqarilgan": "Произведён",
   "Topshirilgan (sotilgan)": "Сдан (продан)",
-  "{n} kun va kam qoldi": "Осталось {n} дн. и меньше"
+  "{n} kun va kam qoldi": "Осталось {n} дн. и меньше",
+  "Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi. Ish bo'lim ekranida bosqich xodimlariga ko'rinadi — kim boshlasa, o'shaniki bo'ladi.": "Запускаются только отмеченные работы, остальное — позже. Работа видна сотрудникам этапа на экране отдела — кто начнёт, тому она и достанется.",
+  "Xodim biriktirilmagan": "Сотрудник не назначен"
 }

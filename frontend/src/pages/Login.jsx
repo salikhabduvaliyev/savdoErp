@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { BrandMark } from '../components/Brand'
 import { Link, useNavigate } from 'react-router-dom'
 import { errorText } from '../api'
 import { useAuth } from '../auth'
@@ -10,7 +11,7 @@ export function AuthHero() {
   return (
     <div className="hero">
       <Link to="/" title={t("Saytga qaytish")} style={{ fontWeight: 800, fontSize: 18, display: 'flex', alignItems: 'center', gap: 10, color: 'inherit', textDecoration: 'none' }}>
-        <span className="sb-logo">F</span> FinoraSystems Akfa ERP
+        <BrandMark size={34} /> FinoraSystems Akfa ERP
       </Link>
       <div>
         <h1>{t("Buyurtmadan tannarxgacha — bitta tizimda")}</h1>
@@ -30,7 +31,7 @@ export function AuthTop() {
   return (
     <nav className="auth-top" aria-label={t('Sayt')}>
       <Link to="/" className="auth-back"><Icon name="back" size={16} />{t('Saytga qaytish')}</Link>
-      <span className="auth-brand"><span className="sb-logo">F</span> FinoraSystems Akfa ERP</span>
+      <span className="auth-brand"><BrandMark size={26} /> FinoraSystems Akfa ERP</span>
       <span className="auth-links">
         <Link to="/tanishuv"><Icon name="tour" size={16} />{t('Tanishuv')}</Link>
         <Link to="/#narxlar"><Icon name="tags" size={16} />{t('Narxlar')}</Link>

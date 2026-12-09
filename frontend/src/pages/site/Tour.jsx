@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { BrandLogo } from '../../components/Brand'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import PANELS from './tourPanels'
 import { useTitle } from './motion'
@@ -69,7 +70,7 @@ export default function Tour() {
     <div className="tp">
       <header>
         <div className="in">
-          <Link className="logo" to="/"><b>F</b><span className="logo-t"><i>FinoraSystems </i>Akfa ERP</span></Link>
+          <Link className="logo" to="/" aria-label="Akfa ERP by Finora Systems"><BrandLogo height={34} /></Link>
           <span className="sep" />
           <span className="title">Tizim bilan tanishuv</span>
           <div className="right">

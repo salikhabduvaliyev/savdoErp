@@ -2845,8 +2845,8 @@ class ManualTaskLinkTests(Base):
         op = next(o for o in self.api.get("/api/production/operations/").json() if o["id"] == self.op_cut.id)
         self.assertEqual({x["id"] for x in op["people"]}, {self.emp.id, self.emp2.id})  # ishdan ketgani chiqmaydi
         po = self._manual()
-        # bir nechta xodimli bosqichda bitta ijrochi tanlash shart
-        for bad in (self.stranger.id, self.gone.id, "x", 10**9, [self.emp.id, self.emp2.id], None, ""):
+        # ijrochi tanlansa — faqat biriktirilganlardan bittasi
+        for bad in (self.stranger.id, self.gone.id, "x", 10**9, [self.emp.id, self.emp2.id]):
             self.assertEqual(self._start(po, employee=bad).status_code, 400, bad)
         self.assertEqual(self._start(po, "4", employee=self.emp2.id).status_code, 200)
         with tenant_context(self.company):
@@ -2860,6 +2860,41 @@ class ManualTaskLinkTests(Base):
         self.assertEqual(self._start(po, "3", employee=None).status_code, 200)  # xodimsiz bosqich ham boshlanadi
         with tenant_context(self.company):
             self.assertIsNone(self._task(po).executor_id)
+
+    def test_multi_person_stage_goes_to_whoever_starts(self):
+        """Ijrochi tanlanmasa: ish bosqichning hamma xodimiga ko'rinadi; kim boshlasa — o'shaniki, boshqalarga yo'qoladi."""
+        po = self._manual()
+        self.assertEqual(self._start(po, employee=None).status_code, 200)
+        task = self._task(po)
+        self.assertIsNone(task.executor_id)
+        url = f"/api/production/tasks/{task.id}/"
+        with tenant_context(self.company):
+            role = Role.objects.create(code="w8", name="W8", own_department_only=True, permissions={"production": {"view": True, "edit": True}})
+            users = [User.objects.create_user(username=f"ishchi8{n}", password="Parol12345!", company=self.company, role=role,
+                                              department=self.dep) for n in range(2)]
+            for emp, user in zip((self.emp, self.emp2), users):
+                emp.user = user
+                emp.save()
+        a, b = self._api(users[0]), self._api(users[1])
+        self.assertEqual((a.get(url).status_code, b.get(url).status_code), (200, 200))  # ikkalasi ko'radi
+        r = b.post(url + "start/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["executor"], self.emp2.id)
+        self.assertEqual((a.get(url).status_code, b.get(url).status_code), (404, 200))  # endi faqat boshlagan ko'radi
+        self.assertEqual(b.post(url + "complete/", {"qty": "4"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            from apps.hr.models import PieceworkEntry
+
+            self.assertEqual(list(PieceworkEntry.objects.filter(task=task).values_list("employee_id", flat=True)), [self.emp2.id])
+        # rahbar boshqa xodim nomidan yozsa — ish rahbarga o'tmaydi
+        po2 = self._manual()
+        self._start(po2, employee=None)
+        t2 = self._task(po2)
+        self.assertEqual(self.api.post(f"/api/production/tasks/{t2.id}/complete/", {"qty": "1", "employee": self.emp.id}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            t2.refresh_from_db()
+            self.assertEqual(t2.executor_id, self.emp.id)  # rahbar kim nomidan yozsa — ish o'shaniki
+        self.assertEqual((a.get(f"/api/production/tasks/{t2.id}/").status_code, b.get(f"/api/production/tasks/{t2.id}/").status_code), (200, 404))
 
     def test_executor_is_automatic_and_stays_single(self):
         """Tanlangan bitta ijrochi: haq avtomatik shunga; bosqichga yangi xodim qo'shilsa ham o'zgarmaydi; tahrirda almashadi."""

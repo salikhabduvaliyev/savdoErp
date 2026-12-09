@@ -393,7 +393,9 @@ class TechCardViewSet(viewsets.ModelViewSet):
 # =================================================================== ishlab chiqarish buyurtmasi
 
 def _stage_executor(op, raw, required=True):
-    """Bosqichning yagona ijrochisi: faqat biriktirilgan ishlaydigan xodim; bitta bo'lsa — o'zi, bir nechta bo'lsa — tanlash shart."""
+    """Bosqichning yagona ijrochisi: faqat biriktirilgan ishlaydigan xodim; bitta bo'lsa — o'zi.
+    Bir nechta bo'lsa: required=False (ishni boshlash) — tanlanmaydi, ish bo'lim ekranida hammasiga ko'rinadi va
+    birinchi boshlagan xodimga o'tadi (ProductionTaskViewSet._claim); required=True (topshiriqni tahrirlash) — tanlash shart."""
     people = op.people()
     if raw not in (None, ""):
         emp = next((e for e in people if str(e.id) == str(raw)), None)
@@ -719,7 +721,7 @@ class ProductionOrderViewSet(viewsets.ModelViewSet):
                 if op is None:
                     raise serializers.ValidationError({"stages": "Bosqich topilmadi"})
                 st_qty = Decimal(str(st.get("qty") or 0))
-                stages.append((op, st_qty, _stage_executor(op, st.get("employee"), required=st_qty > 0)))
+                stages.append((op, st_qty, _stage_executor(op, st.get("employee"), required=False)))
             rows.append({"item": item, "qty": qty, "stages": stages,
                          "process": TechProcess.objects.filter(pk=r.get("process")).first() if r.get("process") else None})
         allow = bool(d.get("allow_negative")) or SystemSettings.load().production_without_stock
@@ -1177,10 +1179,30 @@ class TaskViewSet(viewsets.ModelViewSet):
         task.refresh_from_db()
         return Response(self.get_serializer(task).data)
 
+    def _claim(self, task):
+        """Ijrochisiz bosqich (bir nechta xodim biriktirilgan): ishni birinchi boshlagan yoki bajarganini yozgan
+        biriktirilgan xodim oladi — u ijrochi bo'ladi, boshqa xodimlarning bo'lim ekranidan ish yo'qoladi."""
+        if task.executor_id:
+            return
+        raw = self.request.data.get("employee")
+        if raw and self.request.user.scope("production.board") != "own":
+            # rahbar biriktirilgan xodim nomidan yozmoqda — ish o'sha xodimga o'tadi (rahbarning o'ziga emas)
+            emp = task.employees.filter(pk=raw, is_active=True).first() if str(raw).isdecimal() else None
+            if emp is not None:
+                task.set_executor(emp)
+            return
+        me = getattr(self.request.user, "employee", None)
+        if task.executor_id or me is None or not me.is_active:
+            return
+        if task.employees.filter(pk=me.pk).exists() or (not task.employees.exists() and task.operation.employees.filter(pk=me.pk).exists()):
+            task.set_executor(me)
+
     @action(detail=True, methods=["post"])
     def start(self, request, pk=None):
         task = self.get_object()
         ok = task.start()
+        if ok:
+            self._claim(task)
         resp = self._done(task)
         if not ok:
             resp.status_code = 409
@@ -1195,6 +1217,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def report(self, request, pk=None):
         task = self.get_object()
+        self._claim(task)
         task.report(request.data.get("done_qty"), request.data.get("defect_qty"), employee=self._employee(task), user=request.user)
         return self._done(task)
 
@@ -1202,6 +1225,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     def complete(self, request, pk=None):
         """Bosqichni bajarish: {qty, defect_qty?, employee?, date?, time?, note?}"""
         task = self.get_object()
+        self._claim(task)
         d = request.data
         services.complete_stage(
             task, Decimal(str(d.get("qty") or 0)), defect_qty=Decimal(str(d.get("defect_qty") or 0)),
@@ -1213,6 +1237,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def finish(self, request, pk=None):
         task = self.get_object()
+        self._claim(task)
         task.finish(employee=self._employee(task), user=request.user)
         return self._done(task)
 

@@ -4,6 +4,7 @@ import { can, canCreate, canEdit, useAuth } from '../../auth'
 import { CustomFieldsManager, useCustomFields } from '../../components/CustomFields'
 import PageSettings, { usePageSettings } from '../../components/PageSettings'
 import { Modal, Stat, useFetch } from '../../components/ui'
+import { ReportCurrencySwitch, useReportCurrency } from '../../currency'
 import { t } from '../../i18n'
 import OrderCalendar from './OrderCalendar'
 import OrderForm from './OrderForm'
@@ -62,7 +63,9 @@ function OrdersMain() {
     columns: [...ORDER_COLUMNS.filter((c) => can(user, 'orders.amount') || !MONEY_COLUMNS.includes(c.key)), ...fields.filter((x) => x.show_in_list).map((x) => ({ key: `x_${x.key}`, label: x.name }))],
     sections: SECTIONS,
   })
-  const summary = useFetch(showMoney && view.show('stats') ? '/finance/summary/' : null, { stamp })
+  // qarzlar — MoySklad kabi bitta saldo, hisobot valyutasida (bugungi kurs)
+  const display = useReportCurrency()
+  const summary = useFetch(showMoney && view.show('stats') ? '/finance/summary/' : null, { stamp, display })
   const refs = useRefs()
 
   const switchView = (v) => {
@@ -83,6 +86,7 @@ function OrdersMain() {
           ))}
         </div>
         <span className="grow" />
+        {showMoney && <ReportCurrencySwitch compact />}
         <PageSettings view={view} extra={<>
           {canEdit(user, 'orders.states') && <button className="link-btn small" onClick={() => setStatesMgr(true)}>{t('Statuslarni boshqarish…')}</button>}
           {canEdit(user, 'settings.fields') && <button className="link-btn small" onClick={() => setFieldsMgr(true)}>{t("Qo'shimcha maydonlar…")}</button>}

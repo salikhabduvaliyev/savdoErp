@@ -135,3 +135,10 @@ def convert(amount, from_cur, to_cur, on_date=None) -> Decimal:
         return amount
     # kross-kurs asosiy valyuta (so'm) orqali
     return amount * get_rate(on_date, from_cur) / get_rate(on_date, to_cur)
+
+
+def consolidate(bag, to, on_date=None) -> Decimal:
+    """Valyutalar bo'yicha summalar ({UZS: .., USD: ..} yoki MoneyBag) — bitta valyutada (on_date kursi; bo'lmasa bugungi).
+    MoySklad kabi: balans hisob valyutasida bitta raqam. Kurs topilmasa — RateNotFound."""
+    items = bag.items() if hasattr(bag, "items") else bag
+    return q2(sum((convert(Decimal(v or 0), c, to, on_date) for c, v in items if Decimal(v or 0)), ZERO))

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, canPost, useAuth } from '../../auth'
 import { Drawer } from '../../components/EntityForm'
-import { Badge, Field, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
+import { Badge, Field, Loading, Modal, ReportMoney, Stat, toast, useFetch } from '../../components/ui'
 import { money, price, qty, todayISO, dateTime } from '../../format'
 import { t as tr } from '../../i18n'
 import SaleForm from './SaleForm'
@@ -13,7 +13,7 @@ import { printReceipt, printWaybill } from '../../components/Print'
 import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
-import { curLabel, CurrencyOptions } from '../../currency'
+import { curLabel, CurrencyOptions, ReportCurrencySwitch } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput, DateTimeInput } from '../../components/Inputs'
 
@@ -259,6 +259,7 @@ function SalesList() {
         {canCreate(user, 'sales') && <button className="btn primary" onClick={() => setForm(true)}><Icon name="plus" size={16} /> {tr("Sotuv")}</button>}
         <button className={'btn' + (showFilter ? ' active' : '')} onClick={() => setShowFilter((x) => !x)}><Icon name="filter" size={15} /> {tr('Filtr')}</button>
         <span className="grow" />
+        <ReportCurrencySwitch compact />
         <div className="psearch" style={{ maxWidth: 320, minWidth: 220 }}>
           <Icon name="search" size={16} className="psearch-ic" />
           <input placeholder={tr("Raqam, mijoz yoki izoh")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
@@ -336,9 +337,9 @@ function SalesList() {
             </tbody>
             <tfoot>
               <tr><td colSpan={5}>{tr("Jami (yakunlanganlar, valyuta bo'yicha)")}</td>
-                <td className="num"><MoneyBag bag={data.totals.total} /></td>
-                <td className="num"><MoneyBag bag={data.totals.paid} /></td>
-                <td className="num"><MoneyBag bag={data.totals.debt} /></td><td colSpan={2} /></tr>
+                <td className="num"><ReportMoney bag={data.totals.total} /></td>
+                <td className="num"><ReportMoney bag={data.totals.paid} /></td>
+                <td className="num"><ReportMoney bag={data.totals.debt} /></td><td colSpan={2} /></tr>
             </tfoot>
           </table>
         )}

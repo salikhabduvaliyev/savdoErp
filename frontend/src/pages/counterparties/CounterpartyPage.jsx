@@ -1,3 +1,4 @@
+import ReconciliationAct from '../../components/ReconciliationAct'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
@@ -6,6 +7,7 @@ import { CustomFieldInputs, useCustomFields } from '../../components/CustomField
 import { Badge, Loading, Stat, toast, useFetch } from '../../components/ui'
 import { money, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
+import { useReportCurrency } from '../../currency'
 import { GuardBox } from '../../components/LeaveGuard'
 import Icon from '../../components/Icon'
 
@@ -183,10 +185,14 @@ export default function CounterpartyPage() {
   const statuses = useFetch('/crm/statuses/')
   const pts = useFetch('/warehouse/price-types/')
   const users = useFetch('/auth/users-lookup/')
-  const debts = useFetch(isNew || !can(user, 'counterparties.balance') ? null : '/crm/counterparties/', { with_debt: 1, search: '' })
+  const display = useReportCurrency()
+  const debts = useFetch(isNew || !can(user, 'counterparties.balance') ? null : '/crm/counterparties/', { with_debt: 1, search: '', display })
   const fields = useCustomFields('counterparty')
   const [v, setV] = useState(isNew ? { ...EMPTY } : null)
-  const tabs = [['events', t("Hodisalar")], ['docs', t("Hujjatlar")], ['stats', t("Ko'rsatkichlar")]].filter(([k]) => can(user, `counterparties.${k}`))
+  const tabs = [
+    ...[['events', t("Hodisalar")], ['docs', t("Hujjatlar")], ['stats', t("Ko'rsatkichlar")]].filter(([k]) => can(user, `counterparties.${k}`)),
+    ...(can(user, ['counterparties.balance', 'finance.settlements']) ? [['act', t('Akt-sverka')]] : []),
+  ]
   const [tab, setTab] = useState(tabs[0]?.[0])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -304,6 +310,7 @@ export default function CounterpartyPage() {
               </div>
               {tab === 'events' && <Notes cpId={id} notes={card.data.notes} user={user} onAdded={() => setStamp((s) => s + 1)} />}
               {tab === 'docs' && <Documents card={card.data} />}
+              {tab === 'act' && <ReconciliationAct counterparty={id} name={v.name} />}
               {tab === 'stats' && (
                 <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
                   {can(user, 'counterparties.balance') && <Stat label={t('Bizga qarzi (debitor)')} bag={myDebt?.receivable} />}

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { can, useAuth, canDo } from '../../auth'
 import { Link } from 'react-router-dom'
-import { Loading, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
+import { Loading, ReportMoney, Stat, toast, useFetch } from '../../components/ui'
 import { date, money, monthLabel, periodRange } from '../../format'
 import TransactionForm from './TransactionForm'
 import Payments from './Payments'
 import { Adjustments, Settlements } from './Settlements'
 import { t as tr } from '../../i18n'
-import { CurrencyOptions, curLabel, baseCurrency } from '../../currency'
+import { CurrencyOptions, curLabel, baseCurrency, ReportCurrencySwitch } from '../../currency'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { PeriodField } from '../../components/Controls'
@@ -107,6 +107,7 @@ function CashFlow() {
               <button type="button" className={group === 'month' ? 'active' : ''} onClick={() => setGroup('month')}>{tr('Oylik')}</button>
             </div>
           </label>
+          <label>{tr('Valyuta')}<ReportCurrencySwitch /></label>
         </div>
       </div>
       {!data ? <Loading error={error} /> : (
@@ -114,21 +115,21 @@ function CashFlow() {
           <table className="t">
             <thead><tr><th>{group === 'month' ? tr('Oy') : tr('Sana')}</th><th className="num">{tr('Kirim')}</th><th className="num">{tr('Chiqim')}</th><th className="num">{tr('Sof oqim')}</th><th className="num">{tr('Qoldiq')}</th></tr></thead>
             <tbody>
-              <tr className="muted"><td>{tr('Davr boshidagi qoldiq')} ({date(data.date_from)})</td><td /><td /><td /><td className="num bold"><MoneyBag bag={data.opening} /></td></tr>
+              <tr className="muted"><td>{tr('Davr boshidagi qoldiq')} ({date(data.date_from)})</td><td /><td /><td /><td className="num bold"><ReportMoney bag={data.opening} /></td></tr>
               {data.rows.map((r) => (
                 <tr key={r.key} className={idle(r) ? 'cf-idle' : undefined}>
                   <td>{label(r)}</td>
-                  <td className="num green"><MoneyBag bag={r.in} /></td>
-                  <td className="num red"><MoneyBag bag={r.out} /></td>
-                  <td className="num bold"><MoneyBag bag={r.net} /></td>
-                  <td className="num"><MoneyBag bag={r.balance} /></td>
+                  <td className="num green"><ReportMoney bag={r.in} /></td>
+                  <td className="num red"><ReportMoney bag={r.out} /></td>
+                  <td className="num bold"><ReportMoney bag={r.net} /></td>
+                  <td className="num"><ReportMoney bag={r.balance} /></td>
                 </tr>
               ))}
               {!data.rows.length && <tr><td colSpan={5} className="empty">{tr("Davrda pul harakati yo'q")}</td></tr>}
             </tbody>
             <tfoot>
-              <tr><td>{tr('Jami davr uchun')}</td><td className="num green"><MoneyBag bag={data.totals.in} /></td><td className="num red"><MoneyBag bag={data.totals.out} /></td>
-                <td className="num"><MoneyBag bag={data.totals.net} /></td><td className="num"><MoneyBag bag={data.closing} /></td></tr>
+              <tr><td>{tr('Jami davr uchun')}</td><td className="num green"><ReportMoney bag={data.totals.in} /></td><td className="num red"><ReportMoney bag={data.totals.out} /></td>
+                <td className="num"><ReportMoney bag={data.totals.net} /></td><td className="num"><ReportMoney bag={data.closing} /></td></tr>
             </tfoot>
           </table>
         </div>

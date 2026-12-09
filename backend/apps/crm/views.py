@@ -88,9 +88,18 @@ def net_balances():
     return net
 
 
-def split_balance(bal):
-    """(balans, bizga qarzi, bizning qarzimiz) — har biri {valyuta: "summa"}."""
-    curs = ["UZS", "USD", *sorted(set(bal) - {"UZS", "USD"})]
+def split_balance(bal, display=None):
+    """(balans, bizga qarzi, bizning qarzimiz) — har biri {valyuta: "summa"}.
+    display berilsa (MoySklad kabi) — barcha valyutalar bugungi kurs bo'yicha shu valyutada bitta saldo:
+    12 000 so'm qarz va $1 avans (1$ = 12 000) → 0, ya'ni ham "qarzi", ham "bizning qarz" emas."""
+    if display:
+        from apps.core.money import RateNotFound, consolidate
+
+        try:
+            bal = {display: consolidate(bal, display)}
+        except RateNotFound:
+            display = None
+    curs = [display] if display else ["UZS", "USD", *sorted(set(bal) - {"UZS", "USD"})]
     zero = Decimal(0)
     return tuple({c: f"{f(bal.get(c, zero)):.2f}" for c in curs}
                  for f in (lambda x: x, lambda x: max(-x, zero), lambda x: max(x, zero)))
@@ -134,17 +143,21 @@ class CounterpartyViewSet(ImportExportMixin, viewsets.ModelViewSet):
             # Sof balans (o'zaro hisob-kitob): kontragent ham mijoz, ham yetkazuvchi bo'lsa — qarzlar bir-biridan ayriladi.
             # Manfiy — u bizga qarzdor (receivable), musbat — biz unga qarzdormiz (payable).
             net = net_balances()
+            disp = (request.query_params.get("display") or "").upper().strip() or None
             for r in rows:
-                r["balance"], r["receivable"], r["payable"] = split_balance(net.get(r["id"], {}))
+                r["balance"], r["receivable"], r["payable"] = split_balance(net.get(r["id"], {}), disp)
         return Response(rows)
 
     def export_rows(self):
         """Ro'yxatdagi filtrlar (?debt=1 — faqat qarzi borlar), qarzlari bilan."""
         if not sees(self.request, "counterparties.balance"):
             return super().export_rows()
+        from apps.core.currency import company_base_currency
+
         net, rows = net_balances(), []
+        disp = (self.request.query_params.get("display") or "").upper().strip() or company_base_currency()
         for o in super().export_rows():
-            _bal, o._receivable, o._payable = split_balance(net.get(o.pk, {}))
+            _bal, o._receivable, o._payable = split_balance(net.get(o.pk, {}), disp)
             if self.request.query_params.get("debt") != "1" or any(float(v) for v in [*o._receivable.values(), *o._payable.values()]):
                 rows.append(o)
         return rows

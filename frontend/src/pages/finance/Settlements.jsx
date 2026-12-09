@@ -8,26 +8,29 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { NumInput, DateTimeInput } from '../../components/Inputs'
 import PartyPicker from '../../components/PartyPicker'
 import { Field, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
-import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
-import { date, money, dateTime, periodRange, todayISO } from '../../format'
+import { CurrencyOptions, ReportCurrencySwitch, baseCurrency, curLabel, rateNote, useReportCurrency } from '../../currency'
+import { money, dateTime, periodRange, todayISO } from '../../format'
 import { t } from '../../i18n'
-
-
+import ReconciliationAct from '../../components/ReconciliationAct'
 
 const Sum = ({ v, c }) => {
   const n = Number(v)
   return n ? <span className={n < 0 ? 'red' : ''}>{money(n, c)}</span> : <span className="muted">0</span>
 }
 
-/* ------------------------------------------------------------ Vzaimoraschyotlar */
+/* ------------------------------------------------------------ Vzaimoraschyotlar
+   MoySklad kabi: har kontragentga bitta qator, bitta valyutada (hisobot valyutasi — standart holatda kompaniyaning asosiy valyutasi).
+   Boshqa valyutadagi hujjatlar bugungi kurs bo'yicha o'giriladi: 12 000 so'm + $1 qarz (1$ = 12 000) → 24 000 so'm yoki $2. */
 export function Settlements() {
-  const [f, setF] = useState(() => ({ ...periodRange('month'), group: '', currency: '', search: '', show_zero: false }))
+  const [f, setF] = useState(() => ({ ...periodRange('month'), group: '', search: '', show_zero: false }))
   const [sel, setSel] = useState(null)
+  const display = useReportCurrency()
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const groups = useFetch('/crm/groups/')
-  const params = Object.fromEntries(Object.entries({ ...f, show_zero: f.show_zero ? 1 : '' }).filter(([, v]) => v !== '' && v != null))
+  const params = Object.fromEntries(Object.entries({ ...f, display, show_zero: f.show_zero ? 1 : '' }).filter(([, v]) => v !== '' && v != null))
   const { data, error } = useFetch('/finance/settlements/', params)
-  const { rows, pager } = usePager(data?.rows, 50, JSON.stringify(f))
+  const { rows, pager } = usePager(data?.rows, 50, JSON.stringify(params))
+  const cur = data?.display || display
   return (
     <>
       <div className="filter-panel card">
@@ -41,41 +44,39 @@ export function Settlements() {
               {(groups.data?.results || groups.data || []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>
-          <label>{t('Valyuta')}
-            <select value={f.currency} onChange={(e) => set('currency', e.target.value)}>
-              <option value="">{t('Hammasi')}</option>
-              <CurrencyOptions />
-            </select>
-          </label>
           <label>{t('Qidiruv')}<input value={f.search} placeholder={t('Kontragent nomi yoki telefon')} onChange={(e) => set('search', e.target.value)} /></label>
+          <label>{t('Hisobot valyutasi')}<ReportCurrencySwitch /></label>
           <label className="check turn-moved"><input type="checkbox" checked={f.show_zero} onChange={(e) => set('show_zero', e.target.checked)} /> {t("Nol qoldiqlilarni ham ko'rsatish")}</label>
         </div>
       </div>
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>{t('Kontragent')}</th><th>{t('Valyuta')}</th><th className="num">{t("Boshlang'ich qoldiq")}</th><th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th className="num">{t('Oxirgi qoldiq')}</th></tr></thead>
+            <thead><tr><th>{t('Kontragent')}</th><th className="num">{t("Boshlang'ich qoldiq")}</th><th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th className="num">{t('Oxirgi qoldiq')}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={`${r.counterparty}:${r.currency}`} className="clickable" onClick={() => setSel(r)}>
+                <tr key={r.counterparty} className="clickable" onClick={() => setSel(r)}>
                   <td>{r.name}</td>
-                  <td className="muted">{curLabel(r.currency)}</td>
-                  <td className="num"><Sum v={r.opening} c={r.currency} /></td>
-                  <td className="num green">{Number(r.income) ? money(r.income, r.currency) : <span className="muted">0</span>}</td>
-                  <td className="num">{Number(r.outcome) ? money(r.outcome, r.currency) : <span className="muted">0</span>}</td>
-                  <td className="num bold"><Sum v={r.closing} c={r.currency} /></td>
+                  <td className="num"><Sum v={r.opening} c={cur} /></td>
+                  <td className="num green">{Number(r.income) ? money(r.income, cur) : <span className="muted">0</span>}</td>
+                  <td className="num">{Number(r.outcome) ? money(r.outcome, cur) : <span className="muted">0</span>}</td>
+                  <td className="num bold"><Sum v={r.closing} c={cur} /></td>
                 </tr>
               ))}
-              {!data.rows.length && <tr><td colSpan={6} className="empty">{t("Davrda hisob-kitob yo'q")}</td></tr>}
+              {!data.rows.length && <tr><td colSpan={5} className="empty">{t("Davrda hisob-kitob yo'q")}</td></tr>}
             </tbody>
             {data.rows.length > 0 && (
-              <tfoot><tr><td colSpan={2}>{t('Jami')}</td>
+              <tfoot><tr><td>{t('Jami')}</td>
                 <td className="num"><MoneyBag bag={data.totals.opening} /></td><td className="num"><MoneyBag bag={data.totals.income} /></td>
                 <td className="num"><MoneyBag bag={data.totals.outcome} /></td><td className="num"><MoneyBag bag={data.totals.closing} /></td></tr></tfoot>
             )}
           </table>
           {pager}
-          <p className="hint" style={{ padding: '0 12px 10px' }}>{t("Kirim — kontragentdan bizga (uning to'lovlari, yetkazgan tovari); chiqim — bizdan unga (sotuv, bizning to'lovlarimiz). Manfiy qoldiq — kontragent bizga qarzdor, musbat — biz unga qarzdormiz. Qatorni bosing — hujjatlar (akt-sverka).")}</p>
+          <p className="hint" style={{ padding: '0 12px 10px' }}>
+            {t("Barcha summalar {c}da: boshqa valyutadagi hujjatlar bugungi kurs bo'yicha o'girilgan", { c: curLabel(cur) })}
+            {rateNote() ? ` (${rateNote()})` : ''}.
+            {' '}{t("Manfiy qoldiq — kontragent bizga qarzdor, musbat — biz unga qarzdormiz. Qatorni bosing — akt-sverka.")}
+          </p>
         </div>
       )}
       {sel && <Statement row={sel} period={f} onClose={() => setSel(null)} />}
@@ -84,44 +85,23 @@ export function Settlements() {
 }
 
 function Statement({ row, period, onClose }) {
-  const { data, error } = useFetch('/finance/settlements/statement/', { counterparty: row.counterparty, currency: row.currency, date_from: period.date_from, date_to: period.date_to })
   useEffect(() => {
     const h = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
-  const c = row.currency
   return (
     <div className="drawer-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="drawer turn-drawer">
+      <aside className="drawer turn-drawer act-drawer">
         <div className="modal-head">
           <div>
             <h2 style={{ margin: 0 }}>{row.name}</h2>
-            <div className="muted small">{t('Akt-sverka')} · {curLabel(c)} · {date(period.date_from)} — {date(period.date_to)}</div>
+            <div className="muted small">{t('Akt-sverka')}</div>
           </div>
           <button className="x" onClick={onClose} aria-label={t('Yopish')}><Icon name="close" size={18} /></button>
         </div>
-        {!data ? <Loading error={error} /> : (
-          <div className="table-wrap">
-            <table className="t">
-              <thead><tr><th>{t('Sana')}</th><th>{t('Hujjat')}</th><th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th className="num">{t('Qoldiq')}</th></tr></thead>
-              <tbody>
-                <tr className="muted"><td>{date(period.date_from)}</td><td>{t("Boshlang'ich qoldiq")}</td><td /><td /><td className="num"><Sum v={data.opening[c] || 0} c={c} /></td></tr>
-                {data.rows.map((r, i) => (
-                  <tr key={i}>
-                    <td className="small dt-cell">{dateTime(r.date, r.time)}</td>
-                    <td>{t(r.label.split(' №')[0])}{r.label.includes(' №') ? ` №${r.label.split(' №')[1]}` : ''}</td>
-                    <td className="num green">{Number(r.income) ? money(r.income, c) : ''}</td>
-                    <td className="num">{Number(r.outcome) ? money(r.outcome, c) : ''}</td>
-                    <td className="num bold"><Sum v={r.balance} c={c} /></td>
-                  </tr>
-                ))}
-                {!data.rows.length && <tr><td colSpan={5} className="empty">{t("Davrda hujjat yo'q")}</td></tr>}
-              </tbody>
-              <tfoot><tr><td colSpan={4}>{t('Oxirgi qoldiq')}</td><td className="num"><Sum v={data.closing[c] || data.opening[c] || 0} c={c} /></td></tr></tfoot>
-            </table>
-          </div>
-        )}
+        <ReconciliationAct counterparty={row.counterparty} name={row.name}
+          initialPeriod={{ date_from: period.date_from, date_to: period.date_to }} />
       </aside>
     </div>
   )

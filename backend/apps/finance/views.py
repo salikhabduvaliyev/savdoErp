@@ -339,9 +339,19 @@ def summary(request):
     """Moliya bosh sahifasi + buyurtmalar ro'yxati tepasidagi 3 kartochka."""
     return Response({
         "balances": services.balances(request.user.account_ids()),
-        "client_debts": services.client_debts()["total"],
-        "supplier_debts": services.supplier_debts()["total"],
+        **_debts(request),
     })
+
+
+def _debts(request):
+    """Debitor/kreditor: ?display=UZS|USD — o'zaro hisob-kitob balansidan bitta valyutada; berilmasa — eski (valyuta bo'yicha)."""
+    d = _display(request.query_params)
+    if not d:
+        return {"client_debts": services.client_debts()["total"], "supplier_debts": services.supplier_debts()["total"]}
+    from .settlements import party_debts
+
+    pd = party_debts(d)
+    return {"client_debts": pd["clients"]["total"], "supplier_debts": pd["suppliers"]["total"], "display": d, "rates": pd["rates"]}
 
 
 @api_view(["GET"])
@@ -385,7 +395,7 @@ def settlements_view(request):
     p = request.query_params
     return Response(settlements(df, dt, counterparty=p.get("counterparty") or None, group=p.get("group") or None,
                                 currency=p.get("currency") or None, show_zero=p.get("show_zero") in ("1", "true"),
-                                search=(p.get("search") or "").strip() or None))
+                                search=(p.get("search") or "").strip() or None, display=_display(p)))
 
 
 @api_view(["GET"])
@@ -405,19 +415,20 @@ def settlement_balance(request):
     bal = balance(cp)
     base = company_base_currency()
     want = (request.query_params.get("currency") or "").upper() or base
+    disp = _display(request.query_params)
     # jami: barcha valyutalardagi qoldiq bugungi kurs bo'yicha bitta valyutaga (asosiy va hujjat/kassa valyutasi)
     try:
         total_base = sum((convert(Decimal(v), c, base) for c, v in bal.items()), Decimal("0"))
         totals = {base: str(q2(total_base))}
-        if want != base:
-            totals[want] = str(q2(convert(total_base, base, want)))
+        for c in {want, disp} - {base, None}:
+            totals[c] = str(q2(convert(total_base, base, c)))
     except RateNotFound:
         totals = None
-    return Response({"counterparty": int(cp), "balance": bal, "totals": totals, "base": base, "currency": want})
+    return Response({"counterparty": int(cp), "balance": bal, "totals": totals, "base": base, "currency": want, "display": disp or base})
 
 
 @api_view(["GET"])
-@permission_classes([module_perm("finance.settlements")])
+@permission_classes([module_perm(("finance.settlements", "counterparties.balance"))])
 def settlement_statement(request):
     """Akt-sverka: kontragent bo'yicha davrdagi hujjatlar va qoldiq."""
     from .settlements import statement
@@ -426,7 +437,21 @@ def settlement_statement(request):
     cp = request.query_params.get("counterparty")
     if not cp:
         raise serializers.ValidationError({"counterparty": "Kontragentni tanlang"})
-    return Response(statement(cp, df, dt, currency=request.query_params.get("currency") or None))
+    return Response(statement(cp, df, dt, currency=request.query_params.get("currency") or None, display=_display(request.query_params)))
+
+
+def _display(params):
+    """?display=UZS|USD — umumiy balans shu valyutada (kurs yo'q bo'lsa — tushunarli xato)."""
+    d = (params.get("display") or "").upper().strip()
+    if not d:
+        return None
+    from apps.core.money import RateNotFound, get_rate
+
+    try:
+        get_rate(None, d)
+    except RateNotFound as e:
+        raise serializers.ValidationError({"display": str(e)})
+    return d
 
 
 class AdjustmentSerializer(serializers.ModelSerializer):

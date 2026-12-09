@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canEdit, useAuth } from '../../auth'
-import { Loading, MoneyBag, Progress, toast, useFetch } from '../../components/ui'
+import { Loading, ReportMoney, Progress, toast, useFetch } from '../../components/ui'
 import { money, shortDate } from '../../format'
 import { t } from '../../i18n'
 
@@ -52,7 +52,7 @@ export default function OrderKanban({ stamp }) {
             <div className="kcol-head" style={{ borderTop: `3px solid ${col.color}` }}>
               <h3>{t(col.label)}</h3>
               <div className="sub">
-                {col.count} ta{seeMoney && col.count > 0 && <> · <MoneyBag bag={col.total} inline /></>}
+                {col.count} ta{seeMoney && col.count > 0 && <> · <ReportMoney bag={col.total} inline /></>}
               </div>
             </div>
             {col.cards.map((o) => (

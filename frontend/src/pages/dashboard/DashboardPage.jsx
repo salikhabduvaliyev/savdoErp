@@ -5,7 +5,7 @@ import { MONTHS, money, monthStartISO, pct, todayISO } from '../../format'
 import { ProductionDashboard } from '../production/Board'
 import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
-import { curLabel, baseCurrency } from '../../currency'
+import { ReportCurrencySwitch, curLabel, baseCurrency, useReportCurrency } from '../../currency'
 
 const PERIODS = {
   month: () => ({ date_from: monthStartISO(), date_to: todayISO() }),
@@ -41,7 +41,9 @@ function Chart({ months, currency, showProfit }) {
 function Director() {
   const [period, setPeriod] = useState('year')
   const [cur, setCur] = useState(baseCurrency)
-  const { data, error } = useFetch('/dashboard/director/', PERIODS[period]())
+  // qarzlar (debitor/kreditor) — MoySklad kabi bitta saldo, hisobot valyutasida (bugungi kurs)
+  const display = useReportCurrency()
+  const { data, error } = useFetch('/dashboard/director/', { ...PERIODS[period](), display })
   if (!data) return <Loading error={error} />
   const money_ = !data.money_hidden // Rollar → Dashboard → Kassa qoldig'i va qarzlar
   const full = !data.restricted // foyda va tannarx faqat rahbarga (Rollar → Foyda)
@@ -50,6 +52,7 @@ function Director() {
       <div className="page-head">
         <h1>{t("Direktor dashboardi")}</h1>
         <span className="grow" />
+        {!data.money_hidden && <ReportCurrencySwitch compact />}
         <div className="segmented">
           {[['month', t("Oy")], ['quarter', t("Chorak")], ['year', t("Yil")]].map(([k, l]) => (
             <button key={k} className={period === k ? 'active' : ''} onClick={() => setPeriod(k)}>{l}</button>

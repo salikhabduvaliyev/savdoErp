@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, X } from 'lucide-react'
 import api, { errorText } from '../api'
 import { money } from '../format'
+import { bagTo, useReportCurrency } from '../currency'
 import { useLeaveGuard } from './LeaveGuard'
 import { t } from '../i18n'
 
@@ -46,9 +47,16 @@ function bagKeys(bag) {
   return ['UZS', 'USD', ...Object.keys(bag || {}).filter((c) => c !== 'UZS' && c !== 'USD').sort()]
 }
 
-/** Valyuta bo'yicha alohida summa: {UZS, USD} — har biri o'z qatorida. Nol bo'lsa ko'rsatilmaydi. */
-export function MoneyBag({ bag, showZero = false, inline = false }) {
+/** Valyuta bo'yicha alohida summa: {UZS, USD} — har biri o'z qatorida. Nol bo'lsa ko'rsatilmaydi.
+ *  to="UZS" — bitta summa shu valyutada (bugungi kurs; MoySklad kabi), sichqoncha ustida — valyuta bo'yicha tarkibi. */
+export function MoneyBag({ bag, showZero = false, inline = false, to }) {
   if (!bag) return <span className="muted">—</span>
+  const one = to ? bagTo(bag, to) : null
+  if (one !== null) {
+    const parts = Object.entries(bag).filter(([c, v]) => Number(v) && c !== to)
+    const hint = parts.length ? Object.entries(bag).filter(([, v]) => Number(v)).map(([c, v]) => money(v, c)).join(' + ') : undefined
+    return <span title={hint} className={parts.length ? 'conv' : undefined}>{one ? money(one, to) : <span className="muted">0</span>}</span>
+  }
   const parts = bagKeys(bag)
     .filter((c) => showZero ? ['UZS', 'USD'].includes(c) || Number(bag[c] || 0) !== 0 : Number(bag[c] || 0) !== 0)
     .map((c) => (
@@ -61,7 +69,15 @@ export function MoneyBag({ bag, showZero = false, inline = false }) {
   return <>{parts}</>
 }
 
-export function Stat({ label, bag, value, sub, valueClass }) {
+/** Jami (bir nechta valyutadagi summa) — hisobot valyutasida bitta raqam (bugungi kurs); tanlov hamma sahifada bir xil. */
+export function ReportMoney({ bag, inline = false }) {
+  const to = useReportCurrency()
+  return <MoneyBag bag={bag} inline={inline} to={to} />
+}
+
+export function Stat({ label, bag: rawBag, value, sub, valueClass, to }) {
+  const one = to && rawBag ? bagTo(rawBag, to) : null
+  const bag = one !== null ? { [to]: one } : rawBag
   return (
     <div className="card stat">
       <div className="label">{t(label)}</div>
@@ -70,7 +86,7 @@ export function Stat({ label, bag, value, sub, valueClass }) {
           {/* nol valyuta qatori ko'rsatilmaydi ("Qarz $ 0,00" shovqin); hammasi nol bo'lsa — bitta "0 so'm" */}
           {(() => {
             const cs = ['UZS', 'USD', ...bagKeys(bag).filter((c) => c !== 'UZS' && c !== 'USD')].filter((c) => Number(bag[c] || 0) !== 0)
-            return (cs.length ? cs : ['UZS']).map((c, i) => <div key={c} className={'value' + (i ? ' usd' : '')}>{money(bag[c], c)}</div>)
+            return (cs.length ? cs : [to || 'UZS']).map((c, i) => <div key={c} className={'value' + (i ? ' usd' : '')}>{money(bag[c], c)}</div>)
           })()}
         </>
       ) : (

@@ -125,3 +125,70 @@ export function useDocRates(day, onRates) {
   }, [day])
   return rates
 }
+
+/* ---------------------------------------------------------------- Hisobot valyutasi
+   MoySklad kabi: balans va jamilar bitta valyutada — standart holatda kompaniyaning asosiy (hisob) valyutasi.
+   Boshqa valyutadagi summalar bugungi kurs bo'yicha shu valyutaga o'giriladi (12 000 so'm + $1, 1$ = 12 000 → 24 000 so'm yoki $2).
+   Foydalanuvchi tanlovi (so'm | $) eslab qolinadi va hamma sahifada bir xil. */
+const REPORT_KEY = 'erp.report.cur'
+const reportSubs = new Set()
+let reportCur = null
+try { reportCur = localStorage.getItem(REPORT_KEY) } catch { /* ignore */ }
+
+export function reportCurrency() {
+  const active = list.filter((c) => c.is_active).map((c) => c.code)
+  return reportCur && active.includes(reportCur) ? reportCur : baseCurrency()
+}
+
+export function setReportCurrency(code) {
+  reportCur = code
+  try { localStorage.setItem(REPORT_KEY, code) } catch { /* ignore */ }
+  reportSubs.forEach((f) => f(code))
+}
+
+/** Joriy hisobot valyutasi (o'zgarsa — hamma joy yangilanadi). */
+export function useReportCurrency() {
+  useCurrencies()
+  const [, force] = useState(0)
+  useEffect(() => {
+    const f = () => force((x) => x + 1)
+    reportSubs.add(f)
+    return () => reportSubs.delete(f)
+  }, [])
+  return reportCurrency()
+}
+
+/** Bir nechta valyutadagi summa (bag) → bitta valyutada (bugungi kurs). Kurs kiritilmagan bo'lsa — null. */
+export function bagTo(bag, to) {
+  let sum = 0
+  for (const [c, v] of Object.entries(bag || {})) {
+    const n = Number(v || 0)
+    if (!n) continue
+    const x = c === to ? n : convertPrice(n, c, to)
+    if (x === null) return null
+    sum += x
+  }
+  return roundTo(sum, 2)
+}
+
+/** "1 $ = 12 600 so'm" — faol valyutalarning bugungi kursi (izoh uchun). */
+export function rateNote() {
+  return list.filter((c) => c.is_active && c.code !== 'UZS' && rateOf(c.code))
+    .map((c) => `1 ${curLabel(c.code)} = ${Math.round(rateOf(c.code)).toLocaleString('ru-RU')} ${curLabel('UZS')}`).join(', ')
+}
+
+/** Hisobot valyutasini tanlash (so'm | $ …): hamma sahifada bir xil. */
+export function ReportCurrencySwitch({ compact = false }) {
+  const cur = useReportCurrency()
+  const cs = useCurrencies()
+  if (cs.length < 2) return null
+  return (
+    <div className={'segmented report-cur' + (compact ? ' sm' : '')} role="group" aria-label={t('Hisobot valyutasi')}
+      title={t("Barcha summalar bugungi kurs bo'yicha shu valyutada")}>
+      {cs.map((c) => (
+        <button key={c.code} type="button" className={c.code === cur ? 'active' : ''} aria-pressed={c.code === cur}
+          onClick={() => setReportCurrency(c.code)}>{curLabel(c.code)}</button>
+      ))}
+    </div>
+  )
+}

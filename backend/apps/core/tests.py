@@ -3746,6 +3746,40 @@ class DocumentTimeTests(Base):
         st = self.api.get("/api/finance/settlements/statement/", {"counterparty": self.client_obj.id, "currency": "UZS"}).json()
         self.assertEqual([(x["time"], x["balance"]) for x in st["rows"]], [("06:10:00", "200.00"), ("07:30:00", "-300.00")])
 
+    def test_settlements_consolidated_in_both_currencies(self):
+        """12 000 so'm va $1 qarz (1$ = 12 000) — umumiy balans: 24 000 so'm yoki $2; akt-sverkada oborotlar."""
+        ExchangeRate.objects.create(currency="USD", date=T, usd_uzs=D("12000"))
+        for amount, cur in (("-12000", "UZS"), ("-1", "USD")):
+            r = self.api.post("/api/finance/adjustments/", {"kind": "counterparty", "counterparty": self.client_obj.id, "amount": amount,
+                                                            "currency": cur, "date": T.isoformat()}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+        q = {"date_from": T.isoformat(), "date_to": T.isoformat(), "search": self.client_obj.name}
+        sep = self.api.get("/api/finance/settlements/", q).json()["rows"]  # eski rejim: valyuta bo'yicha alohida
+        mine = {r["currency"]: D(r["closing"]) for r in sep if r["counterparty"] == self.client_obj.id}
+        uzs_total = mine.get("UZS", D(0)) + mine.get("USD", D(0)) * 12000
+        for disp, want in (("UZS", uzs_total), ("USD", uzs_total / 12000)):
+            d = self.api.get("/api/finance/settlements/", {**q, "display": disp}).json()
+            rows = [r for r in d["rows"] if r["counterparty"] == self.client_obj.id]
+            self.assertEqual([r["currency"] for r in rows], [disp])  # bitta qator — bitta balans
+            self.assertAlmostEqual(D(rows[0]["closing"]), want, delta=D("0.05"))
+            r0 = rows[0]
+            self.assertEqual(D(r0["opening"]) + D(r0["income"]) - D(r0["outcome"]), D(r0["closing"]))
+        self.assertEqual(d["rates"]["USD"], "12000.0000")
+        # akt-sverka — bitta, asosiy valyutada; $ hujjat so'mga o'giriladi, asl summasi ham qatorda
+        st = self.api.get("/api/finance/settlements/statement/", {"counterparty": self.client_obj.id, "display": "UZS",
+                                                                 "date_from": T.isoformat(), "date_to": T.isoformat()}).json()
+        self.assertEqual(list(st["closing"]), ["UZS"])
+        self.assertEqual(D(st["closing"]["UZS"]), uzs_total)
+        self.assertEqual(D(st["opening"].get("UZS", "0")) + D(st["income"]["UZS"]) - D(st["outcome"]["UZS"]), uzs_total)
+        usd_row = next(r for r in st["rows"] if r.get("orig"))
+        self.assertEqual((usd_row["orig"]["currency"], usd_row["orig"]["outcome"], usd_row["outcome"]), ("USD", "1.00", "12000.00"))
+        # kontragentlar ro'yxati va bosh sahifa qarzlari — o'sha bitta saldo
+        cp = next(r for r in self.api.get("/api/crm/counterparties/", {"with_debt": 1, "display": "UZS"}).json() if r["id"] == self.client_obj.id)
+        self.assertEqual((D(cp["receivable"]["UZS"]), list(cp["receivable"])), (-uzs_total, ["UZS"]))
+        sm = self.api.get("/api/finance/summary/", {"display": "UZS"}).json()
+        self.assertGreaterEqual(D(sm["client_debts"]["UZS"]), -uzs_total)
+        self.assertEqual(list(sm["client_debts"]), ["UZS"])
+
     def test_stage_completion_time(self):
         from apps.hr.models import Employee, PieceworkEntry
         from apps.hr.services import payroll_works

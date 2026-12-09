@@ -48,7 +48,21 @@ def _base_sum(bag, base):
     return total
 
 
-def _boss_extras(date_from, date_to, account_ids, facts):
+def _party_debts(request):
+    """Debitor/kreditor — o'zaro hisob-kitob balansidan, bitta valyutada (?display, standart — asosiy valyuta, bugungi kurs).
+    Kurs kiritilmagan bo'lsa — eski hisob (valyuta bo'yicha alohida)."""
+    from apps.core.money import RateNotFound
+    from apps.finance import services as fin
+    from apps.finance.settlements import party_debts
+
+    try:
+        return party_debts((request.query_params.get("display") or "").upper().strip() or None)
+    except RateNotFound:
+        cd, sd = fin.client_debts(), fin.supplier_debts()
+        return {"display": None, "rates": {}, "clients": cd, "suppliers": sd}
+
+
+def _boss_extras(date_from, date_to, account_ids, facts, pd=None):
     """Rahbar uchun: eng ko'p sotilgan 5 tovar, eng katta 5 qarzdor, bizning 5 kreditor, kassa, sotuvlar soni."""
     from apps.core.currency import company_base_currency
     from apps.crm.models import Counterparty
@@ -93,7 +107,7 @@ def _boss_extras(date_from, date_to, account_ids, facts):
         out.sort(key=lambda x: -x["_s"])
         return [{k: v for k, v in x.items() if k != "_s"} for x in out[:5]]
 
-    cd, sd = fin.client_debts(), fin.supplier_debts()
+    cd, sd = pd["clients"], pd["suppliers"]
     sales = Sale.objects.filter(status=Sale.Status.COMPLETED, date__range=(date_from, date_to))
     sales_count = sales.count()
     low_stock = sum(1 for m in Material.objects.filter(min_qty__gt=0, is_active=True).prefetch_related("stocks")
@@ -177,7 +191,8 @@ def director(request):
 
     ensure_order_states()
     st_counts = {row["state"]: row["n"] for row in Order.objects.values("state").annotate(n=Count("id"))}
-    extra = _boss_extras(date_from, date_to, request.user.account_ids(), [f for f in facts if date_from <= f[0].date <= date_to])
+    pd = _party_debts(request)
+    extra = _boss_extras(date_from, date_to, request.user.account_ids(), [f for f in facts if date_from <= f[0].date <= date_to], pd)
     data = {
         **extra,
         "period": {"from": date_from, "to": date_to},
@@ -187,7 +202,7 @@ def director(request):
         "monthly": months,
         "worst_orders": worst,
         "best_orders": best,
-        "debts": {"clients": fin.client_debts()["total"], "suppliers": fin.supplier_debts()["total"]},
+        "debts": {"clients": pd["clients"]["total"], "suppliers": pd["suppliers"]["total"], "display": pd["display"], "rates": pd["rates"]},
         "statuses": [{"status": st.kind, "label": st.name, "color": st.color, "count": st_counts.get(st.id, 0)}
                      for st in OrderState.objects.all()],
         "overdue_orders": Order.objects.filter(plan_date__lt=today).exclude(status__in=Order.CLOSED_STATUSES).count(),

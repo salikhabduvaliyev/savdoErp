@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, useAuth, canCreate, canDelete, canEdit } from '../../auth'
 import { CustomFieldFilter, formatExtra } from '../../components/CustomFields'
-import { Badge, Loading, MoneyBag, toast, useFetch } from '../../components/ui'
+import { Badge, Loading, ReportMoney, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
 import { t } from '../../i18n'
 import { curLabel, CurrencyOptions } from '../../currency'
@@ -216,10 +216,10 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
             {seeMoney && data.totals && <tfoot>
               <tr>
                 <td colSpan={lead}>{t("Jami (valyuta bo'yicha alohida)")}</td>
-                {show('amount') && <td className="num"><MoneyBag bag={data.totals.amount} /></td>}
+                {show('amount') && <td className="num"><ReportMoney bag={data.totals.amount} /></td>}
                 {show('currency') && <td />}
-                {show('paid') && <td className="num"><MoneyBag bag={data.totals.paid} /></td>}
-                {show('debt') && <td className="num bold"><MoneyBag bag={data.totals.debt} /></td>}
+                {show('paid') && <td className="num"><ReportMoney bag={data.totals.paid} /></td>}
+                {show('debt') && <td className="num bold"><ReportMoney bag={data.totals.debt} /></td>}
                 {show('debt_uzs') && <td className="num">{money(data.totals.debt.UZS, 'UZS')}</td>}
                 {show('debt_usd') && <td className="num">{money(data.totals.debt.USD, 'USD')}</td>}
                 <td colSpan={20} />

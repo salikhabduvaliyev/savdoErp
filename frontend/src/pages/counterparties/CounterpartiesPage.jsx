@@ -8,6 +8,7 @@ import EntityForm from '../../components/EntityForm'
 import PageSettings, { usePageSettings } from '../../components/PageSettings'
 import { Loading, Modal, Stat, toast, useFetch } from '../../components/ui'
 import { money } from '../../format'
+import { ReportCurrencySwitch, useReportCurrency } from '../../currency'
 import { t } from '../../i18n'
 import { IconBtn } from '../../components/Icon'
 import { usePager } from '../../components/Controls'
@@ -97,17 +98,22 @@ export default function CounterpartiesPage() {
     columns: [...COLUMNS, ...listFields.map((x) => ({ key: `x_${x.key}`, label: x.name }))],
     sections: SECTIONS,
   })
+  // qarzlar MoySklad kabi bitta saldo — hisobot valyutasida (bugungi kurs)
+  const display = useReportCurrency()
   const params = useMemo(() => {
-    const p = { with_debt: 1, stamp, ...Object.fromEntries(Object.entries(xf).filter(([, v]) => v !== '').map(([k, v]) => [`x_${k}`, v])) }
+    const p = { with_debt: 1, display, stamp, ...Object.fromEntries(Object.entries(xf).filter(([, v]) => v !== '').map(([k, v]) => [`x_${k}`, v])) }
     for (const k of ['search', 'group', 'status', 'kind', 'is_active']) if (f[k]) p[k] = f[k]
     return p
-  }, [f.search, f.group, f.status, f.kind, f.is_active, xf, stamp]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f.search, f.group, f.status, f.kind, f.is_active, xf, stamp, display]) // eslint-disable-line react-hooks/exhaustive-deps
   const { data, error } = useFetch('/crm/counterparties/', params)
 
-  const nz = (bag) => bag && (Number(bag.UZS) !== 0 || Number(bag.USD) !== 0)
+  const nz = (bag) => bag && Object.values(bag).some((v) => Number(v) !== 0)
   const rows = (data || []).filter((r) => !f.debt || nz(r.receivable) || nz(r.payable))
   const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f))
-  const sum = (key) => rows.reduce((a, r) => ({ UZS: a.UZS + Number(r[key]?.UZS || 0), USD: a.USD + Number(r[key]?.USD || 0) }), { UZS: 0, USD: 0 })
+  const sum = (key) => rows.reduce((a, r) => {
+    for (const [c, v] of Object.entries(r[key] || {})) a[c] = (a[c] || 0) + Number(v || 0)
+    return a
+  }, {})
   const seeDebt = can(user, 'counterparties.balance')
   const show = (k) => (seeDebt || !['receivable', 'payable'].includes(k)) && view.show(k)
 
@@ -117,8 +123,7 @@ export default function CounterpartiesPage() {
   }
   const debtCell = (bag) => (
     <>
-      {Number(bag?.UZS) ? <div className={Number(bag.UZS) < 0 ? 'green' : ''}>{money(bag.UZS, 'UZS')}</div> : null}
-      {Number(bag?.USD) ? <div className={Number(bag.USD) < 0 ? 'green' : 'usd-line'}>{money(bag.USD, 'USD')}</div> : null}
+      {Object.entries(bag || {}).filter(([, v]) => Number(v)).map(([c, v], i) => <div key={c} className={i ? 'usd-line' : ''}>{money(v, c)}</div>)}
       {!nz(bag) && <span className="muted">—</span>}
     </>
   )
@@ -128,6 +133,7 @@ export default function CounterpartiesPage() {
       <div className="page-head">
         <h1>{t('Kontragentlar')}</h1>
         <span className="grow" />
+        {seeDebt && <ReportCurrencySwitch compact />}
         {canDo(user, 'counterparties', 'import') && <ImportMenu url="/crm/counterparties/" name="kontragentlar" canUpdate={canEdit(user, 'counterparties')} canCreate={canCreate(user, 'counterparties')}
           onDone={() => setStamp((s) => s + 1)} />}
         {canDo(user, 'counterparties', 'export') && <ExportMenu url="/crm/counterparties/" name="kontragentlar" params={{ ...params, debt: f.debt ? 1 : undefined }} />}

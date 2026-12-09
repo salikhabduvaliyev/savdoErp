@@ -6,7 +6,7 @@ import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
 import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
-import { Badge, Loading, Modal, MoneyBag, Stat, toast, useFetch } from '../../components/ui'
+import { Badge, Loading, Modal, Stat, toast, useFetch, ReportMoney } from '../../components/ui'
 import { curLabel } from '../../currency'
 import PartyBalance from '../../components/PartyBalance'
 
@@ -421,7 +421,7 @@ export default function Payments({ onChanged, title }) {
               {!data.results.length && <tr><td colSpan={10} className="empty">{t("To'lovlar yo'q")}</td></tr>}
             </tbody>
             <tfoot>
-              <tr><td colSpan={6}>{t('Jami (valyuta bo\'yicha)')}</td><td className="num green"><MoneyBag bag={data.in} /></td><td className="num red"><MoneyBag bag={data.out} /></td><td colSpan={2} /></tr>
+              <tr><td colSpan={6}>{t('Jami')}</td><td className="num green"><ReportMoney bag={data.in} /></td><td className="num red"><ReportMoney bag={data.out} /></td><td colSpan={2} /></tr>
             </tfoot>
           </table>
           {pg.bar(data.count)}

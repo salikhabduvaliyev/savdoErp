@@ -108,7 +108,7 @@ function Director() {
                   <tr key={o.id}>
                     <td className="dash-rank">{i + 1}</td>
                     <td><Link to={`/orders/${o.id}`}>№{o.number}</Link> · {o.client}<div className="small muted">{t('summa')} {money(o.amount, o.currency)} · {t('rentabellik')} {pct(Number(o.margin_pct))}</div></td>
-                    <td className="num bold green">{money(o.profit, o.currency)}</td>
+                    <td className="num bold green" title={o.currency !== cur ? money(o.profit, o.currency) : undefined}>{money(bagTo({ [o.currency]: o.profit }, cur) ?? o.profit, bagTo({ [o.currency]: o.profit }, cur) === null ? o.currency : cur)}</td>
                   </tr>
                 ))}
                 {!data.best_orders?.length && <tr><td className="empty">{t("Davrda foydali buyurtma yo'q")}</td></tr>}
@@ -119,7 +119,7 @@ function Director() {
             <h2>{t("Eng zararli buyurtmalar")}</h2>
             <ul className="list-plain">
               {data.worst_orders.map((o) => (
-                <li key={o.id}><Link to={`/orders/${o.id}`}>{o.number}</Link> · {o.client} · <span className="red">{money(o.profit, o.currency)}</span></li>
+                <li key={o.id}><Link to={`/orders/${o.id}`}>{o.number}</Link> · {o.client} · <span className="red" title={o.currency !== cur ? money(o.profit, o.currency) : undefined}>{money(bagTo({ [o.currency]: o.profit }, cur) ?? o.profit, bagTo({ [o.currency]: o.profit }, cur) === null ? o.currency : cur)}</span></li>
               ))}
               {!data.worst_orders.length && <li className="muted">{t("Zararli buyurtma yo'q")}</li>}
             </ul>

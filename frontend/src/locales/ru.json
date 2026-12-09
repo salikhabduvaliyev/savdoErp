@@ -2407,5 +2407,16 @@
   "Sen": "Сен",
   "Okt": "Окт",
   "Noy": "Ноя",
-  "Dek": "Дек"
+  "Dek": "Дек",
+  "CSV": "CSV",
+  "KPI": "KPI",
+  "tarif": "тариф",
+  "ta": "шт.",
+  "Texjarayonni tanlang, har bosqichga kv (m²) yoki miqdor kiriting. Zayavka \"Ishlab chiqarish buyurtmalari\"ga tushadi; ish boshlanganda bosqichlar buyurtma raqami bilan bo'limlarga chiqadi, ishbay haq bosqichga biriktirilgan xodimga yoziladi.": "Выберите техпроцесс, для каждого этапа укажите кв (м²) или количество. Заявка попадёт в «Заказы на производство»; когда работа начнётся, этапы появятся в отделах с номером заказа, сдельная оплата начисляется сотруднику, закреплённому за этапом.",
+  "Statuslarni o'zingiz nomlaysiz, rang berasiz, qo'shasiz va o'chirasiz. \"Avtomatik o'tish\" — buyurtma qaysi hodisada shu statusga o'zi o'tadi: ishlab chiqarishga berilganda, ish boshlanganda, bosqich ma'lum bo'limga kelganda (masalan, \"Kesishda\", \"Payvandlashda\"), ishlab chiqarish tugaganda yoki sotuv o'tkazilganda. Qo'lda ham istalgan payt o'zgartirish mumkin.": "Статусы вы называете, окрашиваете, добавляете и удаляете сами. «Автоматический переход» — при каком событии заказ сам переходит в этот статус: при передаче в производство, при начале работы, когда этап дошёл до определённого отдела (например, «На резке», «На сварке»), по завершении производства или при проведении продажи. Вручную статус можно изменить в любой момент.",
+  "Me'yor — materiallar shu miqdordagi mahsulot uchun yoziladi. Buyurtmada miqdorga mutanosib hisoblanadi. Hajm — 1 birlik necha m²: buyurtmada pozitsiya miqdori × hajm jami kv'ga qo'shiladi (ishlab chiqarish xizmati va montaj tarifi shu kv bo'yicha).": "Норма — материалы указываются на это количество продукции. В заказе пересчитываются пропорционально количеству. Объём — сколько м² в 1 единице: в заказе количество позиции × объём добавляется к общей площади (производственная услуга и тариф монтажа считаются по этой площади).",
+  "\"{n}\" formadan olib tashlansinmi? Standart maydon o'chirilmaydi — yashiriladi, keyin tiklash mumkin.": "Убрать «{n}» из формы? Стандартное поле не удаляется — скрывается, потом его можно вернуть.",
+  "Maydonlar yo'q": "Полей нет",
+  "\"Xodimlar\" turidagi buyurtma maydoni yo'q — Maydonlar bo'limida yarating (masalan, Montaj komandasi)": "Нет поля заказа типа «Сотрудники» — создайте его в разделе «Поля» (например, «Монтажная бригада»)",
+  "Qoldiq qiymati": "Стоимость остатка"
 }

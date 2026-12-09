@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canEdit, scopeOf, useAuth } from '../../auth'
-import { Badge, Loading, Modal, MoneyBag, Progress, Stat, toast, useFetch } from '../../components/ui'
+import { Badge, Loading, Modal, Progress, Stat, toast, useFetch, ReportMoney } from '../../components/ui'
 import { date, money, pct, qty, shortDate, todayISO, dateTime } from '../../format'
 import { DateInput } from '../../components/Inputs'
 import { cleanNum } from '../../components/DocEditor'
@@ -165,7 +165,7 @@ export function DeptBoard() {
 function StatusOrders({ st, onClose }) {
   return (
     <Modal title={`${tr(st.label)} — ${st.count} ${tr('ta buyurtma')}`} onClose={onClose} dialog wide>
-      <div className="small muted" hidden={!st.amount} style={{ marginBottom: 8 }}>{tr('Summa')}: <MoneyBag bag={st.amount} inline /> · {tr('Qarz')}: <MoneyBag bag={st.debt} inline /></div>
+      <div className="small muted" hidden={!st.amount} style={{ marginBottom: 8 }}>{tr('Summa')}: <ReportMoney bag={st.amount} inline /> · {tr('Qarz')}: <ReportMoney bag={st.debt} inline /></div>
       <div className="table-wrap">
         <table className="t">
           <thead><tr><th>№</th><th>{tr('Mijoz')}</th><th>{tr('Sana')}</th><th>{tr('Muddat')}</th><th>{tr('Menejer')}</th><th className="num">{tr('Summa')}</th><th className="num">{tr('Qarz')}</th></tr></thead>
@@ -219,8 +219,8 @@ export function ProductionDashboard({ title = true, boss = false }) {
           <button key={s.id} type="button" className="card status-tile" onClick={() => setOpen(s)} title={tr("Ko'rish")}>
             <div className="status-tile-head"><span className="grp-dot" style={{ background: s.color }} /> {tr(s.label)}</div>
             <div className="status-tile-count">{s.count} <span className="small muted">{tr('ta')}</span></div>
-            {s.amount && <div className="small"><MoneyBag bag={s.amount} inline /></div>}
-            {Object.values(s.debt || {}).some((x) => Number(x) > 0) && <div className="small red">{tr('qarz')}: <MoneyBag bag={s.debt} inline /></div>}
+            {s.amount && <div className="small"><ReportMoney bag={s.amount} inline /></div>}
+            {Object.values(s.debt || {}).some((x) => Number(x) > 0) && <div className="small red">{tr('qarz')}: <ReportMoney bag={s.debt} inline /></div>}
           </button>
         ))}
         {!data.statuses.length && <div className="card muted">{tr("Buyurtmalar yo'q")}</div>}

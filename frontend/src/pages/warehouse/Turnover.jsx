@@ -2,7 +2,7 @@
 // Qatorni bosganda o'ng tomonda shu tovarning davrdagi harakatlari (hujjatlar) ochiladi.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loading, MoneyBag, useFetch } from '../../components/ui'
+import { Loading, useFetch, ReportMoney } from '../../components/ui'
 import { PeriodField, usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
 import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
@@ -99,10 +99,10 @@ export function Turnover() {
               <tfoot>
                 <tr>
                   <td colSpan={2}>{t('Jami')}</td>
-                  <td className="grp-l" /><td className="num"><MoneyBag bag={data.totals.opening} /></td>
-                  <td className="grp-l" /><td className="num green"><MoneyBag bag={data.totals.income} /></td>
-                  <td className="grp-l" /><td className="num red"><MoneyBag bag={data.totals.outcome} /></td>
-                  <td className="grp-l" /><td className="num bold"><MoneyBag bag={data.totals.closing} /></td>
+                  <td className="grp-l" /><td className="num"><ReportMoney bag={data.totals.opening} /></td>
+                  <td className="grp-l" /><td className="num green"><ReportMoney bag={data.totals.income} /></td>
+                  <td className="grp-l" /><td className="num red"><ReportMoney bag={data.totals.outcome} /></td>
+                  <td className="grp-l" /><td className="num bold"><ReportMoney bag={data.totals.closing} /></td>
                 </tr>
               </tfoot>
             )}

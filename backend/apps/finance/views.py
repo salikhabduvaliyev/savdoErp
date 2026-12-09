@@ -357,13 +357,27 @@ def _debts(request):
 @api_view(["GET"])
 @permission_classes([module_perm(("finance.settlements", "finance.summary"))])
 def client_debts(request):
-    return Response(services.client_debts())
+    """Debitor qarzlar — o'zaro hisob-kitob balansidan, bitta valyutada (?display, standart — asosiy valyuta, bugungi kurs)."""
+    return Response(_party_side(request, "clients"))
 
 
 @api_view(["GET"])
 @permission_classes([module_perm(("finance.settlements", "finance.summary"))])
 def supplier_debts(request):
-    return Response(services.supplier_debts())
+    """Kreditor qarzlar — o'zaro hisob-kitob balansidan, bitta valyutada."""
+    return Response(_party_side(request, "suppliers"))
+
+
+def _party_side(request, side):
+    from apps.core.money import RateNotFound
+
+    from .settlements import party_debts
+
+    try:
+        pd = party_debts(_display(request.query_params))
+    except RateNotFound:  # kurs kiritilmagan — eski hisob (valyuta bo'yicha alohida)
+        return services.client_debts() if side == "clients" else services.supplier_debts()
+    return {**pd[side], "display": pd["display"], "rates": pd["rates"]}
 
 
 @api_view(["GET"])

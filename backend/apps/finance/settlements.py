@@ -51,6 +51,8 @@ def _entries(counterparty_ids=None, date_to=None):
     # ombor hujjatlari
     docs = scope(StockDoc.objects.filter(posted=True, counterparty__isnull=False,
                                          type__in=["supply", "purchase_return", "sales_return"]), "counterparty_id")
+    if bid:
+        docs = docs.filter(Q(branch_id=bid) | Q(branch__isnull=True))
     for d in docs.prefetch_related("items"):
         inc = d.type in ("supply", "sales_return")
         yield (d.counterparty_id, d.date, d.currency, d.total if inc else ZERO, ZERO if inc else d.total,

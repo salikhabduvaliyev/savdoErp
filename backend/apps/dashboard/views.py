@@ -62,6 +62,22 @@ def _party_debts(request):
         return {"display": None, "rates": {}, "clients": cd, "suppliers": sd}
 
 
+def _in_display(cur, bags):
+    """Kartochkalar uchun bitta valyutadagi qiymatlar (mobil ilova): {nom: "summa"}; kurs yo'q bo'lsa — None."""
+    from apps.core.money import RateNotFound, consolidate
+
+    if not cur:
+        return None
+    try:
+        out = {k: str(consolidate(v, cur)) for k, v in bags.items()}
+    except RateNotFound:
+        return None
+    rev, pro = Decimal(out["revenue"]), Decimal(out["profit"])
+    out["margin_pct"] = str((pro / rev * 100).quantize(Decimal("0.1"))) if rev else None
+    out["currency"] = cur
+    return out
+
+
 def _boss_extras(date_from, date_to, account_ids, facts, pd=None):
     """Rahbar uchun: eng ko'p sotilgan 5 tovar, eng katta 5 qarzdor, bizning 5 kreditor, kassa, sotuvlar soni."""
     from apps.core.currency import company_base_currency
@@ -218,6 +234,8 @@ def director(request):
         "worst_orders": worst,
         "best_orders": best,
         "debts": {"clients": pd["clients"]["total"], "suppliers": pd["suppliers"]["total"], "display": pd["display"], "rates": pd["rates"]},
+        "in_display": _in_display(pd["display"], {"revenue": revenue, "cost": cost, "profit": profit, "pending_amount": pending["amount"],
+                                                  "pending_profit": pending["profit"], "cash": extra.get("cash") or {}}),
         "statuses": [{"status": st.kind, "label": st.name, "color": st.color, "count": st_counts.get(st.id, 0)}
                      for st in OrderState.objects.all()],
         "overdue_orders": Order.objects.filter(plan_date__lt=today).exclude(status__in=Order.CLOSED_STATUSES).count(),
@@ -225,12 +243,17 @@ def director(request):
     }
     if not sees(request, "dashboard.money"):  # Rollar → Dashboard → Kassa qoldig'i va qarzlar
         data.update(cash=None, top_debtors=[], top_creditors=[], debts=None)
+        if data.get("in_display"):
+            data["in_display"]["cash"] = None
     data["money_hidden"] = not sees(request, "dashboard.money")
     if not can_see_profit(request, "dashboard.profit"):  # Rollar → Dashboard → Foyda va tannarx
         data.update(restricted=True, cost=None, profit=None, margin_pct=None, order_expenses=None, worst_orders=[], best_orders=[],
                     monthly=[{**m, "profit": MoneyBag().as_dict()} for m in months],
                     top_products=[{k: v for k, v in p.items() if k != "profit"} for p in extra["top_products"]])
         data["pending"] = {k: v for k, v in data["pending"].items() if k != "profit"}
+        data["series"]["points"] = [{**pt, "profit": MoneyBag().as_dict()} for pt in data["series"]["points"]]
+        if data.get("in_display"):
+            data["in_display"].update(cost=None, profit=None, pending_profit=None, margin_pct=None)
     return Response(data)
 
 

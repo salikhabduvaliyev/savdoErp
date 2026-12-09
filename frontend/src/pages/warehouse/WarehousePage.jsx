@@ -5,7 +5,7 @@ import { Warehouses } from '../company/CompanyPage'
 import { DocList } from './StockDocs'
 import { groupOptions, Turnover } from './Turnover'
 import { Link } from 'react-router-dom'
-import { Badge, Loading, MoneyBag, useFetch } from '../../components/ui'
+import { Badge, Loading, useFetch, ReportMoney } from '../../components/ui'
 import Icon from '../../components/Icon'
 import { downloadFile } from '../../components/Download'
 import { FormatDialog } from '../../components/Export'
@@ -138,7 +138,7 @@ function Stocks({ stamp }) {
               {!data.results.length && <tr><td colSpan={11} className="empty">{t("Filtr bo'yicha qoldiq topilmadi")}</td></tr>}
             </tbody>
             <tfoot>
-              <tr><td colSpan={historic ? 7 : 9}>{t("Qoldiq qiymati (valyuta bo'yicha alohida)")}</td><td className="num"><MoneyBag bag={data.total_value} /></td><td /></tr>
+              <tr><td colSpan={historic ? 7 : 9}>{t('Qoldiq qiymati')}</td><td className="num"><ReportMoney bag={data.total_value} /></td><td /></tr>
             </tfoot>
           </table>
         )}

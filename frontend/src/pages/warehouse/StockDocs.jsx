@@ -5,7 +5,7 @@ import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, canPost, useAuth } from '../../auth'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, useLinesTotal } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
-import { Badge, Loading, Modal, MoneyBag, toast, useFetch } from '../../components/ui'
+import { Badge, Loading, Modal, toast, useFetch, ReportMoney } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
 import { CurrencyOptions, curLabel, baseCurrency, missingRate, priced, toCurrency, useDocRates } from '../../currency'
 import { date, dateTime, money, qty, todayISO } from '../../format'
@@ -476,7 +476,7 @@ export function DocList({ type }) {
               {!data.results.length && <tr><td colSpan={10} className="empty">{t("Hujjatlar yo'q")}</td></tr>}
             </tbody>
             {cfg.price && data.results.length > 0 && (
-              <tfoot><tr><td colSpan={cfg.party ? 4 : 3}>{t('Jami (valyuta bo\'yicha)')}</td><td className="num"><MoneyBag bag={data.totals} /></td><td colSpan={5} /></tr></tfoot>
+              <tfoot><tr><td colSpan={cfg.party ? 4 : 3}>{t('Jami')}</td><td className="num"><ReportMoney bag={data.totals} /></td><td colSpan={5} /></tr></tfoot>
             )}
           </table>
           {pager}

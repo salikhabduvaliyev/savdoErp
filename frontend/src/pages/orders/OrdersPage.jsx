@@ -97,7 +97,7 @@ function OrdersMain() {
         <div className="stats">
           <Stat label={t('Mijozlar qarzi (debitor)')} bag={summary.data.client_debts} />
           <Stat label={t('Yetkazuvchilarga qarz (kreditor)')} bag={summary.data.supplier_debts} />
-          <Stat label={t("Kassa/bank qoldig'i")} bag={summary.data.balances.total} />
+          <Stat label={t("Kassa/bank qoldig'i")} bag={summary.data.balances.total} to={display} />
         </div>
       )}
 

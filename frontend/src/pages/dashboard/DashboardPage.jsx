@@ -2,36 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loading, MoneyBag, ReportMoney, Stat, useFetch } from '../../components/ui'
 import { PeriodField } from '../../components/Controls'
-import { MONTHS, money, pct, periodRange } from '../../format'
+import TrendChart from '../../components/TrendChart'
+import { money, pct, periodRange } from '../../format'
 import { ProductionDashboard } from '../production/Board'
 import { can, useAuth } from '../../auth'
 import { t } from '../../i18n'
 import { ReportCurrencySwitch, bagTo, curLabel, useReportCurrency } from '../../currency'
-
-// Oylar bo'yicha tushum va foyda — hisobot valyutasida (har oy valyutalar bugungi kurs bo'yicha bitta summaga)
-function Chart({ months: raw, currency, showProfit }) {
-  const one = (bag) => bagTo(bag, currency) ?? Number(bag?.[currency] || 0)
-  const months = raw.map((m) => ({ month: m.month, revenue: { [currency]: one(m.revenue) }, profit: { [currency]: one(m.profit) } }))
-  const vals = months.flatMap((m) => [Number(m.revenue[currency]), Math.abs(Number(m.profit[currency]))])
-  const max = Math.max(1, ...vals)
-  const h = (v) => `${Math.max(1, (Math.abs(v) / max) * 100)}%`
-  return (
-    <>
-      <div className="bars">
-        {months.map((m) => {
-          const p = Number(m.profit[currency])
-          return (
-            <div className="grp" key={m.month} title={`${t('Tushum')}: ${money(m.revenue[currency], currency)}` + (showProfit ? `\n${t('Foyda')}: ${money(p, currency)}` : '')}>
-              <div className="bar rev" style={{ height: h(m.revenue[currency]) }} />
-              {showProfit && <div className={'bar ' + (p < 0 ? 'neg' : 'pro')} style={{ height: h(p) }} />}
-            </div>
-          )
-        })}
-      </div>
-      <div className="bar-labels">{months.map((m) => <div key={m.month}>{t(MONTHS[Number(m.month.slice(5)) - 1])}</div>)}</div>
-    </>
-  )
-}
 
 function Director() {
   // davr: tez tanlash (shu oy / chorak / yil …) yoki ixtiyoriy sanalar; tanlov eslab qolinadi
@@ -118,10 +94,10 @@ function Director() {
       <div className="grid-2">
         <div className="card">
           <div className="card-head">
-            <h2 style={{ margin: 0 }}>{full ? t('Oylik tushum va foyda') : t('Oylik tushum')} ({curLabel(cur)})</h2>
+            <h2 style={{ margin: 0 }}>{full ? t('Tushum va foyda') : t('Tushum')} <span className="muted small">· {curLabel(cur)}</span></h2>
           </div>
-          <Chart months={data.monthly} currency={cur} showProfit={full} />
-          <div className="hint">{!full ? t("Sotilgan oyda; boshqa valyutadagi sotuvlar bugungi kurs bo'yicha o'girilgan.") : t("Ko'k — tushum, yashil — foyda (qizil — zarar). Sotilgan oyda; boshqa valyutadagi sotuvlar bugungi kurs bo'yicha o'girilgan.")}</div>
+          <TrendChart series={data.series} currency={cur} showProfit={full} />
+          <div className="hint">{t("Sotilgan kun bo'yicha; boshqa valyutadagi sotuvlar bugungi kurs bo'yicha o'girilgan.")}</div>
         </div>
         <div>
           {full && <><div className="card">

@@ -145,12 +145,19 @@ def director(request):
     facts = list(sales_facts(d1, d2))
     revenue, cost, expenses = MoneyBag(), MoneyBag(), MoneyBag()
     monthly = defaultdict(lambda: {"revenue": MoneyBag(), "profit": MoneyBag()})
+    # diagramma — tanlangan davr bo'yicha: 62 kungacha kunlar, undan uzun — oylar
+    by_day = (date_to - date_from).days <= 62
+    bucket = (lambda d: d.isoformat()) if by_day else (lambda d: d.strftime("%Y-%m"))
+    series = defaultdict(lambda: {"revenue": MoneyBag(), "profit": MoneyBag()})
     order_profits = []
 
     def add(day, cur, rev, c):
         if date_from <= day <= date_to:
             revenue.add(rev, cur)
             cost.add(c, cur)
+            b = series[bucket(day)]
+            b["revenue"].add(rev, cur)
+            b["profit"].add(rev - c, cur)
         if day >= chart_from:
             key = day.strftime("%Y-%m")
             monthly[key]["revenue"].add(rev, cur)
@@ -182,6 +189,13 @@ def director(request):
     best = sorted([p for p in order_profits if Decimal(p["profit"]) > 0],
                   key=lambda p: -_base_sum({p["currency"]: p["profit"]}, base))[:5]
 
+    points, d = [], date_from
+    while d <= date_to:  # bo'sh kun/oy ham nuqta (diagrammada uzilish bo'lmaydi)
+        k = bucket(d)
+        if not points or points[-1]["key"] != k:
+            points.append({"key": k, "revenue": series[k]["revenue"].as_dict(), "profit": series[k]["profit"].as_dict()})
+        d += timedelta(days=1)
+
     months = []
     for i in range(5, -1, -1):
         key = _month_start(today, i).strftime("%Y-%m")
@@ -200,6 +214,7 @@ def director(request):
         "order_expenses": expenses.as_dict(),
         "pending": {"count": pending["count"], "amount": pending["amount"].as_dict(), "profit": pending["profit"].as_dict()},
         "monthly": months,
+        "series": {"granularity": "day" if by_day else "month", "points": points},
         "worst_orders": worst,
         "best_orders": best,
         "debts": {"clients": pd["clients"]["total"], "suppliers": pd["suppliers"]["total"], "display": pd["display"], "rates": pd["rates"]},

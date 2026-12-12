@@ -1,15 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrandLogo, BrandMark } from '../../components/Brand'
 import { Link } from 'react-router-dom'
-import api from '../../api'
 import Icon from '../../components/Icon'
 import { AppQr, appLink, isAndroid, isPhone, useMobileApp } from '../../components/MobileApp'
-import { Count, spaced, useReveal, useTitle } from './motion'
+import { Count, useReveal, useTitle } from './motion'
 import './landing.css'
 
-const PERIODS = [['m1', '1 oy', 0], ['m3', '3 oy', 3], ['m6', '6 oy', 6], ['m12', '12 oy', 12]]
-const sum = (n) => spaced(Math.round(n).toLocaleString('ru-RU'))
-const discountOf = (plan, months) => (months ? plan[`discount_${months}`] || 0 : 0)
 
 const ICONS = {
   orders: <><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 12h6M9 16h4" /></>,
@@ -32,110 +28,29 @@ const MODULES = [
 ]
 
 const FAQ = [
-  ['Foydalanuvchi deganda kim hisoblanadi?', "Tizimga login bilan kiradigan har bir xodim. Faqat tabel, ishbay va oylikda turgan sex ishchilari (login'siz) to'lovga kirmaydi."],
-  ["To'lov kechiksa ma'lumotlarim nima bo'ladi?", "Hech narsa o'chmaydi. Balans tugasa tizim ko'rish rejimiga o'tadi; balans to'ldirilishi bilan darhol ochiladi va ish to'xtagan joyidan davom etadi."],
-  ["Xodim qo'shilsa yoki ketsa to'lov o'zgaradimi?", "Tarifga kiradigan o'rinlardan ko'p xodim qo'shish uchun qo'shimcha o'rin olinadi — narx shu kundan kunlik hisoblanadi. Ketgan xodimning loginini bloklasangiz, o'rin bo'shaydi, tarixi saqlanadi."],
+  ['Nechta foydalanuvchi qo\'shsa bo\'ladi?', "Cheklanmagan. Kompaniyadagi barcha xodimlarga login berishingiz mumkin — narx foydalanuvchilar soniga bog'liq emas."],
+  ["Muddat tugasa ma'lumotlarim nima bo'ladi?", "Hech narsa o'chmaydi. Tizim ko'rish rejimiga o'tadi: ma'lumotlarni ko'rasiz, lekin yangi amal bajarib bo'lmaydi. Muddat uzaytirilishi bilan darhol ochiladi va ish to'xtagan joyidan davom etadi."],
   ["Bir nechta filial bilan ishlasa bo'ladimi?", "Ha. Buyurtma, ombor, kassa va xodimlar filialga bog'lanadi, foydalanuvchiga faqat ruxsat etilgan filiallar ko'rinadi."],
   ["Dollar va so'mdagi qarzlar aralashib ketmaydimi?", "Yo'q. Har bir summa o'z valyutasida yuritiladi, hisobotlarda ikkalasi alohida ko'rsatiladi."],
   ["Telefondan ishlasa bo'ladimi?", "Ha. Android uchun mobil ilova bor: kassa, buyurtmalar, ombor, sotuv va ishlab chiqarish telefonda ishlaydi. Ilovani shu saytdan yuklab olasiz, login va parol saytdagi bilan bir xil. Tizim brauzerda ham ishlaydi va mobil ekranga moslashgan."],
 ]
 
-function Pricing() {
-  const [plans, setPlans] = useState(null)
-  const [period, setPeriod] = useState('m1')
-  const [users, setUsers] = useState(7)
-  const [swap, setSwap] = useState(false)
-  const box = useRef(null)
-  useEffect(() => {
-    let live = true
-    api.get('/core/public/plans/').then((r) => live && setPlans(r.data), () => live && setPlans([]))
-    return () => { live = false }
-  }, [])
-  useReveal(box, [plans])
-  const months = PERIODS.find((p) => p[0] === period)[2]
-  // chegirma yorlig'i — hamma tarifda bir xil bo'lsa ko'rsatiladi
-  const label = (m) => {
-    if (!m || !plans?.length) return null
-    const ds = new Set(plans.map((p) => discountOf(p, m)))
-    return ds.size === 1 && [...ds][0] > 0 ? `−${[...ds][0]}%` : null
-  }
-  const pick = (k) => { setSwap(true); setTimeout(() => { setPeriod(k); setSwap(false) }, 150) }
-  const k = (p) => 1 - discountOf(p, months) / 100
-  // oylik: asosiy narx (N tagacha) + har bir qo'shimcha foydalanuvchi; serverdagi Plan.monthly_fee bilan bir xil
-  const fee = (p, n) => Number(p.base_price) + Math.max(0, n - p.included_users) * Number(p.extra_user_price)
-  const rows = useMemo(() => {
-    const list = (plans || []).map((p) => ({ p, over: p.max_users > 0 && users > p.max_users, total: fee(p, users) * k(p) }))
-    const best = list.filter((r) => !r.over).sort((a, b) => a.total - b.total)[0]
-    return list.map((r) => ({ ...r, best: r === best }))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plans, users, months])
-  const best = rows.find((r) => r.best)
+const OFFER = ["Foydalanuvchilar soni cheklanmagan", "Barcha bo'limlar: buyurtma, ishlab chiqarish, ombor, savdo, moliya, KPI",
+  "Bir nechta filial", "Android mobil ilova", "Rollar va huquqlar har xodimga alohida"]
 
-  if (plans === null) return <div className="plans-empty">Narxlar yuklanmoqda…</div>
-  if (!plans.length) {
-    return (
-      <div className="plans-empty rv">
-        <b>Narxlar korxona hajmiga qarab kelishiladi.</b>
-        <p className="muted" style={{ marginTop: 6 }}>Ariza qoldiring — integratorimiz bog&apos;lanib, sizga mos tarifni aytadi.</p>
-        <Link className="btn primary" to="/register"><Icon name="user-plus" />Ariza qoldirish <span className="arr"><Icon name="next" size={17} /></span></Link>
-      </div>
-    )
-  }
+/* Narx: foydalanuvchilar soniga qarab emas — butun kompaniya uchun, korxona bilan kelishiladi */
+function Pricing() {
   return (
-    <div ref={box}>
-      <div className="billing" role="group" aria-label="To'lov davri">
-        {PERIODS.map(([k, l, m]) => (
-          <button key={k} type="button" className={period === k ? 'on' : ''} aria-pressed={period === k} onClick={() => pick(k)}>
-            {l}{label(m) && <span>{label(m)}</span>}
-          </button>
-        ))}
+    <div className="offer rv">
+      <div>
+        <h3>Butun kompaniya uchun bitta narx</h3>
+        <p className="muted">Xodim qo&apos;shilsa yoki ketsa, to&apos;lov o&apos;zgarmaydi. Narx korxona hajmiga qarab kelishiladi.</p>
+        <ul className="checks">{OFFER.map((x) => <li key={x}><Check />{x}</li>)}</ul>
       </div>
-      <div className="plans auto">
-        {plans.map((p, i) => {
-          const d = discountOf(p, months)
-          return (
-            <div key={p.id} className={'plan rv' + (p.featured ? ' best' : '')} style={{ '--d': `${i * 0.08}s` }}>
-              {p.featured && <div className="badge">Ko&apos;p tanlanadi</div>}
-              <h3>{p.name}</h3>
-              <p className="who">{p.tagline}</p>
-              <div className="price">
-                <b className={swap ? 'swap' : ''}>{sum(Number(p.base_price) * k(p))}</b> so&apos;m{d > 0 && <s>{sum(p.base_price)}</s>}
-                <small>oyiga, {p.included_users} foydalanuvchigacha{d > 0 ? ` · ${months} oyga to'lansa −${d}%` : ''}</small>
-              </div>
-              <ul className="limits">
-                <li><b>{p.included_users}</b> foydalanuvchi narxga kiradi</li>
-                {Number(p.extra_user_price) > 0 && (!p.max_users || p.max_users > p.included_users) && (
-                  <li>Har bir qo&apos;shimcha: <b>+{sum(Number(p.extra_user_price) * k(p))}</b> so&apos;m / oy</li>
-                )}
-                <li className="muted">{p.max_users ? `${p.max_users} foydalanuvchigacha` : 'Foydalanuvchilar soni cheklanmagan'}</li>
-              </ul>
-              <ul className="inc">{(p.features || []).map((f) => <li key={f}>{f}</li>)}</ul>
-              <Link className={'btn ' + (p.featured ? 'primary' : 'ghost')} to={`/register?plan=${p.id}`}><Icon name="user-plus" />Ariza qoldirish</Link>
-            </div>
-          )
-        })}
+      <div className="offer-cta">
+        <Link className="btn primary big" to="/register"><Icon name="user-plus" />Ariza qoldirish <span className="arr"><Icon name="next" size={17} /></span></Link>
+        <p className="muted">Ariza qoldiring — integratorimiz bog&apos;lanib, narx va o&apos;rnatishni kelishadi.</p>
       </div>
-      <div className="calc rv">
-        <label>
-          Tizimda nechta xodim ishlaydi?
-          <input type="range" min="1" max="60" value={users} onChange={(e) => setUsers(Number(e.target.value))} aria-label="Foydalanuvchilar soni" />
-          <output>{users}</output>
-        </label>
-        <div className="calc-rows">
-          {rows.map(({ p, over, total, best: on }) => (
-            <div key={p.id} className={'calc-row' + (over ? ' over' : '') + (on ? ' fit' : '')}>
-              <span>{p.name}{over && ` — ${p.max_users} tagacha`}{on && <i className="fit-tag">Sizga mos</i>}</span>
-              <b>{over ? '—' : `${sum(total)} so'm / oy`}</b>
-            </div>
-          ))}
-        </div>
-        <p className="sr-only" aria-live="polite">{best ? `${users} foydalanuvchi: ${best.p.name}, ${sum(best.total)} so'm oyiga` : ''}</p>
-      </div>
-      <p className="muted small-note">
-        Tarif avtomatik: xodim qo&apos;shilsa yoki ketsa, foydalanuvchilar soniga mos eng arzon tarif o&apos;zi olinadi.
-        To&apos;lov faqat tizimga kiradigan foydalanuvchilar soniga qarab. Login&apos;siz xodimlar (tabel, ishbay) bepul.
-        O&apos;rnatish va o&apos;qitish integrator bilan alohida kelishiladi.
-      </p>
     </div>
   )
 }
@@ -337,8 +252,8 @@ export default function Landing() {
           <div className="wrap">
             <div className="sec-head rv">
               <div className="eyebrow">Narxlar</div>
-              <h2>Jamoangiz hajmiga mos tarif</h2>
-              <p>Har tarifga ma&apos;lum sondagi foydalanuvchi kiradi, undan keyingi har biri alohida. Tarifni o&apos;zingiz tanlaysiz yoki tizim xodimlar soniga qarab eng arzonini tanlaydi. To&apos;lov balansga tushadi va darhol ishlaydi, har kuni kunlik narx yechiladi — oldindan bir necha oyga to&apos;lansa bonus.</p>
+              <h2>Foydalanuvchilar soni cheklanmagan</h2>
+              <p>Har bir xodim uchun alohida to&apos;lov yo&apos;q: barcha xodimlar bitta tizimda ishlaydi.</p>
             </div>
             <Pricing />
           </div>

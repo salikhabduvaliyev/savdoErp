@@ -184,7 +184,7 @@ a.sub-badge:hover { filter: brightness(.96); text-decoration: underline; }
 .dropdown button:hover, .dropdown a:hover { background: var(--surface-3); }
 .dropdown hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 .dropdown .danger { color: var(--red); }
-.page { padding: 24px 28px 48px; width: 100%; max-width: 1560px; margin: 0 auto; }
+.page { padding: 24px 28px 48px; width: 100%; min-width: 0; }  /* to'liq kenglik: katta monitor va kichraytirilgan brauzerda chetlar bo'sh qolmasin */
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .page-head .grow { flex: 1; }
 .page-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }

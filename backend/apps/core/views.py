@@ -418,20 +418,6 @@ def public_mobile_app(request):
     return Response(mobile_app_info())
 
 
-PUBLIC_PLAN_FIELDS = ("id", "name", "tagline", "base_price", "included_users", "extra_user_price", "max_users", "features",
-                      "discount_3", "discount_6", "discount_12", "featured")
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def public_plans(request):
-    """Saytdagi narxlar: faol va ochiq tariflar (tizimga kirmasdan)."""
-    from .models import Plan
-
-    rows = Plan.objects.filter(is_active=True, is_public=True).values(*PUBLIC_PLAN_FIELDS)
-    return Response([{**r, "base_price": int(r["base_price"]), "extra_user_price": int(r["extra_user_price"])} for r in rows])
-
-
 @api_view(["GET"])
 @permission_classes([TenantUser])
 def meta(request):

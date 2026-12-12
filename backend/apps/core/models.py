@@ -238,39 +238,16 @@ class Company(models.Model):
         return self.plan.included_users + self.extra_users if self.plan_id else None
 
     def seat_limit(self, users=None, scheduled=True):
-        """Faol loginlar chegarasi (0 — cheklanmagan): tarif o'rinlari va platforma admini qo'ygan chegaradan kichigi.
-        - O'rin kamaytirish rejalashtirilgan bo'lsa — kelgusi (kichik) son: o'tish kunigacha ortiqcha login ochilmasin.
-        - Avtomatik rejimda — hozirgi tarifga kiradigan o'rinlar (yoki hozirgi faollar): tarif o'zidan o'zi kattalashmaydi,
-          ko'proq kerak bo'lsa tarif/o'rin sotib olinadi (to'lov bilan)."""
-        if self.plan_id:
-            s = self.plan.included_users + self.extra_users
-            if scheduled and self.next_change_on:
-                np = self.next_plan or self.plan
-                ne = self.extra_users if self.next_extra_users is None else self.next_extra_users
-                s = min(s, np.included_users + ne)
-        else:
-            users = self.active_users if users is None else users
-            p = self.effective_plan(users)
-            s = max(p.included_users, users, 1) if p else 0
-        lims = [x for x in (self.max_users, s) if x]
-        return min(lims) if lims else 0
+        """Foydalanuvchilar soni cheklanmagan (2026-12-12 dan oylik tarif/o'rin to'lovi olib tashlangan)."""
+        return 0
 
     @property
     def user_limit(self):
-        return self.seat_limit()
+        return 0
 
     def seat_error(self):
-        """Yangi (yoki qayta yoqilayotgan) login uchun bo'sh o'rin bormi? Bo'lmasa — tushunarli xabar, bo'lsa None.
-        Barcha login yoqish yo'llari shu tekshiruvdan o'tadi (Xodimlar, Sozlamalar → Foydalanuvchilar)."""
-        users = self.active_users
-        limit = self.seat_limit(users)
-        if not limit or users < limit:
-            return None
-        if self.plan_id and self.next_change_on and limit < self.plan.included_users + self.extra_users:
-            return (f"O'rinlar soni {self.next_change_on:%d.%m.%Y} dan {limit} taga kamayishi rejalashtirilgan — hozir {users} ta band. "
-                    "Kompaniya → Tarif va balans bo'limida rejani bekor qiling yoki ishlatilmayotgan loginni bloklang.")
-        return (f"Tarifdagi o'rinlar tugadi ({limit} ta). Kompaniya → Tarif va balans bo'limida qo'shimcha foydalanuvchi "
-                "sotib oling yoki ishlatilmayotgan loginni bloklang.")
+        """Login yoqish yo'llari shu tekshiruvdan o'tadi. Foydalanuvchilar cheklanmagan — har doim None."""
+        return None
 
     def __str__(self):
         return self.name

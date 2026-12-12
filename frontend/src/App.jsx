@@ -81,8 +81,6 @@ export default function App() {
         <Route path="/tanishuv" element={<Suspense fallback={<Loading />}><Tour /></Suspense>} />
         <Route element={<Layout platform />}>
           <Route path="/platform" element={<PlatformPage />} />
-          <Route path="/platform/payments" element={<PlatformPage view="invoices" />} />
-          <Route path="/platform/plans" element={<PlatformPage view="plans" />} />
           <Route path="*" element={<Navigate to="/platform" replace />} />
         </Route>
       </Routes>

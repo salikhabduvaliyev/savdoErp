@@ -1,17 +1,11 @@
-"""Har kuni (masalan PythonAnywhere scheduled task): barcha kompaniyalar balansidan kunlik tarif narxini yechish.
-Shartmas — kompaniya tizimga kirganda ham o'zi hisoblanadi; bu buyruq kirmagan kompaniyalar holatini ham yangilab turadi."""
+"""Eski kunlik vazifa (balansdan tarif narxini yechish). 2026-12-12 dan oylik to'lov olib tashlangan:
+muddat faqat sinov (30 kun) va platforma admini uzaytirgan sana bilan belgilanadi. Serverda vazifa qolib ketgan
+bo'lsa ham hech narsani o'zgartirmasin."""
 from django.core.management.base import BaseCommand
-
-from apps.billing.services import settle
-from apps.core.models import Company
 
 
 class Command(BaseCommand):
-    help = "Balansdan kunlik tarif narxini yechish"
+    help = "O'chirilgan: oylik to'lov yo'q, balansdan yechilmaydi"
 
     def handle(self, *args, **opts):
-        n = 0
-        for c in Company.objects.filter(status__in=[Company.Status.TRIAL, Company.Status.ACTIVE]):
-            settle(c)
-            n += 1
-        self.stdout.write(f"{n} ta kompaniya hisoblandi")
+        self.stdout.write("Oylik to'lov o'chirilgan — hech narsa yechilmadi")

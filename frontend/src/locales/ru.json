@@ -2418,5 +2418,10 @@
   "\"{n}\" formadan olib tashlansinmi? Standart maydon o'chirilmaydi — yashiriladi, keyin tiklash mumkin.": "Убрать «{n}» из формы? Стандартное поле не удаляется — скрывается, потом его можно вернуть.",
   "Maydonlar yo'q": "Полей нет",
   "\"Xodimlar\" turidagi buyurtma maydoni yo'q — Maydonlar bo'limida yarating (masalan, Montaj komandasi)": "Нет поля заказа типа «Сотрудники» — создайте его в разделе «Поля» (например, «Монтажная бригада»)",
-  "Qoldiq qiymati": "Стоимость остатка"
+  "Qoldiq qiymati": "Стоимость остатка",
+  "Foydalanish muddati tugagan": "Срок использования истёк",
+  "Muddatni uzaytirish uchun platforma administratori bilan bog'laning.": "Чтобы продлить срок, свяжитесь с администратором платформы.",
+  "Ma'lumotlaringiz saqlanib turadi.": "Ваши данные сохраняются.",
+  "Muddat: {n} kun qoldi": "Срок: осталось {n} дн.",
+  "Muddatni platforma administratori uzaytiradi": "Срок продлевает администратор платформы"
 }

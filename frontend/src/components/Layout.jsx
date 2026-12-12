@@ -152,32 +152,30 @@ function UserMenu() {
   )
 }
 
-/* Muddati tugagan kompaniya: doimiy ogohlantirish va amal bajarilganda (402) xabar oynasi */
-function ReadOnlyNotice({ company, admin }) {
+/* Muddati tugagan kompaniya: doimiy ogohlantirish va amal bajarilganda (402) xabar oynasi.
+   Muddatni platforma administratori uzaytiradi (oylik to'lov/balans yo'q). */
+function ReadOnlyNotice({ company }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const on = () => setOpen(true)
     window.addEventListener('erp:expired', on)
     return () => window.removeEventListener('erp:expired', on)
   }, [])
-  const navigate = useNavigate()
-  const goPay = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'plan'); navigate('/company#tarif') }
   if (!company?.read_only) return null
-  const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Balans tugagan')
+  const what = company.status === 'trial' ? t('Sinov muddati tugagan') : t('Foydalanish muddati tugagan')
   const when = company.access_until ? ` (${date(company.access_until)})` : ''
+  const how = t("Muddatni uzaytirish uchun platforma administratori bilan bog'laning.")
   return (
     <>
       <div className="readonly-bar" role="status">
-        <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span>
-        {admin ? <a className="readonly-pay" href="/company#tarif" onClick={goPay}>{t("Balansni to'ldirish")}</a> : <span>{t('Kompaniya rahbariga murojaat qiling.')}</span>}
+        <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span> <span>{how}</span>
       </div>
       {open && (
         <Modal dialog title={what} onClose={() => setOpen(false)}>
           <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Hozir faqat ko'rish mumkin.")}</p>
-          <p className="muted">{admin ? t("Balansni to'ldiring — pul tushishi bilan tizim darhol ochiladi. Ma'lumotlaringiz saqlanib turadi.") : t("Ishlashni davom ettirish uchun kompaniya rahbari balansni to'ldirishi kerak. Ma'lumotlaringiz saqlanib turadi.")}</p>
+          <p className="muted">{how} {t("Ma'lumotlaringiz saqlanib turadi.")}</p>
           <div className="form-actions">
-            <button className={'btn' + (admin ? '' : ' primary')} autoFocus={!admin} onClick={() => setOpen(false)}>{t('Yopish')}</button>
-            {admin && <a className="btn primary" autoFocus href="/company#tarif" onClick={(e) => { setOpen(false); goPay(e) }}>{t("Balansni to'ldirish")}</a>}
+            <button className="btn primary" autoFocus onClick={() => setOpen(false)}>{t('Yopish')}</button>
           </div>
         </Modal>
       )}
@@ -185,9 +183,8 @@ function ReadOnlyNotice({ company, admin }) {
   )
 }
 
-/* Muddat ozayganda: rahbar uchun "Kompaniya tarifi"ga havola (to'lov), qolganlarga oddiy belgi */
-function SubscriptionBadge({ company, admin }) {
-  const navigate = useNavigate()
+/* Muddat ozayganda belgi: sinovda qolgan kunlar, faol muddat 7 kundan kam qolganda ogohlantirish */
+function SubscriptionBadge({ company }) {
   if (!company || company.read_only) return null
   let cls, text
   if (company.status === 'trial') {
@@ -195,11 +192,9 @@ function SubscriptionBadge({ company, admin }) {
     text = t('Sinov: {n} kun qoldi', { n: company.days_left })
   } else if (company.status === 'active' && company.days_left <= 7) {
     cls = 'warn'
-    text = t('Balans: {n} kunga yetadi', { n: company.days_left })
+    text = t('Muddat: {n} kun qoldi', { n: company.days_left })
   } else return null
-  if (!admin) return <span className={'sub-badge ' + cls}>{text}</span>
-  const go = (e) => { e.preventDefault(); sessionStorage.setItem('company.tab', 'plan'); navigate('/company#tarif') }
-  return <a className={'sub-badge ' + cls} href="/company#tarif" onClick={go} title={t("Kompaniya tarifi va to'lov")}>{text}</a>
+  return <span className={'sub-badge ' + cls} title={t("Muddatni platforma administratori uzaytiradi")}>{text}</span>
 }
 
 export default function Layout({ platform = false }) {
@@ -230,8 +225,6 @@ export default function Layout({ platform = false }) {
   const nav = platform
     ? [{ group: t("Platforma"), items: [
         { to: '/platform', label: t("Kompaniyalar"), icon: 'company', end: true },
-        { to: '/platform/payments', label: t("To'lovlar"), icon: 'card' },
-        { to: '/platform/plans', label: t("Tariflar"), icon: 'plans' },
       ] }]
     : NAV
   // eng uzun mos yo'l (/platform/plans → Tariflar, /platform emas)
@@ -271,7 +264,7 @@ export default function Layout({ platform = false }) {
           </button>
           <span className="title">{t(current?.label)}</span>
           <span className="spacer" />
-          {!platform && <SubscriptionBadge company={company} admin={user.is_company_admin} />}
+          {!platform && <SubscriptionBadge company={company} />}
           {!platform && branches.length > 1 && (
             <label className="branch-select" title={t("Filial")}>
               <Icon name="branch" size={16} />
@@ -283,7 +276,7 @@ export default function Layout({ platform = false }) {
           )}
           <UserMenu />
         </header>
-        {!platform && <ReadOnlyNotice company={company} admin={user.is_company_admin} />}
+        {!platform && <ReadOnlyNotice company={company} />}
         <main className="page" key={branch /* filial almashsa sahifa qayta yuklanadi */}>
           <ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<div className="empty">{t('Yuklanmoqda…')}</div>}><Outlet /></Suspense></ErrorBoundary>
         </main>

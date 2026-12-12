@@ -1,126 +1,40 @@
 """Platforma admini: kompaniyalar, obuna muddatlari, bloklash, kompaniya foydalanuvchilari."""
 import secrets
 import string
+from datetime import timedelta
 
 from django.db.models import Count, Q
+from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.core.models import Company, Plan
+from apps.core.models import Company
 
 from .permissions import IsPlatformAdmin
 
 
-def clean_features(value):
-    """Imkoniyatlar: qatorlar ro'yxati (bo'sh qatorlar tashlanadi)."""
-    if isinstance(value, str):
-        value = value.splitlines()
-    if not isinstance(value, list):
-        raise serializers.ValidationError("Imkoniyatlar ro'yxat bo'lishi kerak")
-    return [str(x).strip()[:160] for x in value if str(x).strip()][:30]
-
-
-class PlanSerializer(serializers.ModelSerializer):
-    companies_count = serializers.IntegerField(read_only=True)
-
-    class Meta:
-        model = Plan
-        fields = ["id", "name", "tagline", "base_price", "included_users", "extra_user_price", "max_users", "features", "discount_3",
-                  "discount_6", "discount_12", "featured", "is_public", "is_active", "order", "companies_count"]
-
-    def validate_features(self, value):
-        return clean_features(value)
-
-    def validate(self, attrs):
-        for k in ("discount_3", "discount_6", "discount_12"):
-            if attrs.get(k, 0) > 90:
-                raise serializers.ValidationError({k: "Chegirma 90% dan oshmasin"})
-        if attrs.get("included_users") == 0:
-            attrs["included_users"] = 1
-        inc = attrs.get("included_users", getattr(self.instance, "included_users", 1))
-        mx = attrs.get("max_users", getattr(self.instance, "max_users", 0))
-        if mx and mx < inc:
-            raise serializers.ValidationError({"max_users": "Chegara narxga kiradigan foydalanuvchilardan kam bo'lmasin"})
-        return attrs
-
-    def save(self, **kwargs):
-        plan = super().save(**kwargs)
-        if plan.featured:  # saytda faqat bitta "Ko'p tanlanadi"
-            Plan.objects.exclude(pk=plan.pk).filter(featured=True).update(featured=False)
-        return plan
-
-
-class PlanViewSet(viewsets.ModelViewSet):
-    """Tariflarni platforma admini yaratadi. Kompaniyada ishlatilgan tarif o'chirilmaydi — faolsizlantiriladi."""
-
-    serializer_class = PlanSerializer
-    permission_classes = [IsPlatformAdmin]
-    pagination_class = None
-
-    def get_queryset(self):
-        return Plan.objects.annotate(companies_count=Count("companies"))
-
-    def perform_destroy(self, instance):
-        if instance.companies.exists():
-            raise serializers.ValidationError("Bu tarif kompaniyalarga biriktirilgan — o'chirib bo'lmaydi. Faolsizlantiring.")
-        instance.delete()
-
-
 class PlatformCompanySerializer(serializers.ModelSerializer):
+    """Kompaniya obunasi: sinov (30 kun) yoki faol muddat. Oylik tarif/balans yo'q, foydalanuvchilar cheklanmagan."""
     users_count = serializers.IntegerField(read_only=True)
     active_users = serializers.SerializerMethodField()
-    plan_name = serializers.SerializerMethodField()
-    monthly_fee = serializers.SerializerMethodField()
     branches_count = serializers.SerializerMethodField()
     owner = serializers.SerializerMethodField()
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     access_until = serializers.DateField(read_only=True)
     days_left = serializers.IntegerField(read_only=True)
     is_accessible = serializers.BooleanField(read_only=True)
-    seats = serializers.IntegerField(read_only=True)
-    covered_until = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
         fields = ["id", "name", "legal_name", "inn", "phone", "email", "director", "status", "status_display",
-                  "trial_ends", "paid_until", "access_until", "days_left", "is_accessible", "max_users",
-                  "plan", "plan_name", "active_users", "monthly_fee", "extra_users", "seats", "balance", "charged_through",
-                  "covered_until", "next_change_on",
+                  "trial_ends", "paid_until", "access_until", "days_left", "is_accessible", "active_users",
                   "platform_note", "created_at", "users_count", "branches_count", "owner"]
-        read_only_fields = ["name", "legal_name", "inn", "phone", "email", "director", "created_at", "balance", "charged_through",
-                            "next_change_on"]
-
-    def get_covered_until(self, obj):
-        from apps.billing.services import forecast_until
-
-        return forecast_until(obj)
+        read_only_fields = ["name", "legal_name", "inn", "phone", "email", "director", "created_at"]
 
     def get_active_users(self, obj):
         n = getattr(obj, "active_count", None)
         return obj.active_users if n is None else n
-
-    def get_plan_name(self, obj):
-        plan = obj.effective_plan(self.get_active_users(obj))
-        return None if plan is None else (plan.name if obj.plan_id else f"Avtomatik · {plan.name}")
-
-    def get_monthly_fee(self, obj):
-        fee = obj.monthly_fee(self.get_active_users(obj))
-        return None if fee is None else int(fee)
-
-    def update(self, instance, validated_data):
-        # tarif almashtirilsa va chegara alohida berilmasa — alohida chegara olib tashlanadi: o'rinlar tarifdan
-        # (narxga kiradigan + sotib olingan) va tarif cheklovi o'rin sotib olishda tekshiriladi. Eski tarif chegarasi qolib ketmasin.
-        if "plan" in validated_data and validated_data["plan"] != instance.plan and "max_users" not in self.initial_data:
-            validated_data["max_users"] = 0
-        # admin muddatni qo'lda o'zgartirsa — balansdan yechish shu kundan keyin boshlanadi
-        if "paid_until" in validated_data and validated_data["paid_until"] != instance.paid_until and validated_data["paid_until"]:
-            validated_data["charged_through"] = validated_data["paid_until"]
-            validated_data["settled_on"] = None
-        if "trial_ends" in validated_data and instance.status == Company.Status.TRIAL and validated_data["trial_ends"]:
-            validated_data["charged_through"] = validated_data["trial_ends"]
-            validated_data["settled_on"] = None
-        return super().update(instance, validated_data)
 
     def get_branches_count(self, obj):
         from apps.core.models import Branch
@@ -140,7 +54,7 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
     filterset_fields = ["status"]
 
     def get_queryset(self):
-        return (Company.objects.select_related("plan")
+        return (Company.objects
                 .annotate(users_count=Count("users", distinct=True),
                           active_count=Count("users", filter=Q(users__is_active=True), distinct=True)))
 
@@ -149,15 +63,30 @@ class PlatformCompanyViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def extend(self, request, pk=None):
-        """Obunani uzaytirish: {days: 30} yoki {until: 'YYYY-MM-DD'} → status=active."""
-        from apps.billing.services import grant_days
-
+        """Muddatni uzaytirish: {days: 30} — joriy muddat oxiridan (o'tib ketgan bo'lsa bugundan) qo'shiladi,
+        yoki {until: 'YYYY-MM-DD'}. Sinovdagi kompaniyada sinov muddati, qolganlarida faol muddat uzayadi."""
         c = self.get_object()
+        if c.status == Company.Status.PENDING:
+            raise serializers.ValidationError("Avval arizani tasdiqlang")
         if request.data.get("until"):
-            grant_days(c, until=serializers.DateField().to_internal_value(request.data["until"]))
+            until = serializers.DateField().to_internal_value(request.data["until"])
         else:
-            grant_days(c, days=int(request.data.get("days", 30)))
-        c.refresh_from_db()
+            try:
+                days = int(request.data.get("days", 30))
+            except (TypeError, ValueError):
+                raise serializers.ValidationError("Kunlar soni noto'g'ri")
+            if not 1 <= days <= 3660:
+                raise serializers.ValidationError("Kunlar soni 1 dan 3660 gacha bo'lishi kerak")
+            today = timezone.localdate()
+            until = max(c.access_until or today, today) + timedelta(days=days)
+        if c.status == Company.Status.TRIAL:
+            c.trial_ends = until
+            c.save(update_fields=["trial_ends"])
+        else:
+            c.paid_until = until
+            if c.status != Company.Status.BLOCKED:
+                c.status = Company.Status.ACTIVE
+            c.save(update_fields=["paid_until", "status"])
         c.users_count = c.users.count()
         return Response(self.get_serializer(c).data)
 

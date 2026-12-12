@@ -2,14 +2,13 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from .platform import PlanViewSet, PlatformCompanyViewSet
+from .platform import PlatformCompanyViewSet
 from .views import LoginView, RoleViewSet, UserViewSet, change_own_password, me, modules, my_preferences, register, user_lookup
 
 router = DefaultRouter()
 router.register("users", UserViewSet, basename="user")
 router.register("roles", RoleViewSet, basename="role")
 router.register("platform/companies", PlatformCompanyViewSet, basename="platform-company")
-router.register("platform/plans", PlanViewSet, basename="platform-plan")
 
 urlpatterns = [
     path("login/", LoginView.as_view()),

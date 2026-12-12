@@ -16,9 +16,12 @@ function TaskCard({ t, onDone, employees, me, worker, canWork, canExtra, canOrde
   const ready = Number(t.flow?.ready ?? t.remaining)
   const [done, setDone] = useState('')
   const assigned = (t.assigned || []).map((x) => ({ id: x.id, full_name: x.name }))
-  const self = worker && me && assigned.some((e) => e.id === me.id)   // ishchi o'zi bosadi — haq faqat o'ziga
-  const pool = self ? assigned.filter((e) => e.id === me.id) : assigned.length ? assigned : employees
-  const myEmp = self ? String(me.id) : assigned.length === 1 ? String(assigned[0].id) : me && pool.some((e) => e.id === me.id) ? String(me.id) : ''
+  // bir topshiriqni bir necha xodim qismlab bajarishi mumkin: har bir "Bajarildi" shu qismni bajarganga yoziladi
+  const self = !!(worker && me)   // ishchi o'zi bosadi — haq faqat o'ziga
+  const others = employees.filter((e) => !assigned.some((a) => a.id === e.id))
+  const pool = self ? [me] : [...assigned, ...others]
+  const myEmp = self ? String(me.id) : t.executor ? String(t.executor) : assigned.length === 1 ? String(assigned[0].id)
+    : me && assigned.some((e) => e.id === me.id) ? String(me.id) : ''
   const [extra, setExtra] = useState([])
   const [emp, setEmp] = useState(myEmp)
   const [busy, setBusy] = useState(false)
@@ -65,6 +68,9 @@ function TaskCard({ t, onDone, employees, me, worker, canWork, canExtra, canOrde
         <div><small>{tr('Muddat')}</small><b className={t.is_overdue ? 'red' : ''}>{shortDate(t.deadline)}</b></div>
       </div>
       <Progress value={t.progress} big />
+      {(t.done_by || []).length > 0 && (
+        <div className="tcard-doneby">{tr('Bajarganlar')}: {t.done_by.map((d, i) => <span key={d.id}>{i > 0 && ', '}<b>{d.name}</b> {qty(d.qty)} {unit}</span>)}</div>
+      )}
 
       {(t.materials.length > 0 || t.drawing || (t.order_files || []).length > 0) && (
         <div className="tcard-mats">
@@ -90,11 +96,17 @@ function TaskCard({ t, onDone, employees, me, worker, canWork, canExtra, canOrde
               <button onClick={() => setDone(String(Math.min(ready, amount + 1)))}>+</button>
               <span className="muted">{unit}</span>
             </div>
-            <select className="emp-select" value={emp} disabled={self || assigned.length === 1} onChange={(e) => setEmp(e.target.value)} title={t.executor ? tr("Ish boshlanganda tanlangan. Almashtirish: topshiriq → Tahrirlash") : tr('Ijrochi — shu xodimga ishbay haq yoziladi')}>
-              <option value="">{tr('Ijrochi: tanlanmagan')}</option>
-              {pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
+            <select className="emp-select" value={emp} disabled={self} onChange={(e) => setEmp(e.target.value)}
+              aria-label={tr('Kim bajardi')} title={tr("Shu qismni kim bajardi — ishbay haq shu xodimga yoziladi. Qolganini boshqa xodim yozishi mumkin")}>
+              {self ? <option value={me.id}>{me.full_name} ({tr('men')})</option> : <>
+                <option value="">{tr('Kim bajardi: tanlang')}</option>
+                {assigned.length > 0 && others.length > 0
+                  ? <><optgroup label={tr('Bosqich xodimlari')}>{assigned.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup>
+                    <optgroup label={tr('Boshqa xodimlar')}>{others.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup></>
+                  : pool.map((x) => <option key={x.id} value={x.id}>{x.full_name}{me && x.id === me.id ? ` (${tr('men')})` : ''}</option>)}
+              </>}
             </select>
-            <button className="btn success huge" disabled={busy || !(amount > 0) || amount > ready || (assigned.length > 1 && !emp)}
+            <button className="btn success huge" disabled={busy || !(amount > 0) || amount > ready || (!self && !emp)}
               onClick={() => { call('complete', { qty: amount, employee: emp || undefined, extra_materials: extraPayload(extra) }); setDone(''); setExtra([]) }}>
               ✓ {tr('Bajarildi')} {qty(amount)} {unit}{extraPayload(extra).length > 0 && ` · +${extraPayload(extra).length} ${tr('material')}`}
             </button>

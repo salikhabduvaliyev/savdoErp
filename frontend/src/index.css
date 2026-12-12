@@ -728,6 +728,7 @@ td.ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white
 .tcard-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .tcard-flow { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .tcard-flow .cur { color: var(--primary); font-weight: 600; }
+.tcard-doneby { font-size: 13px; color: var(--text-2); margin-top: -4px; }
 .tcard-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .tcard-nums > div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
 .tcard-nums small { display: block; color: var(--muted); font-size: 11px; }

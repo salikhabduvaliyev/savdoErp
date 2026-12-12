@@ -99,7 +99,7 @@ const PANELS = [
 </div>`)
       + explain([
         ['Ishbay haq', "Bajarilgan ish uchun haq: kv × bosqich stavkasi. Oylik vedomostga o'zi tushadi."],
-        ['Ijrochi', "Ish boshlanganda bosqich xodimlaridan biri tanlanadi — haq faqat shunga yoziladi."],
+        ['Kim bajardi', "Har bir bajarilgan qism uni bajargan xodimga yoziladi — bir buyurtmani bir necha xodim qismlab qilishi mumkin."],
         ["To'xtatish", "Ish sababi bilan to'xtatiladi (material yo'q, chizma noaniq) — menejer darhol ko'radi."],
         ['Chizma', "Buyurtmaga biriktirilgan fayl yoki rasm ish kartasida ochiladi."],
       ], ['Usta', "Bo'lim boshlig'i"], "Telefon yoki planshetda ishlaydi. Login'i yo'q ishchilar uchun bo'lim boshlig'i bosqichni ular nomidan yopadi."),
@@ -195,7 +195,7 @@ const PANELS = [
         ['Bajarilgan ish', "Bosqichlar ishbayi va montaj haqi — buyurtmadan avtomatik yoziladi."],
         ['KPI', "Reja bajarilishi bo'yicha: sotuvchiga hajmdan %, operatorga koeffitsiyent, ishlab chiqarishga kv bo'yicha koeffitsiyent."],
         ['Oyni yopish', "Oy yopilganda hisob-kitob qotiriladi — keyin o'zgarmaydi."],
-      ], ['Hisobchi', 'Rahbar — tasdiqlaydi'], "Login'i yo'q xodim ham tabel, ishbay va oylikda bor — tarif faqat tizimga kiradigan foydalanuvchiga hisoblanadi."),
+      ], ['Hisobchi', 'Rahbar — tasdiqlaydi'], "Login'i yo'q xodim ham tabel, ishbay va oylikda bor."),
   },
   {
     title: 'Rollar va filiallar',
@@ -218,7 +218,7 @@ const PANELS = [
         ['Rol', "Huquqlar to'plami. Bir xodimga bir nechta rol berish mumkin."],
         ['Filial', "Alohida bo'linma: o'z buyurtmalari, kassasi, ombori va xodimlari bilan."],
         ['Doira', "Rol hammasini yoki faqat o'z bo'limi ma'lumotini ko'rishga cheklanadi."],
-        ["Ko'rish rejimi", "Balans tugasa, ma'lumot ko'rinadi, lekin yangi hujjat yaratilmaydi. Balans to'ldirilishi bilan darhol ochiladi, hech narsa o'chmaydi."],
+        ["Ko'rish rejimi", "Foydalanish muddati tugasa, ma'lumot ko'rinadi, lekin yangi hujjat yaratilmaydi. Muddat uzaytirilishi bilan darhol ochiladi, hech narsa o'chmaydi."],
       ], ['Kompaniya egasi', 'Direktor'], "Foydani ko'radigan rolni faqat foydani o'zi ko'ra oladigan rahbar bera oladi."),
   },
   {

@@ -364,12 +364,13 @@ class ManualTaskLinkTests(Base):
         with tenant_context(self.company):
             self.assertIsNone(self._task(po).executor_id)
 
-    def test_multi_person_stage_goes_to_whoever_starts(self):
-        """Ijrochi tanlanmasa: ish bosqichning hamma xodimiga ko'rinadi; kim boshlasa — o'shaniki, boshqalarga yo'qoladi."""
+    def test_stage_parts_by_different_employees(self):
+        """Boshlash ishni bitta xodimga bog'lamaydi: bir qismini bir xodim, qolganini boshqasi bajaradi, haq har biriga o'z qismi."""
+        from apps.hr.models import PieceworkEntry
+
         po = self._manual()
         self.assertEqual(self._start(po, employee=None).status_code, 200)
         task = self._task(po)
-        self.assertIsNone(task.executor_id)
         url = f"/api/production/tasks/{task.id}/"
         with tenant_context(self.company):
             role = Role.objects.create(code="w8", name="W8", own_department_only=True, permissions={"production": {"view": True, "edit": True}})
@@ -379,28 +380,26 @@ class ManualTaskLinkTests(Base):
                 emp.user = user
                 emp.save()
         a, b = self._api(users[0]), self._api(users[1])
-        self.assertEqual((a.get(url).status_code, b.get(url).status_code), (200, 200))  # ikkalasi ko'radi
         r = b.post(url + "start/")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["executor"], self.emp2.id)
-        self.assertEqual((a.get(url).status_code, b.get(url).status_code), (404, 200))  # endi faqat boshlagan ko'radi
+        self.assertIsNone(r.json()["executor"])  # boshlagan xodimga bog'lanmaydi
+        self.assertEqual((a.get(url).status_code, b.get(url).status_code), (200, 200))  # ikkalasi ham ko'radi
         self.assertEqual(b.post(url + "complete/", {"qty": "4"}, format="json").status_code, 200)
+        # ishchi boshqa xodim nomidan yoza olmaydi — o'ziga yoziladi
+        self.assertEqual(a.post(url + "complete/", {"qty": "3", "employee": self.emp2.id}, format="json").status_code, 200)
+        # rahbar istalgan ishlaydigan xodimni ko'rsatadi (bosqichga biriktirilmagan bo'lsa ham)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.stranger.id}, format="json").status_code, 200)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.gone.id}, format="json").status_code, 400)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1"}, format="json").status_code, 400)  # kim bajardi — tanlash shart
         with tenant_context(self.company):
-            from apps.hr.models import PieceworkEntry
+            pay = sorted(PieceworkEntry.objects.filter(task=task).values_list("employee_id", "qty"))
+            self.assertEqual(pay, sorted([(self.emp2.id, D("4")), (self.emp.id, D("3")), (self.stranger.id, D("1"))]))
+        row = self.api.get(url).json()
+        self.assertEqual({(x["id"], x["qty"]) for x in row["done_by"]}, {(self.emp2.id, "4"), (self.emp.id, "3"), (self.stranger.id, "1")})
+        self.assertIsNone(row["executor"])
 
-            self.assertEqual(list(PieceworkEntry.objects.filter(task=task).values_list("employee_id", flat=True)), [self.emp2.id])
-        # rahbar boshqa xodim nomidan yozsa — ish rahbarga o'tmaydi
-        po2 = self._manual()
-        self._start(po2, employee=None)
-        t2 = self._task(po2)
-        self.assertEqual(self.api.post(f"/api/production/tasks/{t2.id}/complete/", {"qty": "1", "employee": self.emp.id}, format="json").status_code, 200)
-        with tenant_context(self.company):
-            t2.refresh_from_db()
-            self.assertEqual(t2.executor_id, self.emp.id)  # rahbar kim nomidan yozsa — ish o'shaniki
-        self.assertEqual((a.get(f"/api/production/tasks/{t2.id}/").status_code, b.get(f"/api/production/tasks/{t2.id}/").status_code), (200, 404))
-
-    def test_executor_is_automatic_and_stays_single(self):
-        """Tanlangan bitta ijrochi: haq avtomatik shunga; bosqichga yangi xodim qo'shilsa ham o'zgarmaydi; tahrirda almashadi."""
+    def test_executor_is_default_others_can_do_parts(self):
+        """Oldindan tanlangan ijrochi — sukut: xodim ko'rsatilmasa haq unga; boshqa xodim ham qismini yoza oladi."""
         from apps.hr.models import PieceworkEntry
 
         po = self._manual()
@@ -408,14 +407,7 @@ class ManualTaskLinkTests(Base):
         task = self._task(po)
         url = f"/api/production/tasks/{task.id}/"
         row = self.api.get(url).json()
-        self.assertEqual((row["executor"], [x["id"] for x in row["assigned"]]), (self.emp2.id, [self.emp2.id]))
-        self.assertEqual({x["id"] for x in row["people"]}, {self.emp.id, self.emp2.id})
-        r = self.api.patch(f"/api/production/operations/{self.op_cut.id}/",
-                           {"employees": [self.emp.id, self.emp2.id, self.stranger.id]}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual([x["id"] for x in self.api.get(url).json()["assigned"]], [self.emp2.id])
-        self.api.patch(url, {"executor": self.emp.id}, format="json")  # to'g'ridan-to'g'ri o'zgartirib bo'lmaydi
-        # ishchilar: faqat tanlangan ijrochi ko'radi
+        self.assertEqual((row["executor"], [x["id"] for x in row["assigned"]]), (self.emp2.id, [self.emp2.id, self.emp.id]))
         with tenant_context(self.company):
             role = Role.objects.create(code="w7", name="W7", own_department_only=True, permissions={"production": {"view": True, "edit": True}})
             users = [User.objects.create_user(username=f"ishchi7{n}", password="Parol12345!", company=self.company, role=role,
@@ -423,26 +415,20 @@ class ManualTaskLinkTests(Base):
             for emp, user in zip((self.emp, self.emp2), users):
                 emp.user = user
                 emp.save()
-        self.assertEqual(self._api(users[0]).get(url).status_code, 404)
-        self.assertEqual(self._api(users[1]).post(url + "complete/", {"qty": "2"}, format="json").status_code, 200)
-        self.assertEqual(self.api.post(url + "complete/", {"qty": "3"}, format="json").status_code, 200)  # rahbar — avtomatik
-        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.emp.id}, format="json").status_code, 400)
-        # ijrochini almashtirish: faqat biriktirilganlardan; eski haq joyida qoladi
-        edit = f"/api/production/jobs/{task.job_id}/edit/"
-        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.gone.id}]}, format="json").status_code, 400)
-        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.emp.id}]}, format="json").status_code, 200)
-        self.assertEqual(self._api(users[1]).get(url).status_code, 404)
-        self.assertEqual(self._api(users[0]).post(url + "complete/", {"qty": "4"}, format="json").status_code, 200)
+        self.assertEqual(self._api(users[0]).get(url).status_code, 200)  # bosqichning boshqa xodimi ham ko'radi
+        self.assertEqual(self._api(users[0]).post(url + "complete/", {"qty": "2"}, format="json").status_code, 200)
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "3"}, format="json").status_code, 200)  # rahbar — sukut ijrochiga
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.emp.id}, format="json").status_code, 200)
         with tenant_context(self.company):
             pay = sorted(PieceworkEntry.objects.filter(task=task).values_list("employee_id", "qty"))
-            self.assertEqual(pay, sorted([(self.emp2.id, D("2")), (self.emp2.id, D("3")), (self.emp.id, D("4"))]))
-            self.emp.is_active = False
-            self.emp.save()
-        r = self.api.post(url + "complete/", {"qty": "1"}, format="json")
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("ishdan ketgan", r.content.decode())
-        self.assertEqual(self.api.post(edit, {"stages": [{"id": task.id, "employee": self.stranger.id}]}, format="json").status_code, 200)
+            self.assertEqual(pay, sorted([(self.emp.id, D("2")), (self.emp2.id, D("3")), (self.emp.id, D("1"))]))
+            self.emp2.is_active = False
+            self.emp2.save()
+        # sukut ijrochi ketgan: ishdan ketganga yozib bo'lmaydi, qolgan yagona ishlaydigan xodimga o'tadi
+        self.assertEqual(self.api.post(url + "complete/", {"qty": "1", "employee": self.emp2.id}, format="json").status_code, 400)
         self.assertEqual(self.api.post(url + "complete/", {"qty": "1"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            self.assertEqual(PieceworkEntry.objects.filter(task=task).order_by("-id").first().employee_id, self.emp.id)
 
     def test_start_only_chosen_fields(self):
         """Bir nechta maydondan faqat bittasini boshlash mumkin; qolgani keyin alohida beriladi."""
@@ -644,18 +630,21 @@ class StageBoardAndScheduleTests(Base):
         set_context(None, None)
         api, boss = self._api(User.objects.get(pk=user.pk)), self._api(self.owner)
         ids = lambda a: {x["id"] for x in a.get("/api/production/tasks/", {"active": 1}).json()}  # noqa: E731
-        self.assertEqual(ids(api), {both.id, free.id})
+        # startda boshqasi tanlangan ishni ham bosqich xodimi ko'radi va qismini bajara oladi (haq o'ziga)
+        self.assertEqual(ids(api), {both.id, theirs.id, free.id})
         self.assertEqual(ids(boss), {both.id, theirs.id, free.id})
-        self.assertEqual(api.post(f"/api/production/tasks/{theirs.id}/complete/", {"qty": "1"}, format="json").status_code, 404)
+        self.assertEqual(api.post(f"/api/production/tasks/{theirs.id}/complete/", {"qty": "1"}, format="json").status_code, 200)
+        with tenant_context(self.company):
+            self.assertEqual(PieceworkEntry.objects.get(task=theirs).employee_id, me.id)
         r = api.post(f"/api/production/tasks/{both.id}/complete/", {"qty": "1", "employee": other.id}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         with tenant_context(self.company):
             self.assertEqual(PieceworkEntry.objects.get(task=both).employee_id, me.id)  # birovga yozib bo'lmaydi
         # bosqichga keyin qo'shilgan xodim ochiq ishni darhol ko'radi, olib tashlangani ko'rmaydi
         boss.patch(f"/api/production/operations/{self.op_mount.id}/", {"employees": [other.id]}, format="json")
-        self.assertEqual(ids(api), {both.id})
+        self.assertEqual(ids(api), {both.id, theirs.id})
         boss.patch(f"/api/production/operations/{self.op_mount.id}/", {"employees": [me.id]}, format="json")
-        self.assertEqual(ids(api), {both.id, free.id})
+        self.assertEqual(ids(api), {both.id, theirs.id, free.id})
 
     def test_work_schedule_counts_month_days(self):
         from datetime import date

@@ -393,9 +393,9 @@ class TechCardViewSet(viewsets.ModelViewSet):
 # =================================================================== ishlab chiqarish buyurtmasi
 
 def _stage_executor(op, raw, required=True):
-    """Bosqichning yagona ijrochisi: faqat biriktirilgan ishlaydigan xodim; bitta bo'lsa — o'zi.
-    Bir nechta bo'lsa: required=False (ishni boshlash) — tanlanmaydi, ish bo'lim ekranida hammasiga ko'rinadi va
-    birinchi boshlagan xodimga o'tadi (ProductionTaskViewSet._claim); required=True (topshiriqni tahrirlash) — tanlash shart."""
+    """Bosqichning oldindan tanlangan ijrochisi (sukut): faqat biriktirilgan ishlaydigan xodim; bitta bo'lsa — o'zi.
+    Bir nechta bo'lsa: required=False (ishni boshlash) — tanlanmaydi; required=True (topshiriqni tahrirlash) — tanlash shart.
+    Ijrochi faqat sukut: har bir bajarilgan qismni boshqa xodim ham yozishi mumkin."""
     people = op.people()
     if raw not in (None, ""):
         emp = next((e for e in people if str(e.id) == str(raw)), None)
@@ -786,13 +786,23 @@ class TaskSerializer(serializers.ModelSerializer):
     operation_name = serializers.CharField(source="operation.name", read_only=True)
     operation_employee = serializers.IntegerField(source="operation.employee_id", read_only=True, default=None)
     assigned = serializers.SerializerMethodField()
+    done_by = serializers.SerializerMethodField()
+
+    def get_done_by(self, obj):
+        """Kim qancha bajardi (ishbay yozuvlaridan): bitta topshiriqni bir necha xodim qismlab bajarishi mumkin."""
+        tot = {}
+        for pw in obj.piecework.all():
+            r = tot.setdefault(pw.employee_id, {"id": pw.employee_id, "name": pw.employee.full_name, "qty": Decimal(0)})
+            r["qty"] += pw.qty
+        return [{**r, "qty": format(r["qty"].normalize(), "f")} for r in tot.values()]
 
     def get_assigned(self, obj):
-        """Tanlangan ijrochi (yagona); tanlanmagan bo'lsa — topshiriqqa biriktirilganlar + bosqichning hozirgi xodimlari."""
-        if obj.executor_id:
-            return [{"id": obj.executor_id, "name": obj.executor.full_name}]
+        """Bosqichni bajarishi mumkin bo'lgan xodimlar: oldindan tanlangan ijrochi (birinchi), topshiriqqa biriktirilganlar
+        va bosqichning hozirgi xodimlari. Har bir bajarilgan qism ulardan istalganiga yozilishi mumkin."""
         out, seen = [], set()
-        for e in list(obj.employees.all()) + list(obj.operation.employees.all()):
+        for e in ([obj.executor] if obj.executor_id else []) + list(obj.employees.all()) + list(obj.operation.employees.all()):
+            if not e.is_active:
+                continue
             if e.id not in seen:
                 seen.add(e.id)
                 out.append({"id": e.id, "name": e.full_name})
@@ -827,7 +837,7 @@ class TaskSerializer(serializers.ModelSerializer):
         model = ProductionTask
         fields = ["flow",
             "id", "job", "job_number", "job_title", "position", "order", "order_number", "client_name", "operation",
-            "operation_name", "operation_employee", "assigned", "executor", "people", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
+            "operation_name", "operation_employee", "assigned", "done_by", "executor", "people", "department", "department_name", "unit", "piece_rate", "plan_qty", "done_qty",
             "remaining", "defect_qty", "status", "status_display", "progress", "deadline", "planned_date",
             "is_overdue", "overdue_days", "started_at", "finished_at", "blocked_reason", "drawing", "note", "materials",
             "order_files",
@@ -1093,7 +1103,8 @@ class TaskViewSet(viewsets.ModelViewSet):
                                 "order__estimates__materials__material", "order__reservations"))
         if self.action == "list":
             qs = qs.select_related("operation__employee", "job__po_item__order_item") \
-                .prefetch_related("employees", "operation__employees", "order__files", "job__production_order__files")
+                .prefetch_related("employees", "operation__employees", "order__files", "job__production_order__files",
+                                  "piecework__employee")
         user = self.request.user
         qs = qs.filter(self._visible(user))
         if self.request.query_params.get("active") in ("1", "true"):
@@ -1131,36 +1142,37 @@ class TaskViewSet(viewsets.ModelViewSet):
         nobody = ~Exists(task_emp) & ~Exists(op_emp) & Q(operation__employee__isnull=True)
         own = nobody & Q(department_id=user.department_id) if user.department_id else Q(pk__in=[])
         if me is not None:
+            # bir buyurtmaning bir qismini bir xodim, qolganini boshqasi qilishi mumkin: bosqichning hamma xodimlari ko'radi
             own = own | Q(Exists(task_emp.filter(employee_id=me.id)))
-            own = own | (~Exists(task_emp) & Q(Exists(op_emp.filter(employee_id=me.id))))
-            own = own | (~Exists(task_emp) & ~Exists(op_emp) & Q(operation__employee_id=me.id))
+            own = own | Q(Exists(op_emp.filter(employee_id=me.id)))
+            own = own | Q(operation__employee_id=me.id)
         return own
 
     def _employee(self, task=None):
-        """Ijrochi: so'rovda ko'rsatilgan → yagona biriktirilgan → bo'lim ekranida o'zi (biriktirilganlar ichida bo'lsa)."""
+        """Shu qismni bajargan xodim (har bir "Bajarildi" alohida — haq o'shanga yoziladi):
+        ishchi o'zi bosadi → o'zi; rahbar ko'rsatgan xodim; ko'rsatilmasa — oldindan tanlangan ijrochi,
+        yagona biriktirilgan yoki bo'lim ekranida bosgan xodimning o'zi."""
         emp_id = self.request.data.get("employee")
         user = self.request.user
-        own_only = user.scope("production.board") == "own"
-        if own_only and getattr(user, "employee", None) is not None:
-            emp_id = None  # ishchi boshqa xodim nomidan yoza olmaydi
-        if task is not None and task.executor_id and not emp_id:
-            return task.executor  # ish boshlanganda tanlangan — avtomatik
-        if task is not None and not task.executor_id and own_only:
-            me = getattr(user, "employee", None)  # ishchi o'zi bosadi — haq faqat o'ziga yoziladi
-            if me is not None and (task.employees.filter(pk=me.pk).exists() or task.operation.employees.filter(pk=me.pk).exists()):
-                return me
-        if task is not None and not emp_id:
-            assigned = list(task.employees.all()) or list(task.operation.employees.all())
+        me = getattr(user, "employee", None)
+        if user.scope("production.board") == "own" and me is not None:
+            return me  # ishchi boshqa xodim nomidan yoza olmaydi
+        if emp_id:
+            emp = Employee.objects.filter(pk=emp_id).first() if str(emp_id).isdecimal() else None
+            if emp is None or not emp.is_active:
+                raise serializers.ValidationError({"employee": "Xodim topilmadi yoki ishdan ketgan"})
+            return emp
+        if task is not None:
+            if task.executor_id and task.executor.is_active:
+                return task.executor
+            assigned = ([e for e in task.employees.all() if e.is_active] or [e for e in task.operation.employees.all() if e.is_active])
             if len(assigned) == 1:
                 return assigned[0]
             if len(assigned) > 1:
-                me = getattr(self.request.user, "employee", None)
-                return me if me in assigned else None  # bo'lim ekrani: o'zi bosgan ishchi
+                return me if me in assigned else None  # tanlanmasa — "Ijrochini tanlang"
             if task.operation.employee_id:
                 return task.operation.employee
-        if emp_id:
-            return Employee.objects.filter(pk=emp_id).first()
-        return getattr(self.request.user, "employee", None)
+        return me
 
     def _extra(self):
         from apps.warehouse.models import Material
@@ -1179,30 +1191,10 @@ class TaskViewSet(viewsets.ModelViewSet):
         task.refresh_from_db()
         return Response(self.get_serializer(task).data)
 
-    def _claim(self, task):
-        """Ijrochisiz bosqich (bir nechta xodim biriktirilgan): ishni birinchi boshlagan yoki bajarganini yozgan
-        biriktirilgan xodim oladi — u ijrochi bo'ladi, boshqa xodimlarning bo'lim ekranidan ish yo'qoladi."""
-        if task.executor_id:
-            return
-        raw = self.request.data.get("employee")
-        if raw and self.request.user.scope("production.board") != "own":
-            # rahbar biriktirilgan xodim nomidan yozmoqda — ish o'sha xodimga o'tadi (rahbarning o'ziga emas)
-            emp = task.employees.filter(pk=raw, is_active=True).first() if str(raw).isdecimal() else None
-            if emp is not None:
-                task.set_executor(emp)
-            return
-        me = getattr(self.request.user, "employee", None)
-        if task.executor_id or me is None or not me.is_active:
-            return
-        if task.employees.filter(pk=me.pk).exists() or (not task.employees.exists() and task.operation.employees.filter(pk=me.pk).exists()):
-            task.set_executor(me)
-
     @action(detail=True, methods=["post"])
     def start(self, request, pk=None):
         task = self.get_object()
-        ok = task.start()
-        if ok:
-            self._claim(task)
+        ok = task.start()  # boshlash ishni bitta xodimga bog'lamaydi
         resp = self._done(task)
         if not ok:
             resp.status_code = 409
@@ -1217,7 +1209,6 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def report(self, request, pk=None):
         task = self.get_object()
-        self._claim(task)
         task.report(request.data.get("done_qty"), request.data.get("defect_qty"), employee=self._employee(task), user=request.user)
         return self._done(task)
 
@@ -1225,7 +1216,6 @@ class TaskViewSet(viewsets.ModelViewSet):
     def complete(self, request, pk=None):
         """Bosqichni bajarish: {qty, defect_qty?, employee?, date?, time?, note?}"""
         task = self.get_object()
-        self._claim(task)
         d = request.data
         services.complete_stage(
             task, Decimal(str(d.get("qty") or 0)), defect_qty=Decimal(str(d.get("defect_qty") or 0)),
@@ -1237,7 +1227,6 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def finish(self, request, pk=None):
         task = self.get_object()
-        self._claim(task)
         task.finish(employee=self._employee(task), user=request.user)
         return self._done(task)
 

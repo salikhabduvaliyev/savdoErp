@@ -45,13 +45,13 @@ class NewFeatureRules(Base):
             complete_stage(t, 1)  # bir nechta — ijrochini tanlash shart
         complete_stage(t, 2, employee=b)
         self.assertEqual(PieceworkEntry.objects.get(task=t).employee_id, b.id)
-        job2 = _job_from_stages(self.order, None, [(self.op_cut, D("2"), a)])  # start oynasida tanlangan yagona ijrochi
+        job2 = _job_from_stages(self.order, None, [(self.op_cut, D("3"), a)])  # start oynasida tanlangan yagona ijrochi
         t2 = job2.tasks.get()
         self.assertEqual((list(t2.employees.all()), t2.executor), ([a], a))
-        with self.assertRaises(ValidationError):
-            complete_stage(t2, 1, employee=b)  # boshqaga yozilmaydi — avval ijrochi almashtiriladi
-        complete_stage(t2, 1)  # avtomatik — tanlangan ijrochiga
+        complete_stage(t2, 1)  # sukut — tanlangan ijrochiga
         self.assertEqual(PieceworkEntry.objects.get(task=t2).employee_id, a.id)
+        complete_stage(t2, 1, employee=b)  # qismini boshqa xodim ham bajarishi mumkin — haq o'shanga
+        self.assertEqual(sorted(PieceworkEntry.objects.filter(task=t2).values_list("employee_id", flat=True)), sorted([a.id, b.id]))
         PieceworkEntry.objects.filter(task=t2).delete()
         t2.refresh_from_db()
         t2.set_executor(b)

@@ -524,14 +524,16 @@ def complete_stage(task, qty, *, defect_qty=ZERO, employee=None, date=None, time
     # 2) ishbay haq — bosqichga biriktirilgan xodimga (biriktirilmagan bo'lsa — ko'rsatilgan ijrochiga)
     # ijrochi: ish boshlanganda tanlangan bitta xodim — haq avtomatik shunga; tanlanmagan (eski) topshiriqda:
     # ko'rsatilgan xodim, ko'rsatilmasa — yagona biriktirilgan
-    if task.executor_id:
+    # bir topshiriqni bir necha xodim qismlab bajarishi mumkin: har bir qism haqi shu qismni bajarganga yoziladi.
+    # oldindan tanlangan ijrochi — faqat sukut (xodim ko'rsatilmasa)
+    if employee is None and task.executor_id:
         if not task.executor.is_active:
-            raise ValidationError(f"Ijrochi {task.executor.full_name} ishdan ketgan — topshiriqni tahrirlab, ijrochini almashtiring")
-        if employee is not None and employee.pk != task.executor_id:
-            raise ValidationError(f"Bu bosqich ijrochisi — {task.executor.full_name}. Almashtirish uchun topshiriqni tahrirlang")
+            raise ValidationError(f"Ijrochi {task.executor.full_name} ishdan ketgan — bajargan xodimni tanlang")
         employee = task.executor
+    if employee is not None and not employee.is_active:
+        raise ValidationError(f"{employee.full_name} ishdan ketgan — bajargan xodimni tanlang")
     if employee is None:
-        assigned = list(task.employees.all()) or list(task.operation.employees.all())
+        assigned = ([e for e in task.employees.all() if e.is_active] or [e for e in task.operation.employees.all() if e.is_active])
         if len(assigned) == 1:
             employee = assigned[0]
         elif len(assigned) > 1:

@@ -67,5 +67,6 @@ if settings.FRONTEND_DIST.exists():
     urlpatterns += [
         re_path(r"^assets/(?P<path>.*)$", asset),
         re_path(r"^(?P<path>favicon\.svg|favicon\.png|apple-touch-icon\.png|vite\.svg|robots\.txt)$", serve, {"document_root": settings.FRONTEND_DIST}),
-        re_path(r"^(?!api/|admin/|static/|assets/|media/|download/).*$", spa_index),
+        re_path(r"^guide-shots/(?P<path>[\w-]+\.(?:jpg|json))$", serve, {"document_root": settings.FRONTEND_DIST / "guide-shots"}),  # qo'llanma rasmlari
+        re_path(r"^(?!api/|admin/|static/|assets/|media/|download/|guide-shots/).*$", spa_index),
     ]

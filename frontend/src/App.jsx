@@ -28,13 +28,14 @@ const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
 const PlatformPage = lazy(() => import('./pages/platform/PlatformPage'))
 const Landing = lazy(() => import('./pages/site/Landing'))
 const Tour = lazy(() => import('./pages/site/Tour'))
+const GuidePage = lazy(() => import('./pages/guide/GuidePage'))
 
 /** Foydalanuvchi ko'ra oladigan birinchi bo'lim */
 function home(user) {
   const preferred = ['/orders', '/sales', '/purchases', '/production', '/warehouse', '/finance']
   const all = NAV.flatMap((g) => g.items)
   const first = preferred.map((p) => all.find((i) => i.to === p)).find((i) => i && seesItem(user, i))
-    || all.find((i) => seesItem(user, i))
+    || all.find((i) => !i.all && seesItem(user, i))
   return first ? first.to : '/no-access'
 }
 
@@ -114,6 +115,7 @@ export default function App() {
         <Route path="/company" element={guard('/company', <CompanyPage />)} />
         <Route path="/settings" element={guard('/settings', <SettingsPage />)} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/guide/:id?" element={<GuidePage />} />
         <Route path="/no-access" element={<NoAccess />} />
         <Route path="*" element={<Navigate to={home(user)} replace />} />
       </Route>

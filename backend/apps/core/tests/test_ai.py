@@ -382,3 +382,69 @@ class AiActionTests(Base):
         self.assertEqual(self._tx_count(), 0)
         _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov")
         self.assertEqual(run["actions"], [])
+
+
+@override_settings(AI_CLIENT_FACTORY="")
+class GeminiTests(Base):
+    """Gemini (aistudio.google.com kaliti): kalit turidan provayder aniqlanadi, vositalar Gemini shaklida ishlaydi.
+    Tarmoq soxtalashtirilgan — haqiqiy so'rov yuborilmaydi."""
+
+    GKEY = "AIza" + "y" * 35
+    api = AiTests.api
+
+    def setUp(self):
+        super().setUp()
+        set_context(None, None)
+        self.sent = []
+
+    def fake_http(self, key, path, body=None, timeout=60):
+        from apps.ai import gemini
+
+        self.assertEqual(key, self.GKEY)
+        self.sent.append((path, body))
+        if path.startswith("/models?"):
+            return {"models": [
+                {"name": "models/gemini-3.5-flash-lite", "displayName": "Gemini 3.5 Flash-Lite", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-3.8-flash", "displayName": "Gemini 3.8 Flash", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-3.8-flash-image", "displayName": "img", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/text-embedding-9", "supportedGenerationMethods": ["embedContent"]}]}
+        if getattr(self, "fail_with", None):
+            raise gemini.GeminiError(*self.fail_with)
+        if body and body.get("generationConfig", {}).get("maxOutputTokens") == 16:
+            return {"candidates": [{"content": {"parts": [{"text": "OK"}]}, "finishReason": "STOP"}]}
+        last = body["contents"][-1]["parts"]
+        if any("functionResponse" in p for p in last):
+            return {"candidates": [{"content": {"role": "model", "parts": [{"text": "Kassada **pul bor**."}]}, "finishReason": "STOP"}],
+                    "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 40}, "modelVersion": "gemini-3.8-flash"}
+        return {"candidates": [{"content": {"role": "model", "parts": [
+                    {"functionCall": {"name": "cash_summary", "args": {}}, "thoughtSignature": "SIG123"}]}, "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 800, "candidatesTokenCount": 10}}
+
+    def test_gemini_key_models_and_tool_loop(self):
+        from unittest import mock
+
+        with mock.patch("apps.ai.gemini._http", self.fake_http):
+            r = self.api().patch("/api/ai/settings/", {"api_key": self.GKEY, "enabled": True}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            d = r.json()
+            self.assertEqual((d["provider"], d["model"]), ("google", "gemini-3.8-flash"))  # eng yangi flash tanlandi
+            self.assertEqual([m["id"] for m in d["models"]], ["gemini-3.8-flash", "gemini-3.5-flash-lite"])  # rasm/embedding yo'q
+            self.assertNotIn(self.GKEY, str(d))
+            self.assertTrue(self.api().post("/api/ai/settings/check/").json()["ok"])
+            self.assertEqual(self.api().patch("/api/ai/settings/", {"model": "claude-opus-5-5"}, format="json").status_code, 400)
+            _c, run, conv = AiTests.ask(self, "Kassa va bankda qancha pul bor?")
+            self.assertEqual(run["status"], "done", run)
+            self.assertIn("pul bor", conv["turns"][-1]["text"])
+            # ikkinchi so'rov: vosita chaqiruvi imzosi bilan o'zgarmasdan qaytdi, natija functionResponse bo'ldi
+            body = [b for p, b in self.sent if p.endswith(":generateContent") and b["generationConfig"]["maxOutputTokens"] != 16][-1]
+            self.assertTrue(any(p.get("thoughtSignature") == "SIG123" for c in body["contents"] for p in c["parts"]))
+            self.assertTrue(any(p.get("functionResponse", {}).get("name") == "cash_summary" for c in body["contents"] for p in c["parts"]))
+            self.assertIn("systemInstruction", body)
+            self.assertTrue(body["tools"][0]["functionDeclarations"])
+            # limit tugasa — tushunarli xabar
+            self.fail_with = (429, "Resource exhausted", "RESOURCE_EXHAUSTED")
+            _c, run, _v = AiTests.ask(self, "Kassa?")
+            self.assertEqual(run["status"], "error")
+            self.assertIn("Gemini limiti", run["error"])
+        # noto'g'ri kalit turi
+        self.assertEqual(self.api().patch("/api/ai/settings/", {"api_key": "xyz" * 10}, format="json").status_code, 400)

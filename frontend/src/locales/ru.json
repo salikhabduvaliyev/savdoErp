@@ -2568,5 +2568,15 @@
   "Yangi buyurtma: Ali Valiyev, 5000$, 50 kv termo, muddat 29 dekabr": "Новый заказ: Али Валиев, 5000$, 50 кв термо, срок 29 декабря",
   "3220 buyurtmaga 2 mln so'm to'lov keldi, naqd": "По заказу 3220 поступила оплата 2 млн сум, наличными",
   "3220 buyurtmani tayyor holatiga o'tkaz": "Переведи заказ 3220 в статус «Готов»",
-  "Qoralama yangilandi": "Черновик обновлён"
+  "Qoralama yangilandi": "Черновик обновлён",
+  "AI kaliti ulanmagan.": "Ключ ИИ не подключён.",
+  "AI kaliti o'chirilsinmi? AI yordamchi ishlamay qoladi.": "Удалить ключ ИИ? ИИ-помощник перестанет работать.",
+  "Kompaniyaning o'z AI hisobi (Claude yoki Gemini): sarf to'g'ridan-to'g'ri xizmatning o'zida, kompaniya hisobidan": "Собственный аккаунт ИИ компании (Claude или Gemini): расходы оплачиваются напрямую сервису со счёта компании",
+  "Yoqish uchun avval AI kalitini kiriting.": "Чтобы включить, сначала введите ключ ИИ.",
+  "AI kaliti": "Ключ ИИ",
+  "Kalit qayerdan olinadi — ikkitadan biri:": "Где взять ключ — один из двух:",
+  "console.anthropic.com: ro'yxatdan o'ting, Billing'da balansni to'ldiring, API keys → Create key. Amallarda eng aniq.": "console.anthropic.com: зарегистрируйтесь, пополните баланс в Billing, API keys → Create key. Точнее всего в действиях.",
+  "aistudio.google.com: Google akkaunt bilan kiring, Get API key → Create API key. Bepul limiti bor, karta shart emas.": "aistudio.google.com: войдите через Google, Get API key → Create API key. Есть бесплатный лимит, карта не нужна.",
+  "Claude Pro, ChatGPT Plus kabi oylik obunalar ulanmaydi — ular dasturlar uchun kalit bermaydi.": "Месячные подписки вроде Claude Pro и ChatGPT Plus не подключаются — они не дают ключей для программ.",
+  "Gemini: bepul tarifda pul olinmaydi (daqiqa va kunlik limit bor). Pullik tarif sarfi Google AI Studio'da ko'rinadi.": "Gemini: на бесплатном тарифе оплата не берётся (есть лимит в минуту и в день). Расходы платного тарифа видны в Google AI Studio."
 }

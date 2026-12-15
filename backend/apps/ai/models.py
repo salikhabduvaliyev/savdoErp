@@ -10,12 +10,14 @@ class AiSettings(TenantModel):
 
     class Provider(models.TextChoices):
         ANTHROPIC = "anthropic", "Claude (Anthropic)"
+        GOOGLE = "google", "Gemini (Google)"
 
     enabled = models.BooleanField(default=False)
     provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.ANTHROPIC)
     api_key = models.TextField(blank=True, default="")  # shifrlangan (apps.ai.secret)
     key_hint = models.CharField(max_length=20, blank=True, default="")  # sk-ant-…a4F2
     model = models.CharField(max_length=40, default="claude-opus-5-5")
+    model_list = models.JSONField(default=list, blank=True, help_text="Gemini: kalit bilan ochiq modellar [{id, label}]")
     user_limit = models.PositiveIntegerField(default=0, help_text="Bitta xodimga oyiga savollar soni; 0 — cheklanmagan")
     retention_days = models.PositiveIntegerField(default=90)
     actions_enabled = models.BooleanField(default=True, help_text="AI amal taklif qila oladimi (har biri xodim tasdig'i bilan)")

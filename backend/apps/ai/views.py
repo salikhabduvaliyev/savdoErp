@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from apps.accounts.permissions import ModulePermission
 
 from . import actions as ai_actions
-from . import engine
+from . import engine, gemini
 from .models import AiAction, AiConversation, AiMessage, AiRun, AiSettings
 from .secret import hint, seal
 from .tools import ToolError
@@ -93,7 +93,7 @@ def status_view(request):
     limit = cfg.user_limit if cfg else 0
     return Response({
         "enabled": bool(cfg and cfg.enabled), "connected": bool(cfg and cfg.api_key),
-        "model": cfg.model if cfg else None, "model_label": engine.MODELS.get(cfg.model, ("",))[0] if cfg else None,
+        "model": cfg.model if cfg else None, "model_label": engine.model_label(cfg) if cfg else None, "provider": cfg.provider if cfg else None,
         "can_chat": u.can("ai"), "can_settings": u.can("ai.settings"), "can_edit_settings": u.can("ai.settings", "edit"),
         "can_actions": bool(ai_actions.available(u, cfg)), "can_log": u.can("ai.log"),
         "read_only": bool(u.company and u.company.read_only),
@@ -109,7 +109,9 @@ def _settings_data(cfg):
         "model": cfg.model, "user_limit": cfg.user_limit, "retention_days": cfg.retention_days,
         "actions_enabled": cfg.actions_enabled, "money_actions": cfg.money_actions,
         "checked_at": cfg.checked_at, "check_error": cfg.check_error, "updated_at": cfg.updated_at,
-        "models": [{"id": k, "label": v[0], "price_in": str(v[1]), "price_out": str(v[2])} for k, v in engine.MODELS.items()],
+        "models": ([{"id": m["id"], "label": m["label"], "price_in": None, "price_out": None} for m in cfg.model_list or []]
+                   if cfg.provider == AiSettings.Provider.GOOGLE else
+                   [{"id": k, "label": v[0], "price_in": str(v[1]), "price_out": str(v[2])} for k, v in engine.MODELS.items()]),
     }
 
 
@@ -123,17 +125,31 @@ def settings_view(request):
     changed = []
     if "api_key" in d:
         raw = (d.get("api_key") or "").strip()
-        if raw and not raw.startswith("sk-"):
-            raise ValidationError({"api_key": "Kalit «sk-» bilan boshlanadi — Anthropic Console → API keys"})
         if raw and len(raw) < 20:
             raise ValidationError({"api_key": "Kalit juda qisqa"})
+        if raw.startswith("AIza"):  # Google AI Studio (Gemini)
+            try:
+                found = gemini.list_models(raw)
+            except gemini.GeminiError as e:
+                raise ValidationError({"api_key": gemini.explain(e)})
+            if not found:
+                raise ValidationError({"api_key": "Bu Gemini kalitida matn modeli topilmadi"})
+            cfg.provider, cfg.model_list = AiSettings.Provider.GOOGLE, found
+            if not any(m["id"] == cfg.model for m in found):
+                cfg.model = found[0]["id"]
+        elif raw.startswith("sk-"):
+            cfg.provider, cfg.model_list = AiSettings.Provider.ANTHROPIC, []
+            if cfg.model not in engine.MODELS:
+                cfg.model = "claude-opus-5-5"
+        elif raw:
+            raise ValidationError({"api_key": "Kalit «sk-ant-» (Claude, console.anthropic.com) yoki «AIza» (Gemini, aistudio.google.com) bilan boshlanadi"})
         cfg.api_key, cfg.key_hint = (seal(raw), hint(raw)) if raw else ("", "")
         cfg.checked_at, cfg.check_error = None, ""
-        changed.append("kalit " + ("almashtirildi" if raw else "o'chirildi"))
+        changed.append("kalit " + (f"almashtirildi ({cfg.get_provider_display()})" if raw else "o'chirildi"))
         if not raw:
             cfg.enabled = False  # kalitsiz ishlamaydi
     if "model" in d:
-        if d["model"] not in engine.MODELS:
+        if not engine.model_ok(cfg, d["model"]):
             raise ValidationError({"model": "Noma'lum model"})
         cfg.model = d["model"]
         changed.append(f"model: {cfg.model}")
@@ -153,7 +169,7 @@ def settings_view(request):
     if "enabled" in d:
         on = bool(d["enabled"])
         if on and not cfg.api_key:
-            raise ValidationError({"enabled": "Avval Claude API kalitini kiriting"})
+            raise ValidationError({"enabled": "Avval AI kalitini kiriting (Claude yoki Gemini)"})
         cfg.enabled = on
         changed.append("yoqildi" if on else "o'chirildi")
     cfg.save()

@@ -1,4 +1,4 @@
-// AI yordamchi: Suhbat (savol-javob, xodim huquqi doirasida) va Sarf va sozlamalar (o'z Claude kaliti, model, limit).
+// AI yordamchi: Suhbat (savol-javob, xodim huquqi doirasida) va Sarf va sozlamalar (o'z Claude yoki Gemini kaliti, model, limit).
 // Javob qadamlar bilan tayyorlanadi: brauzer `runs/{id}/step/` ni qayta-qayta chaqiradi (serverda fon jarayoni shart emas).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -339,7 +339,7 @@ function Composer({ inputRef, text, setText, onSend, onStop, running, sending, e
   let lock = null
   if (!st.enabled && st.connected && st.can_edit_settings && !st.read_only) lock = <>{t("AI yordamchi o'chirilgan.")} <button className="btn primary sm" onClick={onEnable}><Icon name="ai" size={14} />{t("Yoqish")}</button></>
   else if (!st.enabled) lock = st.can_settings ? <>{t("AI yordamchi o'chirilgan.")} <Link to="/ai/settings">{t("Sozlamalarda yoqing")}</Link></> : t("Kompaniyada AI yordamchi yoqilmagan — rahbaringizga ayting.")
-  else if (!st.connected) lock = st.can_settings ? <>{t("Claude kaliti ulanmagan.")} <Link to="/ai/settings">{t("Kalitni kiriting")}</Link></> : t("AI kaliti ulanmagan — rahbaringizga ayting.")
+  else if (!st.connected) lock = st.can_settings ? <>{t("AI kaliti ulanmagan.")} <Link to="/ai/settings">{t("Kalitni kiriting")}</Link></> : t("AI kaliti ulanmagan — rahbaringizga ayting.")
   else if (limitOver) lock = t("Bu oy uchun savollar limiti tugadi. Yangi limit keyingi oyning 1-kunidan.")
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend() }
@@ -410,7 +410,7 @@ function AiSettings() {
     }
   }
   const removeKey = async () => {
-    if (!(await confirmDialog(t("Claude kaliti o'chirilsinmi? AI yordamchi ishlamay qoladi."), { danger: true, okText: t("O'chirish") }))) return
+    if (!(await confirmDialog(t("AI kaliti o'chirilsinmi? AI yordamchi ishlamay qoladi."), { danger: true, okText: t("O'chirish") }))) return
     patch({ api_key: '' }, t("Kalit o'chirildi"))
   }
   const check = async () => {
@@ -432,7 +432,7 @@ function AiSettings() {
   return (
     <div className="ai-settings">
       <div className="page-head">
-        <div><h1>{t("Sarf va sozlamalar")}</h1><div className="page-sub">{t("Kompaniyaning o'z Claude hisobi: AI sarfi to'g'ridan-to'g'ri Anthropic'dan, kompaniya hisobidan to'lanadi")}</div></div>
+        <div><h1>{t("Sarf va sozlamalar")}</h1><div className="page-sub">{t("Kompaniyaning o'z AI hisobi (Claude yoki Gemini): sarf to'g'ridan-to'g'ri xizmatning o'zida, kompaniya hisobidan")}</div></div>
       </div>
       {readOnly && <div className="note">{t("Muddat tugagan: sozlamalarni faqat ko'rish mumkin.")}</div>}
       {error && <div className="error">{error}</div>}
@@ -448,7 +448,7 @@ function AiSettings() {
               ? <button type="button" className="btn" disabled={off} onClick={() => patch({ enabled: false }, t("AI yordamchi o'chirildi"))}>{t("O'chirish")}</button>
               : <button type="button" className="btn primary" disabled={off || !d.connected} onClick={() => patch({ enabled: true }, t("AI yordamchi yoqildi"))}><Icon name="ai" size={16} />{t("Yoqish")}</button>}
           </div>
-          {!d.connected && <div className="muted small">{t("Yoqish uchun avval Claude API kalitini kiriting.")}</div>}
+          {!d.connected && <div className="muted small">{t("Yoqish uchun avval AI kalitini kiriting.")}</div>}
 
           <div className="ai-set-sep" />
           <div className="ai-set-row">
@@ -472,7 +472,7 @@ function AiSettings() {
           <div className="muted small">{t("Amalni xodim faqat o'z huquqi bo'lsa bajaradi. Rollarda «AI orqali amallar» huquqini bering.")}</div>
 
           <div className="ai-set-sep" />
-          <div className="bold">{t("Claude API kaliti")}</div>
+          <div className="bold">{t("AI kaliti")}{d.connected && <span className="muted"> · {d.provider === 'google' ? 'Gemini (Google)' : 'Claude (Anthropic)'}</span>}</div>
           {d.connected ? (
             <div className="ai-key">
               <code>{d.key_hint}</code>
@@ -490,18 +490,18 @@ function AiSettings() {
           {editable && !readOnly && (
             <form className="ai-key-form" onSubmit={saveKey}>
               <Field label={d.connected ? "Yangi kalit bilan almashtirish" : "Kalit"} full>
-                <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" />
+                <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…  /  AIza…" />
               </Field>
               <button className="btn primary" disabled={!key.trim() || busy}><Icon name="key" size={16} />{t("Kalitni saqlash")}</button>
             </form>
           )}
           <div className="ai-help muted small">
-            <div>{t("Kalit qayerdan olinadi:")}</div>
+            <div>{t("Kalit qayerdan olinadi — ikkitadan biri:")}</div>
             <ol>
-              <li>{t("console.anthropic.com saytida kompaniya nomidan ro'yxatdan o'ting")}</li>
-              <li>{t("Billing bo'limida balansni to'ldiring (karta orqali)")}</li>
-              <li>{t("API keys → Create key, nusxasini shu yerga qo'ying")}</li>
+              <li><b>Claude</b> — {t("console.anthropic.com: ro'yxatdan o'ting, Billing'da balansni to'ldiring, API keys → Create key. Amallarda eng aniq.")}</li>
+              <li><b>Gemini</b> — {t("aistudio.google.com: Google akkaunt bilan kiring, Get API key → Create API key. Bepul limiti bor, karta shart emas.")}</li>
             </ol>
+            <div>{t("Claude Pro, ChatGPT Plus kabi oylik obunalar ulanmaydi — ular dasturlar uchun kalit bermaydi.")}</div>
             <div>{t("Kalit serverda shifrlangan holda saqlanadi va hech kimga qayta ko'rsatilmaydi.")}</div>
           </div>
         </div>
@@ -513,7 +513,8 @@ function AiSettings() {
               {d.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </Field>
-          {model && <div className="muted small">{t("Narx (1 mln token)")}: {t("kirish")} ${model.price_in}, {t("chiqish")} ${model.price_out}. {t("Bitta savol odatda bir necha sent turadi.")}</div>}
+          {model && model.price_in == null && <div className="muted small">{t("Gemini: bepul tarifda pul olinmaydi (daqiqa va kunlik limit bor). Pullik tarif sarfi Google AI Studio'da ko'rinadi.")}</div>}
+          {model && model.price_in != null && <div className="muted small">{t("Narx (1 mln token)")}: {t("kirish")} ${model.price_in}, {t("chiqish")} ${model.price_out}. {t("Bitta savol odatda bir necha sent turadi.")}</div>}
           <Field label="Xodimga oyiga savol limiti" full>
             <input type="number" min="0" max="100000" value={form.user_limit} onChange={(e) => setForm({ ...form, user_limit: e.target.value })} disabled={off} />
           </Field>

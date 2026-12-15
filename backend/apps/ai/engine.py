@@ -12,7 +12,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import actions, tools
+from . import actions, gemini, tools
 from .models import AiMessage, AiRun, AiSettings
 from .secret import unseal
 
@@ -73,12 +73,28 @@ def client_for(cfg):
     key = unseal(cfg.api_key)
     if not key:
         raise AiUnavailable("AI kaliti ulanmagan yoki qayta kiritish kerak")
+    if cfg.provider == AiSettings.Provider.GOOGLE:
+        return gemini.GeminiClient(key, timeout=settings.AI_TIMEOUT)
     import anthropic
 
     return anthropic.Anthropic(api_key=key, timeout=settings.AI_TIMEOUT, max_retries=1)
 
 
+def model_label(cfg):
+    if cfg.provider == AiSettings.Provider.GOOGLE:
+        return next((m["label"] for m in cfg.model_list or [] if m["id"] == cfg.model), cfg.model)
+    return MODELS.get(cfg.model, (cfg.model,))[0]
+
+
+def model_ok(cfg, model):
+    if cfg.provider == AiSettings.Provider.GOOGLE:
+        return any(m["id"] == model for m in cfg.model_list or [])
+    return model in MODELS
+
+
 def cost_of(model, usage):
+    if str(model).startswith("gemini"):  # Gemini: bepul tarifda 0; pullik tarif sarfi Google AI Studio'da ko'rinadi
+        return Decimal("0")
     price = MODELS.get(model) or MODELS["claude-opus-5-5"]
     _l, p_in, p_out, p_read, p_write = price
     m = Decimal("1000000")
@@ -103,6 +119,13 @@ def _blocks(resp):
 
 def _text(blocks):
     return "\n\n".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+
+
+def _clean_for_claude(msgs):
+    """Gemini'dan qolgan bloklar Claude'ga yuborilmasin (provayder almashtirilgan suhbat)."""
+    for m in msgs:
+        m["content"] = [{k: v for k, v in b.items() if k != "gemini_part"} if isinstance(b, dict) else b for b in m["content"]]
+    return msgs
 
 
 def history(conversation):
@@ -154,18 +177,19 @@ def step(run, branch_id=None):
         _finish(run, AiRun.Status.ERROR, str(e))
         return run
 
-    model = cfg.model if cfg.model in MODELS else "claude-opus-5-5"
+    google = cfg.provider == AiSettings.Provider.GOOGLE
+    model = cfg.model if google or cfg.model in MODELS else "claude-opus-5-5"
     last_round = run.tool_calls >= settings.AI_MAX_TOOL_CALLS
     req = dict(
         model=model, max_tokens=MAX_TOKENS,
         system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
         tools=tools.definitions() + actions.definitions(run.user, cfg),
         tool_choice={"type": "none"} if last_round else {"type": "auto"},
-        messages=history(conv),
+        messages=history(conv) if google else _clean_for_claude(history(conv)),
         output_config={"effort": settings.AI_EFFORT},
         cache_control={"type": "ephemeral"},
     )
-    if model != "claude-haiku-5-5":  # rad etilsa — server boshqa modelda qayta urinadi (Haiku'da bu imkoniyat yo'q)
+    if not google and model != "claude-haiku-5-5":  # rad etilsa — server boshqa modelda qayta urinadi (Haiku'da bu imkoniyat yo'q)
         req.update(betas=[FALLBACK_BETA], fallbacks="default")
     try:
         resp = client.beta.messages.create(**req)
@@ -221,6 +245,8 @@ def step(run, branch_id=None):
 
 def explain(e):
     """Xizmat xatosini xodim va rahbar tushunadigan matnga."""
+    if isinstance(e, gemini.GeminiError):
+        return gemini.explain(e)
     try:
         import anthropic
     except ImportError:  # pragma: no cover
@@ -249,6 +275,8 @@ def check_key(cfg, raw_key=None):
     try:
         if factory:
             client = client_for(cfg)
+        elif cfg.provider == AiSettings.Provider.GOOGLE:
+            client = gemini.GeminiClient(raw_key or unseal(cfg.api_key), timeout=30)
         else:
             import anthropic
 

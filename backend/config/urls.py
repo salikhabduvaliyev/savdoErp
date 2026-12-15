@@ -56,6 +56,7 @@ urlpatterns = [
     path("api/finance/", include("apps.finance.urls")),
     path("api/hr/", include("apps.hr.urls")),
     path("api/dashboard/", include("apps.dashboard.urls")),
+    path("api/ai/", include("apps.ai.urls")),
 ]
 
 # Yuklangan fayllar — faqat imzoli havola bilan. Veb-server orqali /media/ ni to'g'ridan-to'g'ri bermang (DEPLOY.md)

@@ -181,6 +181,10 @@ MENU = [
             node("settings.rates", "Valyutalar", "ve", whole=True),
             node("settings.refs", "Ma'lumotnomalar", "ve", whole=True),
         ]),
+        ("AI yordamchi", [
+            node("ai", "Suhbat", "v", hint="Savol va hisobot; AI xodimning o'z huquqidagi ma'lumotni ko'radi"),
+            node("ai.settings", "Ulanish va sarf", "ve", whole=True, hint="Claude kaliti, model, xodimga limit, sarf"),
+        ]),
     ]),
 ]
 

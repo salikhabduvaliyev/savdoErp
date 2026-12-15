@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.hr",
     "apps.dashboard",
     "apps.billing",
+    "apps.ai",
 ]
 
 MIDDLEWARE = [
@@ -193,3 +194,9 @@ CLICK_MERCHANT_ID = env("CLICK_MERCHANT_ID", "")
 CLICK_SECRET_KEY = env("CLICK_SECRET_KEY", "")
 # Bank o'tkazmasi uchun rekvizitlar (kompaniya "Kompaniya tarifi" bo'limida ko'radi). Qatorlar orasida \n: "MCHJ ...\nH/r ...\nMFO ..."
 BILLING_BANK_DETAILS = env("BILLING_BANK_DETAILS", "").replace(r"\n", chr(10))
+
+# AI yordamchi: har kompaniya o'z Claude kalitini ulaydi (AI → Sarf va sozlamalar). Platforma kaliti yo'q.
+AI_MAX_TOOL_CALLS = int(env("AI_MAX_TOOL_CALLS", "8"))  # bitta javobda vositalar chaqiruvi
+AI_TIMEOUT = float(env("AI_TIMEOUT", "60"))  # bitta model chaqiruvi, soniya
+AI_EFFORT = env("AI_EFFORT", "low")  # low — tez va arzon; murakkab hisobotlar uchun medium
+AI_CLIENT_FACTORY = env("AI_CLIENT_FACTORY", "")  # testlar va QA uchun soxta mijoz (modul.funksiya)

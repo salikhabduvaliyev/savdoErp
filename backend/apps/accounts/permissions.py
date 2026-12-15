@@ -33,8 +33,9 @@ def _modules(value):
     return (value,) if isinstance(value, str) else tuple(value)
 
 
-def activate_tenant(request):
-    """Foydalanuvchi kompaniyasi va tanlangan filialni kontekstga o'rnatadi."""
+def activate_tenant(request, read_only_ok=False):
+    """Foydalanuvchi kompaniyasi va tanlangan filialni kontekstga o'rnatadi.
+    read_only_ok — muddat tugaganda ham ruxsat (ma'lumot o'zgarmaydigan POST, masalan AI'ga savol)."""
     user = request.user
     if hasattr(user, "reset_access"):
         user.reset_access()  # huquqlar har so'rovda bazadagi roldan olinadi
@@ -49,7 +50,7 @@ def activate_tenant(request):
         raise SubscriptionExpired("Kompaniya bloklangan. Platforma administratori bilan bog'laning.")
     if company.status == company.Status.PENDING:
         raise SubscriptionExpired(PENDING_TEXT)
-    if company.read_only and request.method not in SAFE_METHODS:
+    if company.read_only and request.method not in SAFE_METHODS and not read_only_ok:
         # muddat tugagan: ma'lumotlar ko'rinadi, lekin hech narsani o'zgartirib bo'lmaydi
         what = "Sinov muddati" if company.status == company.Status.TRIAL else "Obuna muddati"
         raise SubscriptionExpired(f"{what} tugagan. Ma'lumotlarni ko'rishingiz mumkin, amal bajarish uchun muddatni "
@@ -109,7 +110,7 @@ class ModulePermission(BasePermission):
         user = request.user
         if not user or not user.is_authenticated:
             return False
-        activate_tenant(request)
+        activate_tenant(request, read_only_ok=getattr(view, "read_only_ok", False))
         modules = _modules(getattr(view, "module", None))
         if not modules:
             return True

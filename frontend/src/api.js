@@ -43,7 +43,7 @@ api.interceptors.request.use((config) => {
 })
 
 // yozish so'rovlari (sozlama/prefs emas) — saqlanmagan o'zgarishlar himoyasi uchun (LeaveGuard)
-const isWrite = (c) => c && /^(post|put|patch|delete)$/i.test(c.method || '') && !/\/prefs\/|\/auth\/(refresh|login)/.test(c.url || '')
+const isWrite = (c) => c && /^(post|put|patch|delete)$/i.test(c.method || '') && !/\/prefs\/|\/auth\/(refresh|login)|^\/ai\/(conversations|runs)/.test(c.url || '')
 
 let refreshing = null
 api.interceptors.response.use(

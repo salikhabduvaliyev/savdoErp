@@ -29,6 +29,7 @@ const PlatformPage = lazy(() => import('./pages/platform/PlatformPage'))
 const Landing = lazy(() => import('./pages/site/Landing'))
 const Tour = lazy(() => import('./pages/site/Tour'))
 const GuidePage = lazy(() => import('./pages/guide/GuidePage'))
+const AiPage = lazy(() => import('./pages/ai/AiPage'))
 
 /** Foydalanuvchi ko'ra oladigan birinchi bo'lim */
 function home(user) {
@@ -115,6 +116,7 @@ export default function App() {
         <Route path="/company" element={guard('/company', <CompanyPage />)} />
         <Route path="/settings" element={guard('/settings', <SettingsPage />)} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/ai/:tab?" element={guard('/ai', <AiPage />)} />
         <Route path="/guide/:id?" element={<GuidePage />} />
         <Route path="/no-access" element={<NoAccess />} />
         <Route path="*" element={<Navigate to={home(user)} replace />} />

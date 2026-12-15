@@ -52,6 +52,7 @@ export const NAV = [
       { to: '/company', label: t("Kompaniya"), icon: 'company', module: ['company.info', 'company.branches', 'company.employees', 'company.departments', 'company.schedule',
         'company.warehouses', 'company.accounts', 'company.history'] },
       { to: '/settings', label: t("Sozlamalar"), icon: 'settings', admin: true, module: ['settings.general', 'settings.fields', 'settings.tariffs', 'settings.rates', 'settings.refs'] },
+      { to: '/ai', label: t("AI yordamchi"), icon: 'ai', module: ['ai', 'ai.settings'], ai: true },
       { to: '/guide', label: t("Qo'llanma"), icon: 'book', all: true },
     ],
   },
@@ -59,7 +60,12 @@ export const NAV = [
 
 /** Menyu bo'limi ko'rinadimi: ichidagi istalgan sahifasi ochiq bo'lsa (Sozlamalar — Direktorga ham) */
 // eslint-disable-next-line react-refresh/only-export-components
-export const seesItem = (user, i) => !!i.all || can(user, i.module) || (!!i.admin && !!user.is_company_admin)
+export const seesItem = (user, i) => {
+  if (!i) return false
+  // AI yordamchi: yoqilmagan bo'lsa — faqat uni sozlay oladiganga ko'rinadi
+  if (i.ai && !user.company?.ai_enabled && !can(user, 'ai.settings')) return false
+  return !!i.all || can(user, i.module) || (!!i.admin && !!user.is_company_admin)
+}
 
 const COLLAPSE_KEY = 'erp.sidebar.collapsed'
 

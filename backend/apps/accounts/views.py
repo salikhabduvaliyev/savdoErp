@@ -98,6 +98,12 @@ class UserSerializer(serializers.ModelSerializer):
         return [a.name for a in obj.accounts.all()]
 
 
+def _ai_enabled(company_id):
+    from apps.ai.models import AiSettings
+
+    return AiSettings.all_objects.filter(company_id=company_id, enabled=True).exists()
+
+
 class MeSerializer(UserSerializer):
     permissions = serializers.DictField(source="permissions_map", read_only=True)
     is_company_admin = serializers.BooleanField(read_only=True)
@@ -122,6 +128,7 @@ class MeSerializer(UserSerializer):
             "id": c.id, "name": c.name, "status": c.status, "status_display": c.get_status_display(), "login_suffix": c.login_suffix,
             "access_until": c.access_until, "days_left": c.days_left, "is_accessible": c.is_accessible,
             "read_only": c.read_only,
+            "ai_enabled": _ai_enabled(c.id),
             "logo": req.build_absolute_uri(c.logo.url) if (c.logo and req) else None,
         }
 

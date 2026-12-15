@@ -15,6 +15,7 @@ from . import actions as ai_actions
 from . import engine
 from .models import AiAction, AiConversation, AiMessage, AiRun, AiSettings
 from .secret import hint, seal
+from .tools import ToolError
 
 RATE_PER_MINUTE = 10
 MAX_QUESTION = 2000
@@ -388,3 +389,15 @@ def action_confirm_view(request, pk):
 def action_cancel_view(request, pk):
     get_object_or_404(AiAction, pk=pk, user=request.user)
     return Response(ai_actions.card(ai_actions.cancel(pk, request.user)))
+
+
+@api_view(["POST"])
+@permission_classes([ai_perm("ai:view", read_only_ok=False)])
+def action_update_view(request, pk):
+    """Kartada «O'zgartirish»: qiymatlar tuzatiladi, qoralama qayta tekshiriladi (hali bajarilmaydi)."""
+    get_object_or_404(AiAction, pk=pk, user=request.user)
+    try:
+        a = ai_actions.update(pk, request.user, request.data.get("values") or {}, getattr(request, "branch_id", None))
+    except ToolError as e:
+        raise ValidationError({"detail": str(e)})
+    return Response(ai_actions.card(a))

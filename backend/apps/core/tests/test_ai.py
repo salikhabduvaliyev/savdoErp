@@ -285,9 +285,47 @@ class AiActionTests(Base):
         self.assertEqual(r["status"], "done", r)
         with tenant_context(self.company):
             o = Order.objects.get(pk=r["result"]["id"])
-            self.assertEqual((o.client.name, o.currency, o.amount, o.note), ("Sardor Valiyev", "USD", D("5000"), "shartnoma 50 kv termo"))
+            self.assertEqual((o.client.name, o.currency, o.amount, o.note), ("Sardor Valiyev", "USD", D("5000"), "termo: 50.0"))
             self.assertEqual((o.plan_date.month, o.plan_date.day), (12, 29))
         self.assertEqual(r["result"]["url"], f"/orders/{o.id}")
+
+    def test_create_order_contract_and_kv_fields_then_edit(self):
+        """Kompaniyada majburiy «Шартнома суммаси» va kv maydonlari: summa va kv o'z maydoniga tushadi, kartada tuzatiladi."""
+        from apps.core.models import CustomField
+
+        with tenant_context(self.company):
+            CustomField.objects.create(entity="order", key="contract", name="Шартнома суммаси", type="number", required=True)
+            CustomField.objects.create(entity="order", key="termo", name="ТЕРМО", type="number", production=True)
+            Counterparty.objects.create(name="Alijon Ganiyev")
+        # majburiy muddat aytilmagan — karta tuzilmaydi, AI so'raydi
+        _c, run, _v = self.ask("yangi buyurtma Ganiyev Alijon 5000$ 50 kv termo")
+        self.assertEqual(run.get("actions") or [], [])
+        _c, run, _v = self.ask("yangi buyurtma Ganiyev Alijon shartnoma summasi 5000$ 50 kv termo topshirish muddati 29 dekabr")
+        card = self._card(run)
+        self.assertIn(["Mijoz", "Alijon Ganiyev"], card["lines"])  # so'zlar tartibi boshqa — mavjud mijoz topildi
+        self.assertIn(["Шартнома суммаси", "5 000 USD"], card["lines"])
+        self.assertIn(["ТЕРМО", "50 kv"], card["lines"])
+        names = [f["name"] for f in card["form"]]
+        self.assertIn("fields.termo", names)
+        bad = self.api().post(f"/api/ai/actions/{card['id']}/update/", {"values": {"plan_date": "2020-01-01"}}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("o'tib ketgan", bad.json()["detail"])
+        r = self.api().post(f"/api/ai/actions/{card['id']}/update/", {"values": {"amount": "6000", "fields.termo": "60"}}, format="json").json()
+        self.assertIn(["ТЕРМО", "60 kv"], r["lines"])
+        self.assertEqual(D(r["amount"]), D("6000"))
+        r = self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()
+        self.assertEqual(r["status"], "done", r)
+        with tenant_context(self.company):
+            o = Order.objects.get(pk=r["result"]["id"])
+            self.assertEqual((o.client.name, o.amount, o.extra.get("contract"), o.extra.get("termo")), ("Alijon Ganiyev", D("6000"), "6000", "60"))
+            self.assertEqual(Counterparty.objects.filter(name="Alijon Ganiyev").count(), 1)
+
+    def test_new_client_similar_name_warning(self):
+        with tenant_context(self.company):
+            Counterparty.objects.create(name="Alijon Ganiyevich Karimov")
+        _c, run, _v = self.ask("yangi buyurtma Alijon Ganiyev 100$ muddat 29 dekabr")
+        card = self._card(run)
+        self.assertIn("Alijon Ganiyevich Karimov", card["note"])
 
     def test_status_and_note(self):
         _c, run, _v = self.ask(f"{self.order.number} buyurtmani tayyor holatiga o'tkaz")

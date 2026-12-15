@@ -4,7 +4,9 @@ akt-sverka va tarix formadagi bilan aynan bir xil. Tarix yozuvlariga via=ai va a
 
 Qoidalar: qoralama 10 daqiqa amal qiladi; ikki marta tasdiqlab bo'lmaydi (qulf); tasdiqlashda holat qayta tekshiriladi;
 muddati tugagan kompaniyada amal yo'q. Yangi amal: shu faylda build-funksiya + ACTIONS ga yozuv."""
+import re
 from datetime import date, timedelta
+from types import SimpleNamespace
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -16,6 +18,15 @@ from .models import AiAction, AiSettings
 from .tools import ToolError, _get, _rows, call_api
 
 TTL = timedelta(minutes=10)
+_CYR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяўқғҳ",
+                ["a", "b", "v", "g", "d", "e", "yo", "j", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f", "x",
+                 "ts", "ch", "sh", "sh", "", "i", "", "e", "yu", "ya", "o'", "q", "g'", "h"]))
+
+
+def _lat(text):
+    """Kirill → lotin (taqqoslash uchun): «ТЕРМО» = «termo», «Ганиев» = «ganiev»."""
+    t = str(text or "").lower().replace("ʻ", "'").replace("‘", "'").replace("’", "'")
+    return "".join(_CYR.get(ch, ch) for ch in t)
 STATUS_NAMES = {"new": "Yangi", "confirmed": "Tasdiqlandi", "in_production": "Ishlab chiqarishda", "ready": "Tayyor",
                 "delivered": "Topshirildi", "cancelled": "Bekor qilindi"}
 
@@ -92,17 +103,46 @@ def _pick_one(items, query, name_of, what):
     raise ToolError(f"bir nechta {what} mos keldi: {names} — xodimdan qaysi biri ekanini so'rang")
 
 
+def _words(text):
+    return [w for w in re.split(r"[\s,.;:()\-]+", _lat(text)) if len(w) >= 2]
+
+
 def _counterparty(ctx, name, create_ok=False):
+    """Kontragent nom bo'yicha. So'zlar tartibi muhim emas ("Ganiyev Alijon" = "Alijon Ganiyev").
+    create_ok=True: topilmasa None (yangi qo'shiladi)."""
     q = (name or "").strip()
     if len(q) < 2:
         raise ToolError("mijoz nomi kerak")
-    rows, _c = _rows(_get(ctx, "/api/crm/counterparties/", {"search": q, "page_size": 6}))
-    one = _pick_one(rows, q, lambda r: f"{r.get('name')}" + (f" ({r['phone']})" if r.get("phone") else ""), "kontragent")
+    label = lambda r: f"{r.get('name')}" + (f" ({r['phone']})" if r.get("phone") else "")  # noqa: E731
+    words = set(_words(q))
+    whole = lambda r: words <= set(_words(r.get("name")))  # noqa: E731 — so'z butunicha mos ("Ali" ≠ "Alijon")
+    loose, _c = _rows(_get(ctx, "/api/crm/counterparties/", {"search": q, "page_size": 6}))
+    rows = [r for r in loose if whole(r)]
+    if not rows:
+        seen = {}
+        for w in sorted(words, key=len, reverse=True)[:2]:
+            r2, _c = _rows(_get(ctx, "/api/crm/counterparties/", {"search": w, "page_size": 20}))
+            for r in r2:
+                seen.setdefault(r["id"], r)
+        rows = [r for r in seen.values() if whole(r)]
+    if not rows and not create_ok:
+        rows = loose  # mavjud kontragentni qidirishda qisman nom ham bo'ladi (yangisi ochilmaydi)
+    one = _pick_one(rows, q, label, "kontragent")
     if one:
         return one
     if create_ok:
         return None
     raise ToolError(f"«{q}» kontragentlarda topilmadi")
+
+
+def _similar(ctx, name):
+    """Yangi mijoz qo'shishdan oldin: shunga o'xshash nomlar (familiya yoki ism bir xil)."""
+    seen = {}
+    for w in [w for w in _words(name) if len(w) >= 4][:2]:
+        rows, _c = _rows(_get(ctx, "/api/crm/counterparties/", {"search": w, "page_size": 5}))
+        for r in rows:
+            seen.setdefault(r["id"], r["name"])
+    return list(seen.values())[:4]
 
 
 def _acc_label(a):
@@ -111,11 +151,17 @@ def _acc_label(a):
     return a["name"] if shown else f"{a['name']} ({cur})"
 
 
+def _account_names(ctx):
+    data = _get(ctx, "/api/finance/accounts/")
+    return [a["name"] for a in (data.get("results") if isinstance(data, dict) else data) or [] if a.get("is_active", True)]
+
+
 def _account(ctx, name, currency):
     data = _get(ctx, "/api/finance/accounts/")
     accs = [a for a in (data.get("results") if isinstance(data, dict) else data) or [] if a.get("is_active", True)]
     if name:
-        accs = [a for a in accs if (name or "").strip().lower() in a["name"].lower()] or accs
+        exact = [a for a in accs if a["name"].strip().lower() == name.strip().lower()]
+        accs = exact or [a for a in accs if name.strip().lower() in a["name"].lower()] or accs
     same = [a for a in accs if a.get("currency") == currency]
     pool = same or accs  # avval buyurtma valyutasidagi kassalar
     if not pool:
@@ -131,37 +177,113 @@ def _account(ctx, name, currency):
 # need — saytdagi o'z kaliti (istalgani yetarli); check — tasdiqlashda solishtiriladigan holat
 
 
+def _order_fields(ctx):
+    data = _get(ctx, "/api/core/custom-fields/", {"entity": "order"})
+    rows = data.get("results") if isinstance(data, dict) else data
+    return [SimpleNamespace(entity="order", **{k: r.get(k) for k in ("key", "name", "type", "required", "production", "options")})
+            for r in rows or []]
+
+
+def _match_field(fields, name):
+    q = _lat(name).strip()
+    for f in fields:
+        if q in (_lat(f.key), _lat(f.name)):
+            return f
+    part = [f for f in fields if q and (q in _lat(f.name) or _lat(f.name) in q)]
+    return part[0] if len(part) == 1 else None
+
+
 def build_create_order(ctx, a):
-    client_name = (a.get("client") or "").strip()
+    from apps.orders.services import is_contract_field
+
+    client_name = re.sub(r"\s+", " ", (a.get("client") or "").strip())
     cp = _counterparty(ctx, client_name, create_ok=True)
     cur = (a.get("currency") or "UZS").upper()
     if cur not in ("UZS", "USD"):
         raise ToolError("valyuta UZS yoki USD")
-    amount = _amount(a.get("amount")) if a.get("amount") not in (None, "") else None
+    amount = _amount(a.get("amount")) if a.get("amount") not in (None, "", 0) else None
     plan = _day(a.get("plan_date")) if a.get("plan_date") else None
+    if plan and plan < timezone.localdate().isoformat():
+        raise ToolError(f"topshirish muddati o'tib ketgan sana: {plan}")
     note = (a.get("note") or "").strip()[:500]
-    body = {"date": timezone.localdate().isoformat(), "currency": cur, "amount": str(amount or 0), "plan_date": plan, "note": note}
-    calls, lines = [], []
+    fields = _order_fields(ctx)
+    contract = next((f for f in fields if is_contract_field(f)), None)
+    extra, unknown = {}, []
+    for k, v in (a.get("fields") or {}).items():
+        f = _match_field(fields, k)
+        if not f or f is contract or f.type in ("employees", "user"):
+            unknown.append(str(k))
+            continue
+        if v in (None, ""):
+            continue
+        if f.type == "number":
+            try:
+                v = Decimal(str(v).replace(" ", "").replace(",", "."))
+            except InvalidOperation:
+                raise ToolError(f"«{f.name}» son bo'lishi kerak")
+            v = format(v.normalize(), "f")
+        elif f.type == "select" and f.options and str(v) not in [str(o) for o in f.options]:
+            raise ToolError(f"«{f.name}» qiymati: " + ", ".join(map(str, f.options)))
+        extra[f.key] = v if f.type in ("number", "date", "bool") else str(v)
+    extra_note = [f"{k}: {v}" for k, v in (a.get("fields") or {}).items() if str(k) in unknown and v not in (None, "")]
+    if extra_note:  # bunday maydon yo'q — yo'qolib ketmasin, izohga yoziladi
+        note = "; ".join(([note] if note else []) + extra_note)[:500]
+    if contract and amount is not None:
+        extra[contract.key] = str(amount)
+    missing = ([] if plan else ["Topshirish muddati"]) + [
+        ("Summa" if f is contract else f.name) for f in fields if f.required and f.key not in extra and f.type not in ("employees", "user")]
+    if missing:
+        raise ToolError("to'ldirilmagan majburiy maydonlar: " + ", ".join(missing) + " — xodimdan so'rang")
+    body = {"date": timezone.localdate().isoformat(), "currency": cur, "amount": str(amount or 0), "plan_date": plan,
+            "note": note, "extra": extra}
+    calls, lines, warn = [], [], []
     if cp:
         body["client"] = cp["id"]
         lines.append(["Mijoz", cp["name"] + (f" · {cp['phone']}" if cp.get("phone") else "")])
+        same, _c = _rows(_get(ctx, "/api/orders/", {"search": cp["name"], "page_size": 20}))
+        today = timezone.localdate().isoformat()
+        dup = [o for o in same if o.get("client") == cp["id"] and str(o.get("date")) == today
+               and amount is not None and o.get("amount") not in (None, "") and Decimal(str(o["amount"])) == amount]
+        if dup:
+            warn.append(f"Diqqat: bugun shu mijozga shu summada №{dup[0]['number']} buyurtma ochilgan — takror emasmi?")
     else:
         new = {"name": client_name}
         if a.get("client_phone"):
             new["phone"] = str(a["client_phone"])[:30]
         calls.append({"method": "post", "path": "/api/crm/counterparties/", "body": new, "as": "client"})
         body["client"] = "$client"
-        lines.append(["Mijoz", f"{client_name} — yangi, kontragentlarga qo'shiladi"])
+        lines.append(["Mijoz", f"{client_name} — yangi mijoz" + (f" · {new['phone']}" if new.get("phone") else "")])
+        sim = _similar(ctx, client_name)
+        if sim:
+            warn.append("Bazada o'xshash mijozlar bor: " + "; ".join(sim) + ". Agar shulardan biri bo'lsa, «O'zgartirish» da aniq nomini yozing.")
     if amount is not None:
-        lines.append(["Summa", money(amount, cur)])
+        lines.append([contract.name if contract else "Summa", money(amount, cur)])
     if plan:
         lines.append(["Topshirish muddati", plan])
+    for f in fields:
+        if f.key in extra and f is not contract:
+            lines.append([f.name, f"{extra[f.key]} kv" if f.production else str(extra[f.key])])
     if note:
         lines.append(["Izoh", note])
     calls.append({"method": "post", "path": "/api/orders/", "body": body})
-    return dict(title="Yangi buyurtma", lines=lines, note="Buyurtma «Yangi» holatida yaratiladi", calls=calls,
-                result_url="/orders/{id}", result_label="Buyurtma №{number}", edit_url="/orders",
+    form = [{"name": "client", "label": "Mijoz", "type": "text", "value": cp["name"] if cp else client_name},
+            {"name": "amount", "label": contract.name if contract else "Summa", "type": "number", "value": a.get("amount")},
+            {"name": "currency", "label": "Valyuta", "type": "select", "options": ["UZS", "USD"], "value": cur},
+            {"name": "plan_date", "label": "Topshirish muddati", "type": "date", "value": plan}]
+    form += [{"name": f"fields.{f.key}", "label": f.name + (" (kv)" if f.production else ""), "type": f.type,
+              "value": extra.get(f.key), **({"options": [str(o) for o in f.options or []]} if f.type == "select" else {})}
+             for f in fields if f is not contract and f.type in ("number", "text", "select", "date")]
+    form.append({"name": "note", "label": "Izoh", "type": "text", "value": note})
+    return dict(title="Yangi buyurtma", lines=lines, note=" ".join(warn + ["Buyurtma «Yangi» holatida yaratiladi"]), calls=calls,
+                result_url="/orders/{id}", result_label="Buyurtma №{number}", edit_url="/orders", form=form,
                 amount=amount, currency=cur, check=None, need=["orders:create"] + ([] if cp else ["counterparties:create"]))
+
+
+def _pay_form(ctx, a, acc, day):
+    return [{"name": "amount", "label": "Summa", "type": "number", "value": a.get("amount")},
+            {"name": "account", "label": "Kassa / hisob", "type": "select", "options": _account_names(ctx), "value": acc["name"]},
+            {"name": "date", "label": "Sana", "type": "date", "value": day},
+            {"name": "note", "label": "Izoh", "type": "text", "value": a.get("note") or ""}]
 
 
 def build_order_payment(ctx, a):
@@ -181,7 +303,7 @@ def build_order_payment(ctx, a):
     return dict(title="Buyurtmaga to'lov qabul qilish", lines=lines, note=note,
                 calls=[{"method": "post", "path": "/api/finance/transactions/", "body": body}],
                 result_url=f"/orders/{o['id']}", result_label=f"Buyurtma №{o['number']}", edit_url=f"/orders/{o['id']}",
-                amount=amount, currency=acc["currency"], check=str(debt), money=True,
+                amount=amount, currency=acc["currency"], check=str(debt), money=True, form=_pay_form(ctx, a, acc, day),
                 need=["orders.payments:create", "finance.payments:create"], recheck=("order", a.get("order_number")))
 
 
@@ -198,7 +320,7 @@ def build_sale_payment(ctx, a):
                 calls=[{"method": "post", "path": f"/api/sales/{s['id']}/pay/",
                         "body": {"account": acc["id"], "amount": str(amount), "date": day, "description": (a.get("note") or "")[:300]}}],
                 result_url="/sales", result_label=f"Sotuv №{s['number']}", edit_url="/sales",
-                amount=amount, currency=acc["currency"], check=str(debt), money=True,
+                amount=amount, currency=acc["currency"], check=str(debt), money=True, form=_pay_form(ctx, a, acc, day),
                 need=["sales.payments:create", "finance.payments:create"], recheck=("sale", a.get("sale_number")))
 
 
@@ -214,7 +336,9 @@ def build_order_status(ctx, a):
     return dict(title="Buyurtma holatini o'zgartirish", lines=lines, note="",
                 calls=[{"method": "post", "path": f"/api/orders/{o['id']}/set_status/", "body": {"status": new}}],
                 result_url=f"/orders/{o['id']}", result_label=f"Buyurtma №{o['number']}", edit_url=f"/orders/{o['id']}",
-                check=o.get("status"), need=["orders.status:edit"], recheck=("order", a.get("order_number"), "status"))
+                check=o.get("status"), need=["orders.status:edit"], recheck=("order", a.get("order_number"), "status"),
+                form=[{"name": "status", "label": "Yangi holat", "type": "select", "value": new,
+                       "options": [[k, v] for k, v in STATUS_NAMES.items()]}])
 
 
 def build_order_reserve(ctx, a):
@@ -236,7 +360,8 @@ def build_counterparty_note(ctx, a):
     return dict(title="Kontragentga hodisa yozish", lines=[["Kontragent", cp["name"]], ["Matn", text[:1000]]], note="",
                 calls=[{"method": "post", "path": "/api/crm/notes/", "body": {"counterparty": cp["id"], "text": text[:1000]}}],
                 result_url=f"/counterparties/{cp['id']}", result_label=cp["name"], edit_url=f"/counterparties/{cp['id']}",
-                check=None, need=["counterparties.events:create"])
+                check=None, need=["counterparties.events:create"],
+                form=[{"name": "text", "label": "Matn", "type": "text", "value": text}])
 
 
 def build_production_done(ctx, a):
@@ -275,7 +400,10 @@ def build_production_done(ctx, a):
                 note="Ishbay haq bajargan xodimga yoziladi" if emp else "Xodim tanlanmagan — ishbay haq yozilmaydi",
                 calls=[{"method": "post", "path": f"/api/production/tasks/{t['id']}/complete/", "body": body}],
                 result_url="/production", result_label=f"Buyurtma №{o['number']}", edit_url="/production",
-                check=str(remaining), need=["production.board:edit"], recheck=("task", o["id"], t["id"]))
+                check=str(remaining), need=["production.board:edit"], recheck=("task", o["id"], t["id"]),
+                form=[{"name": "qty", "label": "Bajarildi", "type": "number", "value": str(qty)},
+                      {"name": "employee", "label": "Kim bajardi", "type": "text", "value": emp["name"] if emp else ""},
+                      {"name": "date", "label": "Sana", "type": "date", "value": day}])
 
 
 # ------------------------------------------------------------------ ro'yxat (model uchun tavsif)
@@ -290,9 +418,11 @@ ORDER_NO = {"type": "string", "description": "Buyurtma raqami, masalan 3220"}
 ACCOUNT = {"type": "string", "description": "Kassa/hisob nomi (bo'sh — buyurtma valyutasidagi yagona kassa; bir nechta bo'lsa so'rang)"}
 
 ACTIONS = [
-    ("propose_create_order", build_create_order, "Yangi buyurtma qoralamasi (mijoz topilmasa yangi mijoz ham qo'shiladi).",
+    ("propose_create_order", build_create_order, "Yangi buyurtma qoralamasi (mijoz topilmasa yangi mijoz ham qo'shiladi). amount — shartnoma summasi. "
+     "Mijoz nomiga faqat ism-familiya yoziladi (\"shartnoma\", \"summa\" kabi so'zlar emas).",
      _schema({"client": S, "client_phone": S, "amount": NUM, "currency": {"type": "string", "enum": ["UZS", "USD"]},
-              "plan_date": {"type": "string", "description": "Topshirish muddati YYYY-MM-DD"}, "note": {"type": "string", "description": "Nima: mahsulot, hajm (masalan «50 kv termo»), shartnoma"}},
+              "plan_date": {"type": "string", "description": "Topshirish muddati YYYY-MM-DD (majburiy — aytilmagan bo'lsa so'rang)"},
+              "note": {"type": "string", "description": "Qo'shimcha izoh (kv va shartnoma summasi bu yerga emas — fields va amount ga)"}},
              ["client"]), False),
     ("propose_order_payment", build_order_payment, "Buyurtmaga mijoz to'lovini qabul qilish qoralamasi.",
      _schema({"order_number": ORDER_NO, "amount": NUM, "account": ACCOUNT, "date": DATE, "note": S}, ["order_number", "amount"]), True),
@@ -322,8 +452,29 @@ def available(user, cfg):
     return [a for a in ACTIONS if cfg.money_actions or not a[4]]
 
 
+def _order_fields_hint():
+    from apps.core.models import CustomField
+    from apps.orders.services import is_contract_field
+
+    try:
+        fs = [f for f in CustomField.objects.filter(entity="order").order_by("position", "id")
+              if not is_contract_field(f) and f.type not in ("employees", "user")]
+    except Exception:  # noqa: BLE001 — tavsif bo'lmasa ham vosita ishlaydi
+        return ""
+    return "; ".join(f"{f.key} = «{f.name}»" + (" (kv, son)" if f.production else "") + (" majburiy" if f.required else "") for f in fs)
+
+
 def definitions(user, cfg):
-    return [{"name": n, "description": d, "input_schema": s} for n, _f, d, s, _m in available(user, cfg)]
+    out = []
+    for n, _f, d, s, _m in available(user, cfg):
+        if n == "propose_create_order":
+            hint = _order_fields_hint()
+            s = {**s, "properties": {**s["properties"], "fields": {
+                "type": "object", "additionalProperties": {"type": ["number", "string"]},
+                "description": "Buyurtmaning qo'shimcha maydonlari {kalit: qiymat}. «50 kv termo» → {\"termo\": 50}. "
+                               + ("Bu kompaniyada: " + hint if hint else "Bu kompaniyada qo'shimcha maydon yo'q")}}}
+        out.append({"name": n, "description": d, "input_schema": s})
+    return out
 
 
 def _allowed(user, need):
@@ -333,6 +484,7 @@ def _allowed(user, need):
 def card(a):
     return {"id": a.id, "tool": a.tool, "title": a.title, "status": a.status, "status_display": a.get_status_display(),
             "lines": a.preview.get("lines", []), "note": a.preview.get("note", ""), "edit_url": a.preview.get("edit_url"),
+            "form": a.preview.get("form") or [] if a.status == AiAction.Status.PENDING else [],
             "amount": str(a.amount) if a.amount is not None else None, "currency": a.currency, "result": a.result, "error": a.error,
             "expires_at": a.expires_at, "confirmed_at": a.confirmed_at, "created_at": a.created_at,
             "user": a.user_id, "user_name": a.user.full_name}
@@ -359,12 +511,40 @@ def propose(ctx, name, args, run=None):
                 {"tool": name, "label": f"{d['title']} — huquq yo'q", "source": "Amal", "ok": False})
     a = AiAction.objects.create(
         conversation=run.conversation if run else None, run=run, user=user, tool=name, params=args or {},
-        preview={k: d.get(k) for k in ("lines", "note", "result_url", "result_label", "edit_url", "check", "need", "recheck")},
+        preview=_preview(d),
         calls=d["calls"], title=d["title"], amount=d.get("amount"), currency=d.get("currency") or "",
         expires_at=timezone.now() + TTL)
     summary = {"action_id": a.id, "status": "awaiting_confirmation", "title": d["title"], "details": dict(d["lines"]),
                **({"result": d["note"]} if d.get("note") else {}), "instruction": INSTRUCTION}
     return summary, {"tool": name, "label": d["title"], "source": "Amal", "ok": True, "action": a.id}
+
+
+def _preview(d):
+    return {k: d.get(k) for k in ("lines", "note", "result_url", "result_label", "edit_url", "check", "need", "recheck", "form")}
+
+
+def update(action_id, user, values, branch_id=None):
+    """«O'zgartirish»: xodim kartadagi qiymatlarni tuzatadi — qoralama qaytadan tuziladi va tekshiriladi (hali bajarilmaydi)."""
+    ctx = {"user": user, "branch_id": branch_id}
+    with transaction.atomic():
+        a = AiAction.objects.select_for_update().get(pk=action_id, user=user)
+        if a.status != AiAction.Status.PENDING:
+            raise ToolError("Bu qoralama endi o'zgartirilmaydi")
+        params = dict(a.params or {})
+        for k, v in (values or {}).items():
+            if not isinstance(k, str) or isinstance(v, (dict, list)):
+                continue
+            if k.startswith("fields."):
+                params["fields"] = {**(params.get("fields") or {}), k[7:]: v}
+            else:
+                params[k] = v
+        d = BY_NAME[a.tool][1](ctx, params)
+        if not _allowed(user, d["need"]):
+            raise ToolError(f"Xodimda «{d['title']}» amaliga huquq yo'q")
+        a.params, a.preview, a.calls, a.title = params, _preview(d), d["calls"], d["title"]
+        a.amount, a.currency, a.expires_at = d.get("amount"), d.get("currency") or "", timezone.now() + TTL
+        a.save(update_fields=["params", "preview", "calls", "title", "amount", "currency", "expires_at"])
+        return a
 
 
 def _subst(body, saved):

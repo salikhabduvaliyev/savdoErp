@@ -16,4 +16,5 @@ urlpatterns = [
     path("actions/", views.actions_view),
     path("actions/<int:pk>/confirm/", views.action_confirm_view),
     path("actions/<int:pk>/cancel/", views.action_cancel_view),
+    path("actions/<int:pk>/update/", views.action_update_view),
 ]

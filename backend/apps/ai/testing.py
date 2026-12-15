@@ -54,23 +54,42 @@ def _date_in(q):
 
 def _action(q, raw):
     """Demo: oddiy jumladan amal (haqiqiy model emas — faqat namunaviy iboralar)."""
+    phone = re.search(r"\+?998[\d\s-]{9,}\d|\b\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}\b", raw)
+    if phone:  # telefon raqami summa bo'lib o'qilmasin (joylashuv saqlanadi)
+        blank = " " * (phone.end() - phone.start())
+        q, raw = q[:phone.start()] + blank + q[phone.end():], raw[:phone.start()] + blank + raw[phone.end():]
     amount, cur, am = _amount(q)
     on = ORDER_NO.search(q)
     order_no = (on.group(1) or on.group(2)) if on else None
-    if "yangi buyurtma" in q or "buyurtma yarat" in q or "buyurtma qo'sh" in q:
-        head = raw[raw.lower().find("buyurtma") + len("buyurtma"):]
-        name = re.split(r"\d", head, maxsplit=1)[0]
-        name = re.sub(r"\b(yarat|yaratish|qo'sh|ochish|uchun|mijoz|kerak)\w*", "", name, flags=re.I).strip(" ,:-")
-        note = raw[am.end():].strip(" ,.") if am else ""
-        note = re.sub(r"(topshirish\s+)?muddat\w*.*$", "", note, flags=re.I).strip(" ,.")
+    if "yangi buyurtma" in q or "buyurtma yarat" in q or "buyurtma qo'sh" in q or "buyurtma och" in q:
+        start = raw.lower().find("buyurtma") + len("buyurtma")
+        head = raw[start:]
+        head = re.sub(r"^\s*(yarat|yaratish|qo'sh|qo'shish|och|ochish)\w*\s*:?", "", head, flags=re.I)
+        head = re.sub(r"^\s*(mijoz|klient)\s*:?", "", head, flags=re.I)
+        stop = re.search(r"\d|\$|\+|,|;|\b(shartnoma|summa|summasi|narx|muddat|topshirish|telefon|tel|uchun|kerak|kv)\b", head, re.I)
+        name = (head[:stop.start()] if stop else head).strip(" ,:-.")
         name = name.title() if name.islower() else name
         args = {"client": name or "Yangi mijoz", "currency": cur or "UZS"}
         if amount:
             args["amount"] = amount
         if _date_in(q):
             args["plan_date"] = _date_in(q)
-        if note:
-            args["note"] = note
+        kv = list(re.finditer(r"(\d+(?:[.,]\d+)?)\s*(?:kv\.?|m2|кв)\s*([^\W\d_]+)", raw, re.I))
+        if kv:
+            args["fields"] = {m.group(2): _num(m.group(1)) for m in kv}
+        if phone:
+            args["client_phone"] = re.sub(r"[\s-]", "", phone.group(0))
+        rest = raw[start:]
+        cut = [m.span() for m in kv] + ([am.span()] if am else [])
+        for a_, b_ in sorted(((x - start, y - start) for x, y in cut), reverse=True):
+            if a_ >= 0:
+                rest = rest[:a_] + " " + rest[b_:]
+        rest = rest.replace(name, " ", 1) if name else rest
+        rest = re.sub(r"(topshirish\s+)?muddat\w*\s*:?\s*\d{1,2}\s*-?\s*[a-z']+(\s+(yani\s+)?bu\s+yil\w*)?", " ", rest, flags=re.I)
+        rest = re.sub(r"\b(shartnoma\s+summasi|shartnoma|summasi|summa|mijoz|telefon|tel)\b", " ", rest, flags=re.I)
+        rest = re.sub(r"\s+", " ", rest).strip(" ,.;:-")
+        if len(re.sub(r"[^\w]", "", rest)) > 2:
+            args["note"] = rest
         return "propose_create_order", args
     if ("to'lov" in q or "tolov" in q or "to'ladi" in q) and amount:
         acc = next((w for w in ("click", "payme", "naqd", "terminal", "plastik", "bank", "kassa") if w in q), None)

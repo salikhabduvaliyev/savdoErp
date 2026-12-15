@@ -133,3 +133,8 @@
   .ai-action-lines > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .ai-action-btns .btn { flex: 1; justify-content: center; }
 }
+
+.ai-action-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 12px;margin-top:4px}
+.ai-action-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted,#64748b);min-width:0}
+.ai-action-form input,.ai-action-form select{width:100%;min-width:0}
+.ai-action-form .error,.ai-action-form .ai-action-btns{grid-column:1/-1}

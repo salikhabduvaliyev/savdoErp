@@ -45,6 +45,7 @@ function dayGroup(iso) {
 }
 
 function Chat() {
+  const { reloadMe } = useAuth()
   const status = useFetch('/ai/status/')
   const [params, setParams] = useSearchParams()
   const activeId = params.get('c') ? Number(params.get('c')) : null
@@ -156,6 +157,15 @@ function Chat() {
     }
   }
 
+  const enable = async () => {
+    try {
+      await api.patch('/ai/settings/', { enabled: true })
+      toast(t("AI yordamchi yoqildi"))
+      status.reload()
+      reloadMe()
+    } catch (e) { setSendError(errorText(e)) }
+  }
+
   const stop = async () => {
     if (!run) return
     loopRef.current++
@@ -249,7 +259,7 @@ function Chat() {
         </div>
 
         <Composer
-          inputRef={inputRef} text={text} setText={setText} onSend={() => send()} onStop={stop}
+          inputRef={inputRef} text={text} setText={setText} onSend={() => send()} onStop={stop} onEnable={enable}
           running={!!run} sending={sending} error={sendError} st={st} blocked={blocked} limitOver={limitOver}
         />
       </section>
@@ -321,9 +331,10 @@ function Tail({ turns, run }) {
   return null
 }
 
-function Composer({ inputRef, text, setText, onSend, onStop, running, sending, error, st, blocked, limitOver }) {
+function Composer({ inputRef, text, setText, onSend, onStop, running, sending, error, st, blocked, limitOver, onEnable }) {
   let lock = null
-  if (!st.enabled) lock = st.can_settings ? <>{t("AI yordamchi o'chirilgan.")} <Link to="/ai/settings">{t("Sozlamalarda yoqing")}</Link></> : t("Kompaniyada AI yordamchi yoqilmagan — rahbaringizga ayting.")
+  if (!st.enabled && st.connected && st.can_edit_settings && !st.read_only) lock = <>{t("AI yordamchi o'chirilgan.")} <button className="btn primary sm" onClick={onEnable}><Icon name="ai" size={14} />{t("Yoqish")}</button></>
+  else if (!st.enabled) lock = st.can_settings ? <>{t("AI yordamchi o'chirilgan.")} <Link to="/ai/settings">{t("Sozlamalarda yoqing")}</Link></> : t("Kompaniyada AI yordamchi yoqilmagan — rahbaringizga ayting.")
   else if (!st.connected) lock = st.can_settings ? <>{t("Claude kaliti ulanmagan.")} <Link to="/ai/settings">{t("Kalitni kiriting")}</Link></> : t("AI kaliti ulanmagan — rahbaringizga ayting.")
   else if (limitOver) lock = t("Bu oy uchun savollar limiti tugadi. Yangi limit keyingi oyning 1-kunidan.")
   const onKey = (e) => {
@@ -388,7 +399,8 @@ function AiSettings() {
   const saveKey = async (e) => {
     e.preventDefault()
     if (!key.trim()) return
-    if (await patch({ api_key: key.trim() }, t("Kalit saqlandi"))) {
+    // birinchi kalit — AI darhol yoqiladi (alohida belgini izlab o'tirmaslik uchun)
+    if (await patch({ api_key: key.trim(), ...(d.enabled ? {} : { enabled: true }) }, d.enabled ? t("Kalit saqlandi") : t("Kalit saqlandi, AI yordamchi yoqildi"))) {
       setKey('')
       check()
     }
@@ -425,13 +437,12 @@ function AiSettings() {
         <div className="card ai-set-card">
           <div className="ai-set-row">
             <div>
-              <div className="bold">{t("AI yordamchi")}</div>
+              <div className="bold">{t("AI yordamchi")} <span className={'badge ' + (d.enabled ? 'b-done' : 'b-draft')}>{d.enabled ? t("Yoqilgan") : t("O'chirilgan")}</span></div>
               <div className="muted small">{d.enabled ? t("Yoqilgan — huquqi bor xodimlar savol bera oladi") : t("O'chirilgan — menyuda faqat sozlay oladiganlarga ko'rinadi")}</div>
             </div>
-            <label className="check ai-switch">
-              <input type="checkbox" checked={d.enabled} disabled={off || (!d.connected && !d.enabled)} onChange={(e) => patch({ enabled: e.target.checked }, e.target.checked ? t("AI yordamchi yoqildi") : t("AI yordamchi o'chirildi"))} />
-              {d.enabled ? t("Yoqilgan") : t("O'chirilgan")}
-            </label>
+            {d.enabled
+              ? <button type="button" className="btn" disabled={off} onClick={() => patch({ enabled: false }, t("AI yordamchi o'chirildi"))}>{t("O'chirish")}</button>
+              : <button type="button" className="btn primary" disabled={off || !d.connected} onClick={() => patch({ enabled: true }, t("AI yordamchi yoqildi"))}><Icon name="ai" size={16} />{t("Yoqish")}</button>}
           </div>
           {!d.connected && <div className="muted small">{t("Yoqish uchun avval Claude API kalitini kiriting.")}</div>}
 

@@ -83,6 +83,7 @@
 .ai-compose-note { text-align: center; margin-top: 6px; }
 .ai-lock { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--amber-soft); color: var(--amber); font-size: 13.5px; }
 .ai-lock a { color: inherit; font-weight: 600; }
+.ai-lock .btn { margin-left: auto; }
 .ai-compose .error { margin-bottom: 8px; }
 
 /* sozlamalar */

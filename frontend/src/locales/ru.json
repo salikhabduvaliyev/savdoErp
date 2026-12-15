@@ -2535,5 +2535,7 @@
   "Bosqichni bajarildi deb qanday belgilayman?": "Как отметить этап выполненным?",
   "Xodimga qanday login beraman?": "Как выдать сотруднику логин?",
   "Taxminiy, USD. Aniq hisob — Anthropic Console → Usage": "Примерно, USD. Точный расчёт — Anthropic Console → Usage",
-  "«{n}» kompaniyasi ochilsinmi?\n30 kunlik sinov muddati bugundan boshlanadi.": "Открыть компанию «{n}»?\n30-дневный пробный период начнётся с сегодняшнего дня."
+  "«{n}» kompaniyasi ochilsinmi?\n30 kunlik sinov muddati bugundan boshlanadi.": "Открыть компанию «{n}»?\n30-дневный пробный период начнётся с сегодняшнего дня.",
+  "Kalit saqlandi, AI yordamchi yoqildi": "Ключ сохранён, AI-помощник включён",
+  "Yoqish": "Включить"
 }

@@ -12,7 +12,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import tools
+from . import actions, tools
 from .models import AiMessage, AiRun, AiSettings
 from .secret import unseal
 
@@ -27,7 +27,7 @@ MAX_TOKENS = 8000
 STEP_LOCK = timedelta(seconds=90)
 
 SYSTEM = """You are the built-in assistant of "FinoraSystems Akfa ERP", an ERP for aluminium/PVC window and door manufacturers in Uzbekistan.
-You help one employee of one company. You can only read data through the tools; every tool runs with this employee's own permissions,
+You help one employee of one company. You read data through the tools; every tool runs with this employee's own permissions,
 branch and visibility scope, so a tool may return permission_denied — then say plainly that the employee has no access to that
 information (they can ask their manager for the right), and offer what you can show instead. Never guess around it.
 
@@ -35,8 +35,14 @@ Scope:
 - Answer only about this company's work in the ERP (orders, sales, clients and suppliers, stock, production, money, payroll) and how
   to use the program. For anything else (weather, general chat, coding, news) reply in one short polite sentence that you only help with
   the ERP.
-- In this version you cannot create, change or delete anything. If asked to do something (accept a payment, change a status, write a
-  note…), say you can't do it yet and explain where and how to do it in the program (use help_search), with a link to the page.
+- Actions: tools named propose_* never write anything — they only prepare a draft that the employee sees as a confirmation card with
+  "Tasdiqlash" / "O'zgartirish" / "Bekor" buttons. When the employee asks to do something (create an order, accept a payment, change
+  an order status, reserve, write a note to a client, mark a production stage part as done), call the matching propose_* tool with
+  the values from the request, then say in one or two sentences that the card is ready to check and confirm. Never claim an action
+  is done; the employee confirms it. If a needed value is missing or ambiguous (which client, which cash desk, which stage), ask
+  first. Use one propose_* call per action. Deleting, roles, passwords, company settings and cash desk management are not possible.
+- If no propose_* tool is available, actions are off for this employee: say so and explain where to do it in the program
+  (use help_search), with a link to the page.
 
 Numbers:
 - Every number must come from a tool result in this conversation. Never invent, estimate or extrapolate figures. If the data is missing,
@@ -153,7 +159,7 @@ def step(run, branch_id=None):
     req = dict(
         model=model, max_tokens=MAX_TOKENS,
         system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
-        tools=tools.definitions(),
+        tools=tools.definitions() + actions.definitions(run.user, cfg),
         tool_choice={"type": "none"} if last_round else {"type": "auto"},
         messages=history(conv),
         output_config={"effort": settings.AI_EFFORT},
@@ -196,7 +202,10 @@ def step(run, branch_id=None):
     ctx = {"user": run.user, "branch_id": branch_id}
     results, steps = [], list(run.steps)
     for c in calls:
-        data, info = tools.run(ctx, c.get("name"), c.get("input") or {})
+        if c.get("name") in actions.BY_NAME:  # amal — faqat qoralama, xodim tasdiqlaydi
+            data, info = actions.propose(ctx, c.get("name"), c.get("input") or {}, run)
+        else:
+            data, info = tools.run(ctx, c.get("name"), c.get("input") or {})
         run.tool_calls += 1
         steps.append(info)
         payload = json.dumps(data, ensure_ascii=False, default=str)

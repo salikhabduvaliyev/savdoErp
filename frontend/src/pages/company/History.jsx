@@ -46,11 +46,11 @@ export default function History() {
               {rows.map((h) => (
                 <tr key={h.id}>
                   <td className="nowrap small">{new Date(h.created_at).toLocaleString()}</td>
-                  <td className="nowrap"><Icon name="user" size={14} /> {h.user_name || '—'}</td>
+                  <td className="nowrap"><Icon name="user" size={14} /> {h.user_name || '—'}{h.changes?.via === 'ai' && <> <span className="badge b-new" title={t("AI tayyorladi, xodim tasdiqladi")}>{t("AI orqali")}</span></>}</td>
                   <td><Badge kind={KIND[h.action]}>{t(h.action_display)}</Badge></td>
                   <td className="bold">{h.title}</td>
                   <td className="small">
-                    {Object.entries(h.changes || {}).map(([k, [a, b]]) => (
+                    {Object.entries(h.changes || {}).filter(([k, v]) => Array.isArray(v) && k !== 'via').map(([k, [a, b]]) => (
                       <div key={k}><span className="muted">{t(k)}:</span> <s className="muted">{String(a ?? '—')}</s> → <b>{String(b ?? '—')}</b></div>
                     ))}
                   </td>

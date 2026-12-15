@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.db.models.signals import post_delete, post_save, pre_save
 
 _user: ContextVar = ContextVar("erp_audit_user", default=None)
+_via: ContextVar = ContextVar("erp_audit_via", default=None)  # AI amali: tarixda "AI orqali" belgisi
 _old = {}  # pre_save → post_save oralig'ida eski qiymatlar (obj id bo'yicha)
 
 SKIP_FIELDS = {"id", "company", "created_at", "updated_at", "number", "amount", "capitalized", "produced_qty",
@@ -38,6 +39,15 @@ def set_user(user):
 
 def current_user():
     return _user.get()
+
+
+def set_via(action_id):
+    """AI tasdiqlangan amalni bajarayotganda: shu paytdagi barcha tarix yozuvlariga via=ai va amal raqami qo'shiladi."""
+    return _via.set(action_id)
+
+
+def reset_via(token):
+    _via.reset(token)
 
 
 def _title(obj):
@@ -81,6 +91,9 @@ def _write(action, obj, changes=None):
     if user is None or not getattr(obj, "company_id", None):
         return
     entity, title_fn = TRACKED[obj._meta.label]
+    via = _via.get()
+    if via:
+        changes = {**(changes or {}), "via": "ai", "ai_action_id": via}
     AuditLog.objects.create(company_id=obj.company_id, user=user, action=action, entity=entity, entity_id=obj.pk,
                             title=(title_fn or _title)(obj)[:250], changes=changes or {})
 

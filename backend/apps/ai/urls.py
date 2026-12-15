@@ -13,4 +13,7 @@ urlpatterns = [
     path("runs/<int:pk>/", views.run_view),
     path("runs/<int:pk>/step/", views.step_view),
     path("runs/<int:pk>/cancel/", views.cancel_view),
+    path("actions/", views.actions_view),
+    path("actions/<int:pk>/confirm/", views.action_confirm_view),
+    path("actions/<int:pk>/cancel/", views.action_cancel_view),
 ]

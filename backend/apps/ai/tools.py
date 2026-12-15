@@ -40,10 +40,14 @@ def scrub(obj, depth=0):
     return obj
 
 
-def call_api(ctx, path, params=None):
-    """Saytning API manzilini xodim nomidan ichkaridan chaqiradi (HTTP'siz). (status, data)."""
+def call_api(ctx, path, params=None, method="get", body=None):
+    """Saytning API manzilini xodim nomidan ichkaridan chaqiradi (HTTP'siz). (status, data).
+    method="post" — faqat tasdiqlangan AI amali uchun (apps.ai.actions.confirm)."""
     extra = {"HTTP_X_BRANCH": str(ctx["branch_id"])} if ctx.get("branch_id") else {}
-    req = _factory.get(path, {k: v for k, v in (params or {}).items() if v not in (None, "")}, **extra)
+    if method == "get":
+        req = _factory.get(path, {k: v for k, v in (params or {}).items() if v not in (None, "")}, **extra)
+    else:
+        req = getattr(_factory, method)(path, body or {}, format="json", **extra)
     force_authenticate(req, user=ctx["user"])
     try:
         match = resolve(path)

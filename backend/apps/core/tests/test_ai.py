@@ -2,7 +2,7 @@
 from django.test import override_settings
 
 from apps.ai import engine, tools
-from apps.ai.models import AiConversation, AiMessage, AiRun, AiSettings
+from apps.ai.models import AiAction, AiConversation, AiMessage, AiRun, AiSettings
 
 from .base import *  # noqa: F401,F403
 
@@ -205,3 +205,142 @@ class AiTests(Base):
             self.assertEqual(AiMessage.objects.filter(role="assistant").count(), 0)
         # ikkinchi savol oldingisi tugamaguncha qabul qilinmaydi
         self.assertEqual(a.post(f"/api/ai/conversations/{conv['id']}/messages/", {"text": "Yana"}, format="json").status_code, 400)
+
+
+@override_settings(AI_CLIENT_FACTORY=FAKE)
+class AiActionTests(Base):
+    """Amallar: AI faqat qoralama tuzadi; tasdiqdan keyin saytning o'z API'si o'sha xodim nomidan ishlaydi."""
+
+    def setUp(self):
+        super().setUp()
+        self.usd = Account.objects.get(currency="USD")  # kompaniyadagi yagona dollar kassasi
+        set_context(None, None)
+        self.api().patch("/api/ai/settings/", {"api_key": KEY, "enabled": True}, format="json")
+
+    api = AiTests.api
+    user = AiTests.user
+    ask = AiTests.ask
+
+    def _card(self, run):
+        acts = run.get("actions") or []
+        self.assertEqual(len(acts), 1, run)
+        return acts[0]
+
+    def _tx_count(self):
+        with tenant_context(self.company):
+            return Transaction.objects.filter(order=self.order).count()
+
+    def test_payment_draft_writes_nothing_then_confirm_like_form(self):
+        _c, run, conv = self.ask(f"{self.order.number} buyurtmaga 1200$ to'lov keldi")
+        card = self._card(run)
+        self.assertEqual(card["status"], "pending")
+        self.assertEqual(card["title"], "Buyurtmaga to'lov qabul qilish")
+        self.assertIn("4 200 USD → 3 000 USD", card["note"])
+        self.assertEqual(self._tx_count(), 0)  # qoralama — bazaga hech narsa yozilmagan
+        self.assertIn("Tasdiqlash", conv["turns"][-1]["text"])
+        r = self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()
+        self.assertEqual(r["status"], "done", r)
+        self.assertEqual(r["result"]["url"], f"/orders/{self.order.id}")
+        with tenant_context(self.company):
+            tx = Transaction.objects.get(order=self.order)
+            self.assertEqual((tx.amount, tx.account_id, tx.client_id), (D("1200"), self.usd.id, self.client_obj.id))
+            from apps.core.models import AuditLog
+
+            log = AuditLog.objects.filter(entity="transaction", entity_id=tx.id).first()
+            self.assertEqual((log.changes.get("via"), log.changes.get("ai_action_id"), log.user_id), ("ai", card["id"], self.owner.id))
+        # buyurtma qarzi saytdagidek kamaydi
+        self.assertEqual(D(str(self.api().get(f"/api/orders/{self.order.id}/").json()["debt"])), D("3000"))
+        # ikkinchi marta tasdiqlash — yangi yozuv yo'q
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()["status"], "done")
+        self.assertEqual(self._tx_count(), 1)
+
+    def test_changed_state_expired_and_cancelled(self):
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 1000$ to'lov")
+        card = self._card(run)
+        with tenant_context(self.company):  # shu orada to'lov boshqa yo'l bilan kiritildi
+            Transaction.objects.create(date=T, kind="client_payment", account=self.usd, amount=500, order=self.order, client=self.client_obj)
+        r = self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()
+        self.assertEqual(r["status"], "error")
+        self.assertIn("Holat o'zgardi", r["error"])
+        self.assertEqual(self._tx_count(), 1)
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov")
+        card = self._card(run)
+        with tenant_context(self.company):
+            AiAction.objects.filter(pk=card["id"]).update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()["status"], "expired")
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov")
+        card = self._card(run)
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/cancel/").json()["status"], "cancelled")
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()["status"], "cancelled")
+        self.assertEqual(self._tx_count(), 1)
+
+    def test_create_order_with_new_client(self):
+        _c, run, _v = self.ask("Yangi buyurtma Sardor Valiyev 5000$ shartnoma 50 kv termo, topshirish muddati 29 dekabr")
+        card = self._card(run)
+        self.assertIn(["Summa", "5 000 USD"], card["lines"])
+        self.assertTrue(any("yangi" in v for k, v in card["lines"] if k == "Mijoz"))
+        with tenant_context(self.company):
+            self.assertFalse(Counterparty.objects.filter(name__iexact="Sardor Valiyev").exists())
+        r = self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()
+        self.assertEqual(r["status"], "done", r)
+        with tenant_context(self.company):
+            o = Order.objects.get(pk=r["result"]["id"])
+            self.assertEqual((o.client.name, o.currency, o.amount, o.note), ("Sardor Valiyev", "USD", D("5000"), "shartnoma 50 kv termo"))
+            self.assertEqual((o.plan_date.month, o.plan_date.day), (12, 29))
+        self.assertEqual(r["result"]["url"], f"/orders/{o.id}")
+
+    def test_status_and_note(self):
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmani tayyor holatiga o'tkaz")
+        card = self._card(run)
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()["status"], "done")
+        with tenant_context(self.company):
+            self.assertEqual(Order.objects.get(pk=self.order.pk).status, "ready")
+        _c, run, _v = self.ask("Mijoz B ga eslatma: ertaga qo'ng'iroq qilish")
+        card = self._card(run)
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").json()["status"], "done")
+        from apps.crm.models import CounterpartyNote
+
+        with tenant_context(self.company):
+            self.assertEqual(CounterpartyNote.objects.get(counterparty=self.client_obj).text, "ertaga qo'ng'iroq qilish")
+
+    def test_permissions(self):
+        # ai.actions yo'q — AI amal vositasini umuman olmaydi
+        reader = self.user("r1", {"ai": {"view": True}, "orders": {"view": True}})
+        self.assertFalse(self.api(reader).get("/api/ai/status/").json()["can_actions"])
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov", reader)
+        self.assertEqual(run["actions"], [])
+        self.assertFalse(run["steps"][0]["ok"])
+        # ai.actions bor, lekin to'lov huquqi yo'q — qoralama ham tuzilmaydi
+        clerk = self.user("r2", {"ai": {"view": True}, "ai.actions": {"edit": True}, "orders": {"view": True}})
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov", clerk)
+        self.assertEqual(run["actions"], [])
+        self.assertIn("huquq", run["steps"][0]["label"])
+        # huquq tasdiqlashdan oldin olib tashlansa — bajarilmaydi
+        cashier = self.user("r3", {"ai": {"view": True}, "ai.actions": {"edit": True}, "orders": {"view": True},
+                                   "orders.payments": {"view": True, "create": True}, "company.accounts": {"view": True}})
+        cashier.account_ids = lambda: None
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov", cashier)
+        card = self._card(run)
+        with tenant_context(self.company):
+            Role.objects.filter(code="r3").update(permissions={"ai": {"view": True}, "orders": {"view": True}})
+        cashier = User.objects.get(pk=cashier.pk)
+        r = self.api(cashier).post(f"/api/ai/actions/{card['id']}/confirm/").json()
+        self.assertEqual(r["status"], "error")
+        self.assertEqual(self._tx_count(), 0)
+        # boshqa xodimning qoralamasini tasdiqlab bo'lmaydi, jurnal: o'ziniki / hammasi (ai.log)
+        self.assertEqual(self.api(reader).post(f"/api/ai/actions/{card['id']}/confirm/").status_code, 404)
+        self.assertEqual(self.api(reader).get("/api/ai/actions/").json()["results"], [])
+        self.assertEqual(self.api(reader).get("/api/ai/actions/?scope=all").status_code, 403)
+        self.assertEqual(len(self.api().get("/api/ai/actions/?scope=all").json()["results"]), 1)
+
+    def test_read_only_company_has_no_actions(self):
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov")
+        card = self._card(run)
+        with tenant_context(self.company):
+            Company.objects.filter(pk=self.company.pk).update(status="trial", trial_ends=T - timedelta(days=1))
+        self.owner.refresh_from_db()
+        self.assertFalse(self.api().get("/api/ai/status/").json()["can_actions"])
+        self.assertEqual(self.api().post(f"/api/ai/actions/{card['id']}/confirm/").status_code, 402)
+        self.assertEqual(self._tx_count(), 0)
+        _c, run, _v = self.ask(f"{self.order.number} buyurtmaga 100$ to'lov")
+        self.assertEqual(run["actions"], [])

@@ -18,6 +18,8 @@ class AiSettings(TenantModel):
     model = models.CharField(max_length=40, default="claude-opus-5-5")
     user_limit = models.PositiveIntegerField(default=0, help_text="Bitta xodimga oyiga savollar soni; 0 — cheklanmagan")
     retention_days = models.PositiveIntegerField(default=90)
+    actions_enabled = models.BooleanField(default=True, help_text="AI amal taklif qila oladimi (har biri xodim tasdig'i bilan)")
+    money_actions = models.BooleanField(default=True, help_text="Pul amallari: to'lov qabul qilish")
     checked_at = models.DateTimeField(null=True, blank=True)
     check_error = models.CharField(max_length=300, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
@@ -84,6 +86,38 @@ class AiRun(TenantModel):
     started_at = models.DateTimeField(auto_now_add=True, db_index=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     locked_until = models.DateTimeField(null=True, blank=True)  # bitta qadam bir vaqtda bitta so'rovda
+
+    class Meta:
+        ordering = ["-id"]
+
+
+class AiAction(TenantModel):
+    """AI taklif qilgan amal (qoralama). O'zi hech narsa yozmaydi: xodim tasdiqlagach, saytning o'sha API'si
+    o'sha xodim nomidan chaqiriladi (tekshiruv, kassa, qarz, tarix — formadagidek). Suhbat o'chsa ham audit uchun qoladi."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Tasdiq kutilmoqda"
+        DONE = "done", "Bajarildi"
+        CANCELLED = "cancelled", "Bekor qilindi"
+        EXPIRED = "expired", "Eskirdi"
+        ERROR = "error", "Xato"
+
+    conversation = models.ForeignKey(AiConversation, on_delete=models.SET_NULL, null=True, blank=True, related_name="actions")
+    run = models.ForeignKey(AiRun, on_delete=models.SET_NULL, null=True, blank=True, related_name="actions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_actions")
+    tool = models.CharField(max_length=40)
+    params = models.JSONField(default=dict, blank=True)  # AI bergan qiymatlar
+    preview = models.JSONField(default=dict, blank=True)  # kartadagi ko'rinish: sarlavha, qatorlar, natija
+    calls = models.JSONField(default=list, blank=True)  # tasdiqdan keyin: [{"method", "path", "body"}]
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    title = models.CharField(max_length=200, blank=True, default="")
+    amount = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    currency = models.CharField(max_length=3, blank=True, default="")
+    result = models.JSONField(default=dict, blank=True)  # {"entity", "id", "url", "label"}
+    error = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    expires_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-id"]

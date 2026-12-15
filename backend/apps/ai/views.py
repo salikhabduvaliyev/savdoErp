@@ -11,8 +11,9 @@ from rest_framework.response import Response
 
 from apps.accounts.permissions import ModulePermission
 
+from . import actions as ai_actions
 from . import engine
-from .models import AiConversation, AiMessage, AiRun, AiSettings
+from .models import AiAction, AiConversation, AiMessage, AiRun, AiSettings
 from .secret import hint, seal
 
 RATE_PER_MINUTE = 10
@@ -62,13 +63,19 @@ SUGGESTIONS = [
     ("Dastur bo'yicha", "Buyurtmani ishlab chiqarishga qanday beraman?", ["orders", "production.jobs"]),
     ("Dastur bo'yicha", "Bosqichni bajarildi deb qanday belgilayman?", ["production.board"]),
     ("Dastur bo'yicha", "Xodimga qanday login beraman?", ["company.employees"]),
+    # amal namunalari — yuborilmaydi, yozish maydoniga qo'yiladi (xodim o'z ma'lumotini yozadi)
+    ("Amal", "Yangi buyurtma: Ali Valiyev, 5000$, 50 kv termo, muddat 29 dekabr", ["ai.actions"]),
+    ("Amal", "3220 buyurtmaga 2 mln so'm to'lov keldi, naqd", ["ai.actions"]),
+    ("Amal", "3220 buyurtmani tayyor holatiga o'tkaz", ["ai.actions"]),
 ]
 
 
 def _suggestions(user):
     out = {}
     for group, text, need in SUGGESTIONS:
-        if not need or any(user.can(k) for k in need):
+        if group == "Amal" and not ai_actions.available(user, _cfg()):
+            continue
+        if not need or any(user.can(k, "edit" if k == "ai.actions" else "view") for k in need):
             out.setdefault(group, [])
             if len(out[group]) < 3:
                 out[group].append(text)
@@ -87,6 +94,7 @@ def status_view(request):
         "enabled": bool(cfg and cfg.enabled), "connected": bool(cfg and cfg.api_key),
         "model": cfg.model if cfg else None, "model_label": engine.MODELS.get(cfg.model, ("",))[0] if cfg else None,
         "can_chat": u.can("ai"), "can_settings": u.can("ai.settings"), "can_edit_settings": u.can("ai.settings", "edit"),
+        "can_actions": bool(ai_actions.available(u, cfg)), "can_log": u.can("ai.log"),
         "read_only": bool(u.company and u.company.read_only),
         "limit": limit, "used": used, "left": max(0, limit - used) if limit else None,
         "suggestions": _suggestions(u),
@@ -98,6 +106,7 @@ def _settings_data(cfg):
     return {
         "enabled": cfg.enabled, "provider": cfg.provider, "connected": bool(cfg.api_key), "key_hint": cfg.key_hint,
         "model": cfg.model, "user_limit": cfg.user_limit, "retention_days": cfg.retention_days,
+        "actions_enabled": cfg.actions_enabled, "money_actions": cfg.money_actions,
         "checked_at": cfg.checked_at, "check_error": cfg.check_error, "updated_at": cfg.updated_at,
         "models": [{"id": k, "label": v[0], "price_in": str(v[1]), "price_out": str(v[2])} for k, v in engine.MODELS.items()],
     }
@@ -136,6 +145,10 @@ def settings_view(request):
             if not lo <= v <= hi:
                 raise ValidationError({f: f"{lo}–{hi} oralig'ida bo'lsin"})
             setattr(cfg, f, v)
+    for f, label in (("actions_enabled", "amallar"), ("money_actions", "pul amallari")):
+        if f in d:
+            setattr(cfg, f, bool(d[f]))
+            changed.append(f"{label}: " + ("yoqildi" if d[f] else "o'chirildi"))
     if "enabled" in d:
         on = bool(d["enabled"])
         if on and not cfg.api_key:
@@ -147,7 +160,7 @@ def settings_view(request):
         from apps.core.models import AuditLog
 
         AuditLog.objects.create(user=request.user, action=AuditLog.Action.UPDATE, entity="ai_settings", entity_id=cfg.id,
-                                title="AI yordamchi sozlamalari", changes={"o'zgarish": ", ".join(changed)})
+                                title="AI yordamchi sozlamalari", changes={"O'zgarish": [None, ", ".join(changed)]})
     return Response(_settings_data(cfg))
 
 
@@ -200,7 +213,9 @@ def _own(request, pk):
 
 
 def _run_data(r):
-    return {"id": r.id, "status": r.status, "steps": r.steps, "error": r.error, "started_at": r.started_at, "finished_at": r.finished_at}
+    acts = [ai_actions.card(a) for a in r.actions.select_related("user").order_by("id")]
+    return {"id": r.id, "status": r.status, "steps": r.steps, "error": r.error, "started_at": r.started_at, "finished_at": r.finished_at,
+            "actions": acts}
 
 
 def _turns(conv):
@@ -327,3 +342,49 @@ def cancel_view(request, pk):
     if run.status == AiRun.Status.RUNNING:
         engine._finish(run, AiRun.Status.CANCELLED, "To'xtatildi")
     return Response(_run_data(run))
+
+
+# ------------------------------------------------------------------ amallar (tasdiqlash kartasi va jurnal)
+def _expire_old():
+    AiAction.objects.filter(status=AiAction.Status.PENDING, expires_at__lt=timezone.now()).update(
+        status=AiAction.Status.EXPIRED, error="Qoralama eskirdi (10 daqiqa)")
+
+
+@api_view(["GET"])
+@permission_classes([ai_perm("ai:view")])
+def actions_view(request):
+    """Amallar jurnali: o'ziniki (ai) yoki hammasi (ai.log). ?scope=all&month=YYYY-MM&status=done"""
+    _expire_old()
+    qs = AiAction.objects.select_related("user")
+    if request.query_params.get("scope") == "all":
+        if not request.user.can("ai.log"):
+            raise PermissionDenied("Barcha amallar jurnali — faqat «Amallar jurnali» huquqi bilan")
+    else:
+        qs = qs.filter(user=request.user)
+    m = request.query_params.get("month")
+    if m:
+        try:
+            start = timezone.datetime.fromisoformat(m[:7] + "-01").date()
+        except ValueError:
+            raise ValidationError({"month": "YYYY-MM"})
+        end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        qs = qs.filter(created_at__date__gte=start, created_at__date__lt=end)
+    if request.query_params.get("status"):
+        qs = qs.filter(status=request.query_params["status"])
+    counts = dict(qs.values_list("status").annotate(n=Count("id")).order_by())
+    return Response({"counts": counts, "results": [ai_actions.card(a) for a in qs[:200]]})
+
+
+@api_view(["POST"])
+@permission_classes([ai_perm("ai:view", read_only_ok=False)])
+def action_confirm_view(request, pk):
+    get_object_or_404(AiAction, pk=pk, user=request.user)
+    a = ai_actions.confirm(pk, request.user, getattr(request, "branch_id", None))
+    return Response(ai_actions.card(a))
+
+
+@api_view(["POST"])
+@permission_classes([ai_perm("ai:view")])
+def action_cancel_view(request, pk):
+    get_object_or_404(AiAction, pk=pk, user=request.user)
+    return Response(ai_actions.card(ai_actions.cancel(pk, request.user)))

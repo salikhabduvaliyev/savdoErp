@@ -9,10 +9,12 @@ import Icon from '../../components/Icon'
 import { Field, Loading, toast, useFetch } from '../../components/ui'
 import { dateTime, num } from '../../format'
 import { t } from '../../i18n'
+import ActionCard from './ActionCard'
+import AiActions from './AiActions'
 import Markdown from './Markdown'
 import './ai.css'
 
-const TABS = [['chat', t("Suhbat"), 'ai'], ['settings', t("Sarf va sozlamalar"), 'ai.settings']]
+const TABS = [['chat', t("Suhbat"), 'ai'], ['actions', t("Amallar"), 'ai'], ['settings', t("Sarf va sozlamalar"), 'ai.settings']]
 
 export default function AiPage() {
   const { tab: tabParam } = useParams()
@@ -28,6 +30,7 @@ export default function AiPage() {
         </div>
       )}
       {tab === 'chat' && <Chat />}
+      {tab === 'actions' && <AiActions />}
       {tab === 'settings' && <AiSettings />}
     </>
   )
@@ -250,10 +253,10 @@ function Chat() {
 
         <div className="ai-scroll" aria-live="polite">
           {convError && <div className="error">{convError}</div>}
-          {empty && <Welcome st={st} onPick={(s) => send(s)} disabled={blocked || limitOver} />}
+          {empty && <Welcome st={st} onPick={(s) => send(s)} onFill={(s) => { setText(s); setTimeout(() => inputRef.current?.focus()) }} disabled={blocked || limitOver} />}
           {turns.map((m) => (m.role === 'user'
             ? <div key={m.id} className="ai-q"><div className="ai-q-bubble">{m.text}</div></div>
-            : <Answer key={m.id} m={m} run={turns.find((u) => u.role === 'user' && u.run?.id === m.run_id)?.run} />))}
+            : <Answer key={m.id} m={m} run={turns.find((u) => u.role === 'user' && u.run?.id === m.run_id)?.run} readOnly={st.read_only} />))}
           {conv && turns.length > 0 && <Tail turns={turns} run={run} />}
           <div ref={endRef} />
         </div>
@@ -267,7 +270,7 @@ function Chat() {
   )
 }
 
-function Welcome({ st, onPick, disabled }) {
+function Welcome({ st, onPick, onFill, disabled }) {
   return (
     <div className="ai-welcome">
       <div className="ai-welcome-ic"><Icon name="ai" size={26} /></div>
@@ -278,7 +281,7 @@ function Welcome({ st, onPick, disabled }) {
           {st.suggestions.map((g) => (
             <div key={g.group} className="ai-sugg-grp">
               <div className="ai-list-label">{t(g.group)}</div>
-              {g.items.map((s) => <button key={s} className="ai-sugg-btn" disabled={disabled} onClick={() => onPick(t(s))}>{t(s)}</button>)}
+              {g.items.map((s) => <button key={s} className="ai-sugg-btn" disabled={disabled} onClick={() => (g.group === 'Amal' ? onFill(t(s)) : onPick(t(s)))}>{t(s)}</button>)}
             </div>
           ))}
         </div>
@@ -302,7 +305,7 @@ function Steps({ steps, live }) {
   )
 }
 
-function Answer({ m, run }) {
+function Answer({ m, run, readOnly }) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(m.text); toast(t("Nusxa olindi")) } catch { toast(t("Nusxa olinmadi"), true) }
   }
@@ -312,6 +315,7 @@ function Answer({ m, run }) {
       <div className="ai-a-body">
         {run?.steps?.length > 0 && <Steps steps={run.steps} />}
         <Markdown text={m.text} />
+        {(run?.actions || []).map((a) => <ActionCard key={a.id} action={a} readOnly={readOnly} />)}
         <div className="ai-a-foot">
           <span className="muted small">{dateTime(m.created_at)}</span>
           <button className="link-btn small" onClick={copy}><Icon name="copy" size={13} />{t("Nusxa")}</button>
@@ -445,6 +449,27 @@ function AiSettings() {
               : <button type="button" className="btn primary" disabled={off || !d.connected} onClick={() => patch({ enabled: true }, t("AI yordamchi yoqildi"))}><Icon name="ai" size={16} />{t("Yoqish")}</button>}
           </div>
           {!d.connected && <div className="muted small">{t("Yoqish uchun avval Claude API kalitini kiriting.")}</div>}
+
+          <div className="ai-set-sep" />
+          <div className="ai-set-row">
+            <div>
+              <div className="bold">{t("AI orqali amallar")}</div>
+              <div className="muted small">{t("Buyurtma yaratish, holat, rezerv, hodisa, bosqichni bajarish. AI faqat tayyorlaydi — xodim tasdiqlaydi")}</div>
+            </div>
+            <button type="button" className={'btn' + (d.actions_enabled ? '' : ' primary')} disabled={off}
+              onClick={() => patch({ actions_enabled: !d.actions_enabled })}>{d.actions_enabled ? t("O'chirish") : t("Yoqish")}</button>
+          </div>
+          {d.actions_enabled && (
+            <div className="ai-set-row">
+              <div>
+                <div className="bold">{t("Pul amallari")}</div>
+                <div className="muted small">{t("Buyurtma va sotuvga to'lov qabul qilish")}</div>
+              </div>
+              <button type="button" className={'btn' + (d.money_actions ? '' : ' primary')} disabled={off}
+                onClick={() => patch({ money_actions: !d.money_actions })}>{d.money_actions ? t("O'chirish") : t("Yoqish")}</button>
+            </div>
+          )}
+          <div className="muted small">{t("Amalni xodim faqat o'z huquqi bo'lsa bajaradi. Rollarda «AI orqali amallar» huquqini bering.")}</div>
 
           <div className="ai-set-sep" />
           <div className="bold">{t("Claude API kaliti")}</div>

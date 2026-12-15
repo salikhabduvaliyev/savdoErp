@@ -2,6 +2,7 @@
 settings.AI_CLIENT_FACTORY = "apps.ai.testing.fake_client". Savoldagi so'zlarga qarab bitta vositani chaqiradi,
 keyin natijadan qisqa jadval yozadi. Haqiqiy model emas — faqat oqimni (vosita → javob) sinash uchun."""
 import json
+import re
 
 RULES = [
     (("qanday", "как"), "help_search", lambda q: {"query": q}),
@@ -14,6 +15,86 @@ RULES = [
     (("ishlab chiqarish",), "production_status", lambda q: {}),
     (("oylik", "vedomost"), "payroll", lambda q: {}),
 ]
+
+MONTHS = {"yanvar": 1, "fevral": 2, "mart": 3, "aprel": 4, "may": 5, "iyun": 6, "iyul": 7, "avgust": 8, "sentabr": 9, "sentyabr": 9,
+          "oktabr": 10, "oktyabr": 10, "noyabr": 11, "dekabr": 12}
+AMOUNT = re.compile(r"(\d[\d\s.,]*?)\s*(mln|million|ming)?\s*(\$|usd|dollar|so'm|som|sum)\b|(\d[\d\s.,]*\d|\d)\s*(mln|million)\b|(\d+)\s*\$", re.I)
+ORDER_NO = re.compile(r"(?:№|#|buyurtma\s*)(\d{3,6})|(\d{3,6})\s*(?:-?\s*buyurtma|raqamli)", re.I)
+
+
+def _num(text):
+    return float(text.replace(" ", "").replace(",", ".")) if text else None
+
+
+def _amount(q):
+    m = AMOUNT.search(q)
+    if not m:
+        return None, None, None
+    if m.group(6):
+        return float(m.group(6)), "USD", m
+    raw, mult, cur = (m.group(1), m.group(2), m.group(3)) if m.group(1) else (m.group(4), m.group(5), "")
+    v = _num(raw)
+    if mult and mult.lower() in ("mln", "million"):
+        v *= 1_000_000
+    elif mult and mult.lower() == "ming":
+        v *= 1_000
+    return v, ("USD" if (cur or "").lower() in ("$", "usd", "dollar") else "UZS"), m
+
+
+def _date_in(q):
+    from datetime import date
+
+    m = re.search(r"(\d{1,2})\s*-?\s*(" + "|".join(MONTHS) + r")", q)
+    if not m:
+        return None
+    today = date.today()
+    d = date(today.year, MONTHS[m.group(2)], int(m.group(1)))
+    return (d if d >= today else d.replace(year=today.year + 1)).isoformat()
+
+
+def _action(q, raw):
+    """Demo: oddiy jumladan amal (haqiqiy model emas — faqat namunaviy iboralar)."""
+    amount, cur, am = _amount(q)
+    on = ORDER_NO.search(q)
+    order_no = (on.group(1) or on.group(2)) if on else None
+    if "yangi buyurtma" in q or "buyurtma yarat" in q or "buyurtma qo'sh" in q:
+        head = raw[raw.lower().find("buyurtma") + len("buyurtma"):]
+        name = re.split(r"\d", head, maxsplit=1)[0]
+        name = re.sub(r"\b(yarat|yaratish|qo'sh|ochish|uchun|mijoz|kerak)\w*", "", name, flags=re.I).strip(" ,:-")
+        note = raw[am.end():].strip(" ,.") if am else ""
+        note = re.sub(r"(topshirish\s+)?muddat\w*.*$", "", note, flags=re.I).strip(" ,.")
+        name = name.title() if name.islower() else name
+        args = {"client": name or "Yangi mijoz", "currency": cur or "UZS"}
+        if amount:
+            args["amount"] = amount
+        if _date_in(q):
+            args["plan_date"] = _date_in(q)
+        if note:
+            args["note"] = note
+        return "propose_create_order", args
+    if ("to'lov" in q or "tolov" in q or "to'ladi" in q) and amount:
+        acc = next((w for w in ("click", "payme", "naqd", "terminal", "plastik", "bank", "kassa") if w in q), None)
+        if order_no:
+            return "propose_order_payment", {"order_number": order_no, "amount": amount, **({"account": acc} if acc else {})}
+    statuses = [("topshirildi", "delivered"), ("tayyor", "ready"), ("tasdiqla", "confirmed"), ("bekor", "cancelled"),
+                ("ishlab chiqarishga", "in_production")]
+    if order_no and ("holat" in q or "status" in q or any(w in q for w, _s in statuses)) and "bajarildi" not in q:
+        st = next((s_ for w, s_ in statuses if w in q), None)
+        if st:
+            return "propose_order_status", {"order_number": order_no, "status": st}
+    if order_no and ("rezerv" in q or "band qil" in q):
+        return "propose_order_reserve", {"order_number": order_no, "reserve": "olib" not in q and "bo'shat" not in q}
+    if "eslatma" in q or "hodisa" in q:
+        m = re.match(r"\s*(.+?)\s*(?:ga|uchun)\s+(?:eslatma|hodisa)\w*\s*:?\s*(.*)$", raw, re.I)
+        if m:
+            return "propose_counterparty_note", {"counterparty": m.group(1), "text": m.group(2) or raw}
+    if order_no and ("bajarildi" in q or "bajardi" in q):
+        args = {"order_number": order_no}
+        who = re.search(r"([A-ZА-Я][\w']+)\s+bajardi", raw)
+        if who:
+            args["employee"] = who.group(1)
+        return "propose_production_done", args
+    return None
 
 
 class _Obj:
@@ -48,6 +129,10 @@ def _money(v):
 
 
 def _answer(name, data):
+    if name.startswith("propose_"):
+        if data.get("status") == "awaiting_confirmation":
+            return f"Tasdiqlash kartasi tayyor: **{data['title']}**. Tekshirib, «Tasdiqlash» tugmasini bosing — shundan keyingina bajariladi."
+        return "Amalni tayyorlab bo'lmadi: " + str(data.get("message") or data.get("error"))
     if "error" in data:
         if data["error"] == "permission_denied":
             return data["message"] + ". Kerak bo'lsa, rahbaringizdan shu huquqni so'rang."
@@ -99,6 +184,9 @@ class _Messages:
         q = _question(msgs).lower()
         if "ob-havo" in q or "погода" in q:
             return _resp([{"type": "text", "text": "Men faqat Akfa ERP bo'yicha yordam beraman: buyurtmalar, ombor, moliya, xodimlar va dastur bilan ishlash."}], "end_turn")
+        act = _action(q, _question(msgs))
+        if act:
+            return _resp([{"type": "tool_use", "id": f"toolu_{abs(hash(q)) % 10**8}", "name": act[0], "input": act[1]}], "tool_use")
         for words, tool, args in RULES:
             if any(w in q for w in words):
                 return _resp([{"type": "tool_use", "id": f"toolu_{abs(hash(q)) % 10**8}", "name": tool, "input": args(q)}], "tool_use")

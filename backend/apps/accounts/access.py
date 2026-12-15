@@ -183,6 +183,9 @@ MENU = [
         ]),
         ("AI yordamchi", [
             node("ai", "Suhbat", "v", hint="Savol va hisobot; AI xodimning o'z huquqidagi ma'lumotni ko'radi"),
+            node("ai.actions", "AI orqali amallar", "e", labels={"edit": "Tasdiq bilan bajarish"},
+                 hint="AI amalni tayyorlaydi, xodim tasdiqlaydi; har amal o'z huquqini ham tekshiradi"),
+            node("ai.log", "Amallar jurnali (hammasi)", "v", hint="Barcha xodimlarning AI orqali qilgan amallari"),
             node("ai.settings", "Ulanish va sarf", "ve", whole=True, hint="Claude kaliti, model, xodimga limit, sarf"),
         ]),
     ]),

@@ -2,6 +2,9 @@
 
     python manage.py seed_demo          # bo'sh bazaga
     python manage.py seed_demo --flush  # avval hamma ma'lumotni o'chiradi
+    python manage.py seed_demo --name "Akfa test" --username testakfa --password 11223344 --akfa
+        # mavjud bazaga yana bitta demo kompaniya (boshqa kompaniyalarga tegmaydi);
+        # --akfa — Шартнома суммаси va ПВХ/ТЕРМО kv maydonlari bilan, xodimlar paroli ham shu parol
 
 Kirish:  platform / platform12345  — platforma admini (kompaniyalar, obuna)
          admin / admin12345        — "Akfa Demo" egasi
@@ -35,18 +38,27 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--flush", action="store_true")
+        parser.add_argument("--name", default="Akfa Demo")
+        parser.add_argument("--username", default="admin")
+        parser.add_argument("--password", default="admin12345")
+        parser.add_argument("--akfa", action="store_true", help="Akfa buyurtma maydonlari (shartnoma summasi, kv)")
 
     def handle(self, *args, **opts):
         if opts["flush"]:
             call_command("flush", interactive=False)
-        if Order.all_objects.exists():
-            self.stdout.write(self.style.WARNING("Bazada buyurtmalar bor — o'tkazib yuborildi (--flush ishlating)"))
+        from apps.core.models import Company
+
+        name, username, password = opts["name"], opts["username"], opts["password"]
+        if Company.objects.filter(name=name).exists() or User.objects.filter(username=username).exists():
+            self.stdout.write(self.style.WARNING(f"\"{name}\" kompaniyasi yoki {username} logini bor — o'tkazib yuborildi"))
             return
+        self.akfa = opts["akfa"]
+        self.staff_pw = password if opts["name"] != "Akfa Demo" else "demo12345"
         with transaction.atomic():
-            if not User.objects.filter(username="platform").exists():
+            if name == "Akfa Demo" and not User.objects.filter(username="platform").exists():  # faqat bo'sh demo bazada
                 User.objects.create_superuser("platform", "", "platform12345", first_name="Platforma admini")
-            company, owner = register_company(company_name="Akfa Demo", full_name="Direktor", phone="+998 71 000 00 00",
-                                              username="admin", password="admin12345")
+            company, owner = register_company(company_name=name, full_name="Direktor", phone="+998 71 000 00 00",
+                                              username=username, password=password, akfa_defaults=self.akfa)
             company.legal_name = '"Namuna Profil" MChJ'
             company.inn = "300000000"
             company.address = "Toshkent sh."
@@ -59,7 +71,7 @@ class Command(BaseCommand):
             with tenant_context(company):
                 self.seed()
         self.stdout.write(self.style.SUCCESS(
-            "Demo yuklandi. Kirish: admin / admin12345 (kompaniya), platform / platform12345 (platforma)"))
+            f"Demo yuklandi: {name}. Kirish: {username} (rahbar), xodimlar: ism@{company.login_suffix}"))
 
     def seed(self):
         T = timezone.localdate()
@@ -92,8 +104,8 @@ class Command(BaseCommand):
         staff = []
         admin = self.owner
 
-        def user(username, first, role, dep=None, pw="demo12345", position="", branch=None):
-            u = User.objects.create_user(username=f"{username}@{self.company.login_suffix}", password=pw,  # xodim logini ism@firma
+        def user(username, first, role, dep=None, pw=None, position="", branch=None):
+            u = User.objects.create_user(username=f"{username}@{self.company.login_suffix}", password=pw or self.staff_pw,  # xodim logini ism@firma
                                          first_name=first, role=roles[role],
                                          department=dep, company=self.company)
             if branch:
@@ -387,9 +399,14 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def order(self, client, cur, amount, vol, status, d, plan, prod, manager, operator, branch=None):
+        extra = {}
+        if self.akfa:  # Akfa: summa — Шартнома суммаси maydonida, hajm — ПВХ + ТЕРМО kv
+            pvx = (D(vol) * D("0.4")).quantize(D("0.1"))
+            extra = {"contract": format(D(amount).normalize(), "f"), "pvx": format(pvx.normalize(), "f"),
+                     "termo": format((D(vol) - pvx).normalize(), "f")}
         return Order.objects.create(client=client, currency=cur, amount=amount, volume=vol, status=status, date=d,
                                     plan_date=plan, production_date=prod, manager=manager, operator=operator,
-                                    branch=branch or self.main, created_by=manager)
+                                    branch=branch or self.main, created_by=manager, extra=extra)
 
     def estimate(self, o, mats, ops, vol, glass_mult=D("0.5"), rate_mult=D("0.6")):
         est = o.active_estimate or Estimate.objects.create(order=o, version=1)

@@ -257,26 +257,6 @@ export function ProductionDashboard({ title = true, boss = false }) {
               </div>
             ))}
           </div>
-          <div className="card" style={{ marginBottom: 16 }}>
-            <h2>{tr('Navbatdagi ishlar')}</h2>
-            <div className="table-wrap" style={{ boxShadow: 'none' }}>
-              <table className="t">
-                <thead><tr><th>{tr('Ish')}</th><th>{tr('Bosqich')}</th><th>{tr("Bo'lim")}</th><th>{tr('Xodim')}</th><th className="num">{tr('Bajarildi / reja')}</th><th>{tr('Muddat')}</th><th>{tr('Holat')}</th></tr></thead>
-                <tbody>
-                  {(data.queue || []).map((q) => (
-                    <tr key={q.id}>
-                      <td>{q.order ? <Link to={`/orders/${q.order}`}>{q.title}</Link> : q.title}</td>
-                      <td>{q.operation}</td><td className="small">{q.department}</td><td className="small">{q.employee || '—'}</td>
-                      <td className="num">{qty(q.done_qty)} / {qty(q.plan_qty)} {tr(q.unit)}</td>
-                      <td className={q.is_overdue ? 'red' : ''}>{date(q.deadline)}</td>
-                      <td><Badge kind={q.status}>{tr(q.status_display)}</Badge></td>
-                    </tr>
-                  ))}
-                  {!data.queue?.length && <tr><td colSpan={7} className="empty">{tr("Navbatda ish yo'q")}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </>
       })()}
       {open && <StatusOrders st={open} onClose={() => setOpen(null)} />}
@@ -320,6 +300,28 @@ export function ProductionDashboard({ title = true, boss = false }) {
           </div>
         </div>
       </div>
+      {!boss && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h2>{tr('Navbatdagi ishlar')}</h2>
+          <div className="table-wrap" style={{ boxShadow: 'none' }}>
+            <table className="t">
+              <thead><tr><th>{tr('Ish')}</th><th>{tr('Bosqich')}</th><th>{tr("Bo'lim")}</th><th>{tr('Xodim')}</th><th className="num">{tr('Bajarildi / reja')}</th><th>{tr('Muddat')}</th><th>{tr('Holat')}</th></tr></thead>
+              <tbody>
+                {(data.queue || []).map((q) => (
+                  <tr key={q.id}>
+                    <td>{q.order ? <Link to={`/orders/${q.order}`}>{q.title}</Link> : q.title}</td>
+                    <td>{q.operation}</td><td className="small">{q.department}</td><td className="small">{q.employee || '—'}</td>
+                    <td className="num">{qty(q.done_qty)} / {qty(q.plan_qty)} {tr(q.unit)}</td>
+                    <td className={q.is_overdue ? 'red' : ''}>{date(q.deadline)}</td>
+                    <td><Badge kind={q.status}>{tr(q.status_display)}</Badge></td>
+                  </tr>
+                ))}
+                {!data.queue?.length && <tr><td colSpan={7} className="empty">{tr("Navbatda ish yo'q")}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   )
 }

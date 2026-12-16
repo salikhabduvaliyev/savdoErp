@@ -53,7 +53,7 @@
      },
      "caption": "Chap menyu va yuqori panel",
      "points": [
-      "Chap menyu — bo'limlar guruhlangan: Savdo, Xaridlar va ombor, Ishlab chiqarish, Moliya va xodimlar, Tizim. Siz ko'rmaydigan bo'lim menyuda chiqmaydi.",
+      "Chap menyu — bo'limlar guruhlangan: Savdo, Xaridlar va ombor, Ishlab chiqarish, Moliya va xodimlar, Tizim (Kompaniya, Sozlamalar, AI yordamchi, Qo'llanma). Siz ko'rmaydigan bo'lim menyuda chiqmaydi.",
       "Menyuni yig'ish — chap menyuni ixcham (faqat belgilar) holatga o'tkazadi, ish joyi kengayadi. Tanlov eslab qolinadi.",
       "Filial — bir nechta filial bo'lsa, qaysi filial ma'lumotini ko'rishni tanlaysiz. «Barcha filiallar» — hammasi birga.",
       "Foydalanuvchi menyusi — mavzu, til, profil, mobil ilova, parol va chiqish (keyingi rasm)."
@@ -204,12 +204,12 @@
       "Mijoz — kontragentlardan tanlanadi (yozib qidirasiz). Sotuvchi va operator — buyurtma kimniki ekani, KPI shunga hisoblanadi.",
       "Topshirish muddati — mijozga va'da qilingan kun. Muddati o'tgan buyurtma ro'yxatda qizil bo'ladi.",
       "Valyuta — so'm yoki dollar. Buyurtma summasi va qarz shu valyutada yuritiladi.",
-      "Kv maydonlari — ПВХ, ТЕРМО va boshqa turlar bo'yicha m². Jami o'zi qo'shiladi. Maydonlarni Sozlamalar → Maydonlar'da o'zgartirasiz.",
+      "Kv maydonlari — ПВХ, ТЕРМО, ОЙНА va boshqa turlar bo'yicha m². Jami o'zi qo'shiladi. ОЙНА jami kv'ga qo'shilmaydi: u deraza ichidagi qism, montaj haqi va hajmga kirmaydi.",
       "Fayllar — chizma, PDF yoki rasm. Ishlab chiqarishda ish kartasida ochiladi.",
       "Pozitsiyalar — tovar va xizmatlar: nomi, kodi yoki shtrix-kodi bilan qidirib qo'shasiz, miqdor va narxni yozasiz.",
       "Rezerv — belgilansa, pozitsiyadagi tovar omborda shu buyurtmaga band qilinadi."
      ],
-     "tip": "Buyurtma summasi va qarz «Шартнома суммаси» maydonidan olinadi. Sotilguncha summani o'zgartirish mumkin."
+     "tip": "Buyurtma summasi va qarz «Шартнома суммаси» maydonidan olinadi. Sotilguncha summani o'zgartirish mumkin. Maydonlarni Sozlamalar → Maydonlar'da o'zgartirasiz: «Jami kv va montaj haqiga qo'shiladi» belgisi o'chirilgan maydon (masalan ОЙНА) ishlab chiqarishga alohida tushadi, lekin jami kv'ga qo'shilmaydi."
     }
    ]
   },
@@ -513,7 +513,7 @@
       "Tablar — kirimlar, hisobdan chiqarish, ko'chirishlar, inventarizatsiya, qoldiqlar, aylanma, harakatlar jurnali, omborlar.",
       "Rezerv — buyurtmalarga band qilingan miqdor.",
       "Mavjud — qoldiqdan rezerv ayirilgani: hozir bemalol berish mumkin bo'lgan miqdor.",
-      "Minimal — shu miqdordan kamaysa tovar «kam qoldi» bo'lib belgilanadi va ishlab chiqarish dashboardida ogohlantiriladi."
+      "Minimal — shu miqdordan kamaysa tovar «kam qoldi» bo'lib belgilanadi va Direktor dashboardida «Kam qolgan tovarlar» bo'lib ko'rinadi."
      ],
      "tip": "Inventarizatsiyada haqiqiy sanoq kiritiladi — farq avtomatik kirim yoki hisobdan chiqarish bo'ladi."
     }
@@ -597,7 +597,7 @@
       "Mijoz buyurtmasi — ish qaysi buyurtma uchun. Buyurtma kartasidan ham ishlab chiqarishga beriladi.",
       "Holat — jarayonda, tugatildi. Bosilganda bosqichlar va bajarilishi ochiladi."
      ],
-     "tip": "Ishni boshlashda kv qismlarga bo'lib berilishi mumkin: masalan, ПВХ hozir, ТЕРМО keyin."
+     "tip": "Ishni boshlashda kv qismlarga bo'lib berilishi mumkin: masalan, ПВХ hozir, ТЕРМО keyin. ОЙНА alohida qator bo'lib tushadi — unga oynachi bosqichi bor texjarayonni tanlang (masalan «Oyna kesish va o'rnatish»). Texjarayonni maydonga oldindan biriktirsangiz (Sozlamalar → Maydonlar), har safar tanlash shart emas."
     }
    ]
   },
@@ -729,7 +729,7 @@
    "need": [
     "production.dash"
    ],
-   "intro": "Ishlab chiqarish bo'limidagi birinchi tab: qaysi bo'limda qancha ish turgani, kechikayotgan buyurtmalar va material sarfi bitta sahifada.",
+   "intro": "Ishlab chiqarish bo'limidagi birinchi tab: muddati o'tgan va yaqinlashgan buyurtmalar, bo'limlardagi ish, reja bajarilishi va material sarfi bitta sahifada.",
    "sections": [
     {
      "h": "Dashboard",
@@ -738,14 +738,22 @@
       "url": "/production?tab=dash",
       "clip": "page",
       "marks": [
-       "table.t"
+       ".deadline-card.is-late",
+       ".deadline-card.is-soon",
+       ".status-tiles >> nth=-1",
+       ".stats",
+       ".grid-2 > .card >> nth=0"
       ]
      },
      "caption": "Ishlab chiqarish → Dashboard",
      "points": [
-      "Faol ishlar jadvali — ish, bosqich, bo'lim, xodim, bajarilgan/reja, muddat va holat. Kechikkani qizil."
+      "Qizil karta — topshirish muddati bugun yoki o'tib ketgan buyurtmalar: necha kun kechikkani va holati. Ro'yxat bo'sh bo'lmasa karta yurakdek urib turadi.",
+      "Sariq karta — muddati 3 kun ichida tugaydigan buyurtmalar (ertaga, 2 kun qoldi...). Buyurtma raqami bosilsa kartasi ochiladi.",
+      "Ishlar holati — kutilmoqda, jarayonda, to'xtatilgan, material yo'q va bugun tugatilgan ishlar soni. Bo'lim bo'yicha filtrlash mumkin.",
+      "Ko'rsatkichlar — bugungi reja bajarilishi, oxirgi 30 kunda muddatida topshirish foizi va brak (me'yor bilan).",
+      "Bo'limlar yuklamasi — har bo'limda bajarilish foizi va navbatdagi ishlar soni. Yonida to'xtab qolgan buyurtmalar (sababi bilan) va material sarfi: me'yor va haqiqat."
      ],
-     "tip": "Bajarilgan ishlar va ishbay haq «Bosqichlarni bajarish» va «Mehnatga haq» tablarida, davr va xodim bo'yicha."
+     "tip": "Pastda «Navbatdagi ishlar» jadvali: ish, bosqich, bo'lim, xodim, bajarilgan/reja, muddat va holat — kechikkani qizil. Bajarilgan ishlar va ishbay haq «Bosqichlarni bajarish» va «Mehnatga haq» tablarida."
     }
    ]
   },
@@ -1010,6 +1018,88 @@
       "Holat — faol yoki bloklangan. Foydalanuvchi o'chirilmaydi, tarixi saqlanishi uchun bloklanadi."
      ],
      "tip": "Foydani ko'rish (buyurtma, savdo, P&L, dashboard) alohida huquqlar — faqat rahbarga bering."
+    }
+   ]
+  },
+  {
+   "id": "ai",
+   "group": "Tizim",
+   "title": "AI yordamchi",
+   "who": "Huquqi bor xodimlar, rahbar",
+   "page": "/ai",
+   "need": [
+    "ai",
+    "ai.settings"
+   ],
+   "intro": "AI yordamchi — tizim bo'yicha savollarga javob beradi (tushum, qarzlar, kassa, muddati o'tgan buyurtmalar, dasturdan qanday foydalanish) va oddiy amallarni tayyorlab beradi. U faqat siz ko'ra oladigan ma'lumotni ko'radi; amal faqat siz «Tasdiqlash»ni bosganingizdan keyin bajariladi.",
+   "sections": [
+    {
+     "h": "Suhbat",
+     "need": [
+      "ai"
+     ],
+     "shot": {
+      "id": "ai-chat",
+      "url": "/ai",
+      "clip": "page",
+      "actions": [
+       {
+        "click": ".ai-item-main >> nth=5"
+       },
+       {
+        "wait": 900
+       }
+      ],
+      "marks": [
+       ".ai-side-head",
+       ".ai-search",
+       ".ai-steps >> nth=0",
+       ".ai-action >> nth=0",
+       ".ai-compose-box"
+      ]
+     },
+     "caption": "AI yordamchi → Suhbat",
+     "points": [
+      "Yangi suhbat — har bir mavzu uchun alohida suhbat. Suhbatlarni qadash, nomini o'zgartirish va o'chirish mumkin.",
+      "Qidirish — eski suhbatlardan so'z bo'yicha topish.",
+      "Manba — javob qaysi ma'lumotdan olingani. Bosilsa o'sha sahifa ochiladi.",
+      "Tasdiqlash kartasi — AI amalni (yangi buyurtma, holat, to'lov...) tayyorlaydi: mijoz, summa, muddat ko'rinadi. Kerak bo'lsa kartaning o'zida tahrirlaysiz va «Tasdiqlash»ni bosasiz. Tasdiqlamaguningizcha hech narsa yozilmaydi.",
+      "Savol — oddiy tilda yozasiz: «Bu oy tushum va foyda qancha?», «3227 buyurtmani tayyor holatiga o'tkaz». Javob qadamlab tayyorlanadi, «To'xtatish» bilan to'xtatish mumkin."
+     ],
+     "tip": "«Amallar» tabida AI orqali qilingan barcha amallar: kim, qachon, nima va natijasi. Kompaniya tarixida ular «AI orqali» belgisi bilan turadi. AI xato qilishi mumkin — muhim raqamlarni manbadan tekshiring."
+    },
+    {
+     "h": "Sarf va sozlamalar",
+     "need": [
+      "ai.settings"
+     ],
+     "shot": {
+      "id": "ai-settings",
+      "url": "/ai",
+      "clip": "page",
+      "actions": [
+       {
+        "click": ".section-tabs button:has-text(\"Sarf va sozlamalar\")"
+       },
+       {
+        "wait": 900
+       }
+      ],
+      "marks": [
+       ".ai-set-row >> nth=0",
+       ".ai-set-row >> nth=1",
+       ".ai-key",
+       ".ai-set-grid > .card >> nth=1"
+      ]
+     },
+     "caption": "AI yordamchi → Sarf va sozlamalar",
+     "points": [
+      "AI yordamchi — yoqish yoki o'chirish. O'chirilganda menyuda faqat uni sozlay oladiganlarga ko'rinadi.",
+      "AI orqali amallar — AI amallarni tayyorlay oladimi; pul amallari (to'lov qabul qilish) alohida yoqiladi. Xodim amalni faqat o'z huquqi bo'lsa bajaradi.",
+      "AI kaliti — kompaniyaning o'z Claude (console.anthropic.com) yoki Gemini (aistudio.google.com) kaliti. Kalit serverda shifrlangan holda saqlanadi va qayta ko'rsatilmaydi.",
+      "Ishlash tartibi — model, xodimga oyiga savol limiti (0 — cheklanmagan) va suhbatlar necha kun saqlanishi."
+     ],
+     "tip": "Sarf to'g'ridan-to'g'ri AI xizmatining o'zida, kompaniya hisobidan; pastdagi jadvalda xodimlar bo'yicha savollar va sarf. Claude Pro, ChatGPT Plus kabi oylik obunalar ulanmaydi — ular dasturlar uchun kalit bermaydi. Xodimlarga AI'ni Sozlamalar → Rollar'da «AI yordamchi» huquqi bilan berasiz."
     }
    ]
   }

@@ -94,8 +94,8 @@ class OrderKvFieldsTests(Base):
                                  akfa_defaults=True)
         ensure_akfa_order_fields(c2)  # takror — dublikat yo'q
         with tenant_context(c2):
-            self.assertEqual(sorted(CustomField.objects.filter(production=True).values_list("name", flat=True)),
-                             sorted(["ПВХ", "ТЕРМО", "Чемпион", "АЛДОХ"]))
+            self.assertEqual(sorted(CustomField.objects.filter(production=True).values_list("name", "in_total")),
+                             sorted([("ПВХ", True), ("ТЕРМО", True), ("Чемпион", True), ("АЛДОХ", True), ("ОЙНА", False)]))
         set_context(None, None)
         # pozitsiyasiz, summasiz — "Шартнома суммаси" maydonidan summa olinadi
         r = api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T), "amount": "0",

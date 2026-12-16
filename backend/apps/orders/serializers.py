@@ -255,7 +255,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
         rows = order_production_fields(order, all_fields=True)
         if rows is not None:
-            total = sum((q for _, q in rows), Decimal("0"))
+            total = sum((q for f, q in rows if f.in_total), Decimal("0"))  # ОЙНА kabi qism hajmga kirmaydi
             if order.volume != total:
                 order.volume = total
                 order.save(update_fields=["volume", "updated_at"])

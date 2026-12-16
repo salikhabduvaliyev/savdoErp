@@ -438,6 +438,8 @@ class CustomField(TenantModel):
     filterable = models.BooleanField(default=True)
     main = models.BooleanField(default=False, help_text="Formaning asosiy blokida (standart maydonlar qatorida)")
     production = models.BooleanField(default=False, help_text="Buyurtma: ishlab chiqarish hajmi (kv) — qiymati zayavkaga tushadi (ПВХ, ТЕРМО ...)")
+    in_total = models.BooleanField(default=True, help_text="Ishlab chiqarish maydoni: jami kv'ga (montaj haqi, hajm, sotuv xizmati) "
+                                                          "qo'shiladi. Oyna kabi deraza ichidagi qism uchun o'chiriladi")
     process = models.ForeignKey("production.TechProcess", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                 help_text="Ishlab chiqarish maydoni: ish boshlanganda shu texjarayon o'zi tanlanadi")
     position = models.PositiveSmallIntegerField(default=0)

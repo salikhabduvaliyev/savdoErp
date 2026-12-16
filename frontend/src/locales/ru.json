@@ -2584,5 +2584,9 @@
   "Qisqartirish": "Свернуть",
   "Yana {n} ta": "Ещё {n}",
   "Muddati bugun yoki o'tib ketgan": "Срок сегодня или просрочен",
-  "Muddati yaqin: {n} kun ichida": "Срок близко: в течение {n} дн."
+  "Muddati yaqin: {n} kun ichida": "Срок близко: в течение {n} дн.",
+  "Jami kv va montaj haqiga qo'shiladi (oyna kabi deraza ichidagi qism uchun o'chiring)": "Входит в общий кв и оплату монтажа (отключите для стекла и других частей окна)",
+  "Jami kv'ga qo'shilmaydi": "Не входит в общий кв",
+  "jami kv'ga qo'shilmaydi": "не входит в общий кв",
+  "alohida": "отдельно"
 }

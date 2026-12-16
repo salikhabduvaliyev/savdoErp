@@ -156,7 +156,7 @@ export function FieldForm({ entity, item, onClose, onSaved }) {
   const [v, setV] = useState(() => ({
     name: item?.name || '', type: item?.type || 'text', options: (item?.options || []).join('\n'),
     required: item?.required || false, show_in_list: item?.show_in_list ?? true, filterable: item?.filterable ?? true,
-    main: item?.main ?? true, production: item?.production ?? false, position: item?.position ?? 0,
+    main: item?.main ?? true, production: item?.production ?? false, in_total: item?.in_total ?? true, position: item?.position ?? 0,
   }))
   const [error, setError] = useState(null)
   const submit = async (e) => {
@@ -186,6 +186,9 @@ export function FieldForm({ entity, item, onClose, onSaved }) {
         <label className="check full"><input type="checkbox" checked={v.main} onChange={(e) => setV({ ...v, main: e.target.checked })} /> {t("Formaning asosiy blokida (standart maydonlar qatorida)")}</label>
         {entity === 'order' && v.type === 'number' && (
           <label className="check full"><input type="checkbox" checked={v.production} onChange={(e) => setV({ ...v, production: e.target.checked })} /> {t("Ishlab chiqarish hajmi (m²) — qiymati ishlab chiqarishga zayavka bo'lib tushadi (ПВХ, ТЕРМО ...)")}</label>
+        )}
+        {entity === 'order' && v.type === 'number' && v.production && (
+          <label className="check full"><input type="checkbox" checked={v.in_total} onChange={(e) => setV({ ...v, in_total: e.target.checked })} /> {t("Jami kv va montaj haqiga qo'shiladi (oyna kabi deraza ichidagi qism uchun o'chiring)")}</label>
         )}
         <label className="check full"><input type="checkbox" checked={v.required} onChange={(e) => setV({ ...v, required: e.target.checked })} /> {t("Majburiy maydon")}</label>
         <label className="check full"><input type="checkbox" checked={v.show_in_list} onChange={(e) => setV({ ...v, show_in_list: e.target.checked })} /> {t("Ro'yxatda ustun sifatida ko'rsatish")}</label>

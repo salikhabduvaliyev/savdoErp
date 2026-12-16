@@ -941,7 +941,7 @@ def link_manual_order(po, order):
     in_order = {k: q for k, (_, q) in fields.items() if q > 0}
     if not in_order:  # buyurtmada kv yo'q — topshiriqdan to'ldiriladi
         order.extra = {**(order.extra or {}), **{k: f"{Decimal(it.qty).normalize():f}" for k, it in items.items()}}
-        order.volume = sum((Decimal(it.qty) for it in items.values()), ZERO)
+        order.volume = sum((Decimal(it.qty) for k, it in items.items() if fields[k][0].in_total), ZERO)
         order.save(update_fields=["extra", "volume", "updated_at"])
     else:
         for k, it in items.items():

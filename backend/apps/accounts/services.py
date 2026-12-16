@@ -62,7 +62,8 @@ def bootstrap_company(company):
 
 @transaction.atomic
 def ensure_akfa_order_fields(company):
-    """Akfa standart buyurtma maydonlari: Шартнома суммаси va ishlab chiqarishga beriladigan ПВХ, ТЕРМО, Чемпион, АЛДОХ (m²)."""
+    """Akfa standart buyurtma maydonlari: Шартнома суммаси va ishlab chiqarishga beriladigan ПВХ, ТЕРМО, Чемпион, АЛДОХ (m²);
+    ОЙНА (m²) ham ishlab chiqarishga tushadi (oynachi bosqichi), lekin jami kv va montajga qo'shilmaydi."""
     from apps.core.models import CustomField
 
     with tenant_context(company):
@@ -73,6 +74,8 @@ def ensure_akfa_order_fields(company):
         for i, (key, name) in enumerate([("pvx", "ПВХ"), ("termo", "ТЕРМО"), ("chempion", "Чемпион"), ("aldox", "АЛДОХ")]):
             CustomField.objects.create(entity="order", key=key, name=name, type="number", main=True, production=True,
                                        filterable=False, position=10 + i)
+        CustomField.objects.create(entity="order", key="oyna", name="ОЙНА", type="number", main=True, production=True,
+                                   in_total=False, filterable=False, position=15)
         CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True,
                                    filterable=False, position=20)
         s = SystemSettings.load()

@@ -485,8 +485,9 @@ def order_production_fields(order, all_fields=False, fields=None):
 
 
 def order_kv(order, fields=None):
-    """Jami kv: buyurtmaning ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...) yig'indisi."""
-    total = sum((q for _, q in (order_production_fields(order, fields=fields) or [])), ZERO)
+    """Jami kv: buyurtmaning ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...) yig'indisi.
+    "Jami kv'ga qo'shilmaydi" belgili maydonlar (ОЙНА — deraza ichidagi qism) kirmaydi: montaj haqi ham shundan."""
+    total = sum((q for f, q in (order_production_fields(order, fields=fields) or []) if f.in_total), ZERO)
     return {"total": total}
 
 

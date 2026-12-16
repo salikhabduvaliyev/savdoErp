@@ -205,7 +205,7 @@ class CustomFieldSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomField
         fields = ["id", "entity", "entity_display", "key", "name", "type", "type_display", "options", "required",
-                  "show_in_list", "filterable", "main", "production", "process", "process_name", "is_contract", "position"]
+                  "show_in_list", "filterable", "main", "production", "in_total", "process", "process_name", "is_contract", "position"]
         extra_kwargs = {"key": {"required": False}}
 
     def validate(self, attrs):

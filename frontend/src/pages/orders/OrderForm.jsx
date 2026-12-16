@@ -44,7 +44,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const [lines, setLines] = useState(() => toLines(initial?.items))
   // ishlab chiqarish hajmi (Akfa): tur — texjarayon (Termo, PVX, Aldox ...), kv
   const setExtra = (key, val) => { setV((s) => ({ ...s, extra: { ...(s.extra || {}), [key]: val } })); setDirty(true) }
-  const kvTotal = kvFields.reduce((a, f) => a + Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '') || 0), 0)
+  const kvTotal = kvFields.filter((f) => f.in_total !== false).reduce((a, f) => a + Number(String(v.extra?.[f.key] ?? '').replace(/\s/g, '') || 0), 0)
   const [pendingFiles, setPendingFiles] = useState([])
   const [newClient, setNewClient] = useState(null) // null — tanlash rejimi
   const [showMore, setShowMore] = useState(false)

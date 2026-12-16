@@ -391,7 +391,7 @@ function FieldsSection({ editable }) {
               <tr key={'c' + f.id}>
                 <td className="bold">{f.name}{f.options?.length > 0 && <div className="small muted">{f.options.join(', ')}</div>}</td>
                 <td>{t(f.type_display)}</td>
-                <td><Badge kind="draft">{f.production ? t('ishlab chiqarish, m²') : f.main ? t('yangi (asosiy blokda)') : t("qo'shimcha (boshqa maydonlar)")}</Badge>{f.required && <> <Badge kind="low">{t('majburiy')}</Badge></>}</td>
+                <td><Badge kind="draft">{f.production ? t('ishlab chiqarish, m²') : f.main ? t('yangi (asosiy blokda)') : t("qo'shimcha (boshqa maydonlar)")}</Badge>{f.production && f.in_total === false && <> <Badge kind="neutral">{t("jami kv'ga qo'shilmaydi")}</Badge></>}{f.required && <> <Badge kind="low">{t('majburiy')}</Badge></>}</td>
                 <td><span className="green">{t('formada')}</span>{f.show_in_list && <span className="small muted"> · {t("ro'yxatda")}</span>}{f.filterable && <span className="small muted"> · {t('filtr')}</span>}</td>
                 {entity === 'order' && <td>{f.type === 'number'
                   ? <label className="check"><input type="checkbox" checked={!!f.production} disabled={!editable} onChange={(e) => toggleProduction(f, e.target.checked)} /> {t('m²')}</label>

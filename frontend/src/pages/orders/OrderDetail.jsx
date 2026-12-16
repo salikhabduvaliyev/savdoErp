@@ -162,8 +162,8 @@ export default function OrderDetail() {
               <div key={f.id} style={{ marginBottom: 8 }}><CrewPay field={f} value={o.extra[f.key]} kv={o.kv?.total} sold={o.is_sold} /></div>
             ))}
             {kv.length > 0 && <div className="stage-flow">
-              {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')}><b>{f.name}</b> = {qty(q)} m²</span>)}
-              <span className="small muted">{tr('Jami')}: {qty(o.kv?.total ?? kv.reduce((a, [, q]) => a + q, 0))} m²</span>
+              {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')} title={f.in_total === false ? tr("Jami kv'ga qo'shilmaydi") : undefined}><b>{f.name}</b> = {qty(q)} m²{f.in_total === false && <span className="small muted"> ({tr('alohida')})</span>}</span>)}
+              <span className="small muted">{tr('Jami')}: {qty(o.kv?.total ?? kv.reduce((a, [f, q]) => a + (f.in_total === false ? 0 : q), 0))} m²</span>
             </div>}
           </div>
         )

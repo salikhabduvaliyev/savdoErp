@@ -121,6 +121,31 @@ class CrewTariffTests(Base):
         self.assertEqual(self.api.post(f"/api/sales/{sale['id']}/cancel/").status_code, 200)
         self.assertEqual(self._pay(o), {})
 
+    def test_glass_field_not_in_total_kv_or_montaj(self):
+        """ОЙНА (jami kv'ga qo'shilmaydi): ishlab chiqarishga alohida qator, lekin hajm, sotuv xizmati va montaj — faqat ПВХ."""
+        from apps.core.models import CustomField
+
+        with tenant_context(self.company):
+            CustomField.objects.create(entity="order", key="oyna", name="ОЙНА", type="number", production=True, in_total=False)
+        set_context(None, None)
+        self._tariff()
+        a, b, _ = self.emps
+        r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T),
+                                           "extra": {"field": "10000000", "pvx": "50", "oyna": "12", "montaj": [a, b]}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        o = self.api.get(f"/api/orders/{r.json()['id']}/").json()
+        self.assertEqual((D(o["volume"]), D(o["kv"]["total"])), (D("50"), D("50")))
+        self.assertEqual(D(self.api.get(f"/api/orders/{o['id']}/sale_preset/").json()["service"]["qty"]), D("50"))
+        self._sell(o)
+        self.assertEqual(self._pay(o), {a: D("250000"), b: D("250000")})  # 50 kv × 10 000, oyna kirmaydi
+        # ishlab chiqarishga: ПВХ va ОЙНА alohida qatorlar
+        r = self.api.post("/api/orders/", {"client": self.order.client_id, "currency": "UZS", "plan_date": str(T),
+                                           "extra": {"field": "5000000", "pvx": "30", "oyna": "8"}}, format="json")
+        r = self.api.post(f"/api/orders/{r.json()['id']}/send_to_production/")
+        self.assertEqual(r.status_code, 200, r.content)
+        po = self.api.get(f"/api/production/orders/{r.json()['production_order']}/").json()
+        self.assertEqual(sorted((i["name"], D(i["qty"])) for i in po["items"]), [("ОЙНА", D("8")), ("ПВХ", D("30"))])
+
     def test_payroll_breakdown(self):
         """Vedomost: bajarilgan ish nimalardan yig'ilgani — jami vedomostdagi summaga teng; montaj qanday bo'lingani ko'rinadi."""
         from apps.hr.models import Employee, PieceworkEntry

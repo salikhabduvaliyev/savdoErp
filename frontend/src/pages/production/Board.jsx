@@ -200,6 +200,55 @@ function StatusOrders({ st, onClose }) {
   )
 }
 
+/* Muddat ogohlantirishi: qizil — topshirish kuni bugun yoki o'tgan, sariq — yaqin kunlarda. Bor bo'lsa yurakdek "urib" turadi */
+function dayText(n) {
+  if (n < 0) return tr("{n} kun kechikkan", { n: -n })
+  if (n === 0) return tr("bugun topshiriladi")
+  if (n === 1) return tr("ertaga")
+  return tr("{n} kun qoldi", { n })
+}
+
+function DeadlineCard({ kind, title, rows }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? rows : rows.slice(0, 5)
+  return (
+    <section className={`card deadline-card is-${kind}` + (rows.length ? ' is-pulse' : ' is-empty')} aria-live="polite">
+      <div className="deadline-head">
+        <span className="deadline-heart" aria-hidden="true" />
+        <h2>{title}</h2>
+        <span className="deadline-count">{rows.length}</span>
+      </div>
+      {rows.length ? (
+        <ul className="deadline-list">
+          {shown.map((r) => (
+            <li key={r.order}>
+              <Link to={`/orders/${r.order}`}>№{r.number}</Link>
+              <span className="deadline-client">{r.client}</span>
+              <span className="deadline-days">{dayText(r.days)}</span>
+              <span className="small muted">{date(r.plan_date)} · {tr(r.status)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <div className="muted small">{tr("Yo'q")}</div>}
+      {rows.length > 5 && (
+        <button type="button" className="btn small ghost" onClick={() => setAll(!all)}>
+          {all ? tr("Qisqartirish") : tr("Yana {n} ta", { n: rows.length - 5 })}
+        </button>
+      )}
+    </section>
+  )
+}
+
+function DeadlineAlerts({ d }) {
+  if (!d) return null
+  return (
+    <div className="deadline-grid">
+      <DeadlineCard kind="late" title={tr("Muddati bugun yoki o'tib ketgan")} rows={d.late} />
+      <DeadlineCard kind="soon" title={tr("Muddati yaqin: {n} kun ichida", { n: d.soon_days })} rows={d.soon} />
+    </div>
+  )
+}
+
 /* boss — rahbar (asosiy Dashboard): buyurtmalar statuslari summalari bilan; aks holda — xodimlar uchun, pulsiz */
 export function ProductionDashboard({ title = true, boss = false }) {
   const [f, setF] = useState({ date_from: '', date_to: '', manager: '', department: '' })
@@ -214,6 +263,7 @@ export function ProductionDashboard({ title = true, boss = false }) {
   return (
     <>
       {title && <div className="page-head"><h1>{tr("Ishlab chiqarish dashboardi")}</h1></div>}
+      <DeadlineAlerts d={data.deadlines} />
       {boss && <>
       <div className="filters" style={{ marginBottom: 12 }}>
         <span className="small muted">{tr('Buyurtma sanasi')}:</span>

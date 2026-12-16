@@ -1533,3 +1533,40 @@ input.cell.bold { font-weight: 700; }
 .trend-empty { height: 240px; display: grid; place-items: center; border: 1px dashed var(--border); border-radius: 12px; }
 .trend-table summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .trend-table table { margin-top: 8px; }
+
+/* Ishlab chiqarish: muddat ogohlantirishi (qizil — bugun/o'tgan, sariq — yaqin) */
+.deadline-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.deadline-grid > .deadline-card { margin: 0; }
+.deadline-card { border: 1px solid var(--border); border-left-width: 4px; }
+.deadline-card.is-late { border-left-color: var(--red); }
+.deadline-card.is-soon { border-left-color: #e0a100; }
+.deadline-card.is-late.is-pulse { background: var(--red-soft); }
+.deadline-card.is-soon.is-pulse { background: var(--amber-soft); }
+.deadline-card.is-empty { border-left-color: var(--border); }
+.deadline-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.deadline-head h2 { margin: 0; font-size: 15px; flex: 1; min-width: 0; }
+.deadline-count { font-weight: 700; font-size: 20px; }
+.is-late .deadline-count { color: var(--red); }
+.is-soon .deadline-count { color: var(--amber); }
+.deadline-heart { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--muted); }
+.is-late.is-pulse .deadline-heart { background: var(--red); --pulse: rgba(192, 41, 29, .45); }
+.is-soon.is-pulse .deadline-heart { background: #e0a100; --pulse: rgba(224, 161, 0, .5); }
+.is-pulse .deadline-heart { animation: deadline-beat 1.2s ease-in-out infinite; }
+.is-late.is-pulse { animation: deadline-glow-red 1.2s ease-in-out infinite; }
+.is-soon.is-pulse { animation: deadline-glow-amber 1.6s ease-in-out infinite; }
+@keyframes deadline-beat {
+  0%, 40%, 100% { transform: scale(1); box-shadow: 0 0 0 0 var(--pulse); }
+  15% { transform: scale(1.35); box-shadow: 0 0 0 6px transparent; }
+  25% { transform: scale(1.1); }
+  32% { transform: scale(1.3); }
+}
+@keyframes deadline-glow-red { 0%, 100% { box-shadow: 0 0 0 0 rgba(192, 41, 29, 0); } 20% { box-shadow: 0 0 0 4px rgba(192, 41, 29, .18); } }
+@keyframes deadline-glow-amber { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 161, 0, 0); } 20% { box-shadow: 0 0 0 4px rgba(224, 161, 0, .2); } }
+.deadline-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.deadline-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.deadline-client { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deadline-days { font-weight: 600; }
+.is-late .deadline-days { color: var(--red); }
+.is-soon .deadline-days { color: var(--amber); }
+@media (max-width: 760px) { .deadline-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .is-pulse, .is-pulse .deadline-heart { animation: none; } }

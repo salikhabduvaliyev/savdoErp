@@ -2578,5 +2578,11 @@
   "console.anthropic.com: ro'yxatdan o'ting, Billing'da balansni to'ldiring, API keys → Create key. Amallarda eng aniq.": "console.anthropic.com: зарегистрируйтесь, пополните баланс в Billing, API keys → Create key. Точнее всего в действиях.",
   "aistudio.google.com: Google akkaunt bilan kiring, Get API key → Create API key. Bepul limiti bor, karta shart emas.": "aistudio.google.com: войдите через Google, Get API key → Create API key. Есть бесплатный лимит, карта не нужна.",
   "Claude Pro, ChatGPT Plus kabi oylik obunalar ulanmaydi — ular dasturlar uchun kalit bermaydi.": "Месячные подписки вроде Claude Pro и ChatGPT Plus не подключаются — они не дают ключей для программ.",
-  "Gemini: bepul tarifda pul olinmaydi (daqiqa va kunlik limit bor). Pullik tarif sarfi Google AI Studio'da ko'rinadi.": "Gemini: на бесплатном тарифе оплата не берётся (есть лимит в минуту и в день). Расходы платного тарифа видны в Google AI Studio."
+  "Gemini: bepul tarifda pul olinmaydi (daqiqa va kunlik limit bor). Pullik tarif sarfi Google AI Studio'da ko'rinadi.": "Gemini: на бесплатном тарифе оплата не берётся (есть лимит в минуту и в день). Расходы платного тарифа видны в Google AI Studio.",
+  "bugun topshiriladi": "сдача сегодня",
+  "ertaga": "завтра",
+  "Qisqartirish": "Свернуть",
+  "Yana {n} ta": "Ещё {n}",
+  "Muddati bugun yoki o'tib ketgan": "Срок сегодня или просрочен",
+  "Muddati yaqin: {n} kun ichida": "Срок близко: в течение {n} дн."
 }

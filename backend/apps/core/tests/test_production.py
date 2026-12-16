@@ -695,3 +695,27 @@ class MyWorkTests(Base):
         d = r.json()
         self.assertEqual((d["employee"]["full_name"], d["count"], D(d["total"]), d["days"]), ("Bekzod", 1, D(100000), 1))
         self.assertEqual(api.get("/api/hr/piecework/").status_code, 403)  # umumiy ro'yxat — oylik huquqi bilan
+
+
+class DeadlineAlertTests(Base):
+    """Dashboard: qizil — muddati bugun yoki o'tgan, sariq — 3 kun ichida; topshirilgan/bekor qilingani kirmaydi."""
+
+    def test_buckets(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        today = timezone.localdate()
+        with tenant_context(self.company):
+            mk = lambda d, st="new": Order.objects.create(client=self.client_obj, plan_date=today + timedelta(days=d), status=st)  # noqa: E731
+            late, due, soon, far, done = mk(-2), mk(0), mk(3), mk(4), mk(-5, "delivered")
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        d = api.get("/api/dashboard/production/").json()["deadlines"]
+        late_ids = {r["order"]: r["days"] for r in d["late"]}
+        soon_ids = {r["order"] for r in d["soon"]}
+        self.assertEqual((late_ids.get(late.id), late_ids.get(due.id)), (-2, 0))
+        self.assertIn(soon.id, soon_ids)
+        self.assertNotIn(far.id, soon_ids | set(late_ids))
+        self.assertNotIn(done.id, set(late_ids))
+        self.assertEqual(d["soon_days"], 3)

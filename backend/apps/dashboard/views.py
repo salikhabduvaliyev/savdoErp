@@ -283,9 +283,18 @@ def production(request):
     for t in ProductionTask.objects.filter(status=ProductionTask.Status.BLOCKED).select_related("order__client"):
         stalled.append({"order": t.order_id, "number": t.order.number, "client": t.order.client.name,
                         "reason": t.blocked_reason or "Material yo'q", "kind": "blocked"})
-    for o in Order.objects.filter(plan_date__lt=today).exclude(status__in=Order.CLOSED_STATUSES).select_related("client"):
-        stalled.append({"order": o.id, "number": o.number, "client": o.client.name,
-                        "reason": f"{o.overdue_days} kun kechikkan", "kind": "overdue"})
+
+    # Muddat ogohlantirishi: qizil — topshirish kuni bugun yoki o'tib ketgan, sariq — 3 kun ichida (topshirilmagan buyurtmalar)
+    SOON_DAYS = 3
+    late, soon = [], []
+    dq = Order.objects.filter(plan_date__lte=today + timedelta(days=SOON_DAYS)).exclude(status__in=Order.CLOSED_STATUSES)
+    if request.query_params.get("manager"):
+        dq = dq.filter(manager_id=request.query_params["manager"])
+    for o in dq.select_related("client", "state").order_by("plan_date", "id")[:300]:
+        days = (o.plan_date - today).days
+        row = {"order": o.id, "number": o.number, "client": o.client.name, "plan_date": o.plan_date, "days": days,
+               "status": o.state_name}
+        (late if days <= 0 else soon).append(row)
 
     # Material sarfi: me'yor (smeta, chiqindi bilan) va haqiqat (ombordan chiqim)
     norm, fact, names = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), {}
@@ -379,5 +388,6 @@ def production(request):
         "defect_norm_pct": float(SystemSettings.load().defect_norm_pct),
         "departments": departments,
         "stalled": stalled,
+        "deadlines": {"late": late, "soon": soon, "soon_days": SOON_DAYS},
         "consumption": consumption,
     })

@@ -725,24 +725,23 @@
    "group": "Ishlab chiqarish",
    "title": "Ishlab chiqarish dashboard",
    "who": "Ishlab chiqarish menejeri, rahbar",
-   "page": "/production-dashboard",
+   "page": "/production?tab=dash",
    "need": [
-    "production.dash",
-    "production.requests"
+    "production.dash"
    ],
-   "intro": "Qaysi bo'limda qancha ish turgani, kechikayotgan buyurtmalar va material zayavkalari bitta sahifada.",
+   "intro": "Ishlab chiqarish bo'limidagi birinchi tab: qaysi bo'limda qancha ish turgani, kechikayotgan buyurtmalar va material sarfi bitta sahifada.",
    "sections": [
     {
      "h": "Dashboard",
      "shot": {
       "id": "pdash",
-      "url": "/production-dashboard",
+      "url": "/production?tab=dash",
       "clip": "page",
       "marks": [
        "table.t"
       ]
      },
-     "caption": "Ishlab chiqarish dashboard",
+     "caption": "Ishlab chiqarish → Dashboard",
      "points": [
       "Faol ishlar jadvali — ish, bosqich, bo'lim, xodim, bajarilgan/reja, muddat va holat. Kechikkani qizil."
      ],

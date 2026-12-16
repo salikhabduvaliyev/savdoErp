@@ -166,8 +166,6 @@ def material_need(order):
 @transaction.atomic
 def reserve_for_order(order):
     """Ehtiyojni bo'sh qoldiqdan rezerv qiladi. Yetishmovchilik ro'yxatini qaytaradi."""
-    from apps.production.models import PurchaseRequest
-
     result = []
     for material_id, need in material_need(order).items():
         material = Material.objects.get(pk=material_id)
@@ -186,11 +184,6 @@ def reserve_for_order(order):
                 _recalc_reserved(material, stock.warehouse)
                 to_reserve -= take
         shortage = max(ZERO, to_reserve)
-        if shortage > 0:
-            PurchaseRequest.objects.update_or_create(
-                order=order, material=material, status=PurchaseRequest.Status.OPEN,
-                defaults={"qty": shortage, "note": f"Buyurtma {order.number} uchun yetishmaydi"},
-            )
         result.append(_shortage_row(material, need, shortage))
     return result
 

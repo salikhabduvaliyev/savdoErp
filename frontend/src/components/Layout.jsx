@@ -34,8 +34,7 @@ export const NAV = [
   {
     group: t("Ishlab chiqarish"),
     items: [
-      { to: '/production-dashboard', label: t("Ishlab chiqarish dashboard"), module: ['production.dash', 'production.requests'], icon: 'production-dashboard' },
-      { to: '/production', label: t("Ishlab chiqarish"), icon: 'production', module: ['production.jobs', 'production.orders', 'production.completions', 'production.labor',
+      { to: '/production', label: t("Ishlab chiqarish"), icon: 'production', module: ['production.dash', 'production.jobs', 'production.orders', 'production.completions', 'production.labor',
         'production.processes', 'production.stages', 'production.status', 'production.board'] },
     ],
   },

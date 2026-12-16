@@ -28,7 +28,6 @@ from .models import (
     ProductionOrder,
     ProductionOrderItem,
     ProductionTask,
-    PurchaseRequest,
     StageCompletion,
     TechCard,
     TechCardGroup,
@@ -1339,23 +1338,3 @@ def status_board(request):
         })
     return Response({"departments": [{"id": d.id, "name": d.name} for d in deps], "jobs": data})
 
-
-# =================================================================== zayavkalar
-
-class PurchaseRequestSerializer(serializers.ModelSerializer):
-    material_name = serializers.CharField(source="material.name", read_only=True)
-    order_number = serializers.IntegerField(source="order.number", read_only=True, default=None)
-    status_display = serializers.CharField(source="get_status_display", read_only=True)
-
-    class Meta:
-        model = PurchaseRequest
-        fields = ["id", "order", "order_number", "material", "material_name", "qty", "status", "status_display", "note", "created_at"]
-
-
-class PurchaseRequestViewSet(viewsets.ModelViewSet):
-    serializer_class = PurchaseRequestSerializer
-    filterset_fields = ["status", "order"]
-    module = "production.requests"
-
-    def get_queryset(self):
-        return PurchaseRequest.objects.select_related("material", "order")

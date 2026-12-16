@@ -15,7 +15,6 @@ const SalesPage = lazy(() => import('./pages/sales/SalesPage'))
 const ProductsPage = lazy(() => import('./pages/products/ProductsPage'))
 const ProductionPage = lazy(() => import('./pages/production/ProductionPage'))
 const PurchasesPage = lazy(() => import('./pages/purchases/PurchasesPage'))
-const ProductionDashboardPage = lazy(() => import('./pages/production/ProductionDashboardPage'))
 const WarehousePage = lazy(() => import('./pages/warehouse/WarehousePage'))
 const FinancePage = lazy(() => import('./pages/finance/FinancePage'))
 const HrPage = lazy(() => import('./pages/hr/HrPage'))
@@ -106,7 +105,7 @@ export default function App() {
         <Route path="/sales/:tab?" element={guard('/sales', <SalesPage />)} />
         <Route path="/purchases/:tab?" element={guard('/purchases', <PurchasesPage />)} />
         <Route path="/products" element={guard('/products', <ProductsPage />)} />
-        <Route path="/production-dashboard" element={guard('/production-dashboard', <ProductionDashboardPage />)} />
+        <Route path="/production-dashboard" element={<Navigate to="/production?tab=dash" replace />} />
         <Route path="/production" element={guard('/production', <ProductionPage />)} />
         <Route path="/warehouse/:tab?" element={guard('/warehouse', <WarehousePage />)} />
         <Route path="/finance" element={guard('/finance', <FinancePage />)} />

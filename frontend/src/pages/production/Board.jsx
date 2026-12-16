@@ -325,39 +325,3 @@ export function ProductionDashboard({ title = true, boss = false }) {
     </>
   )
 }
-
-export function PurchaseRequests() {
-  const [stamp, setStamp] = useState(0)
-  const { data, error } = useFetch('/production/purchase-requests/', { stamp })
-  const setStatus = async (id, status) => {
-    await api.patch(`/production/purchase-requests/${id}/`, { status })
-    setStamp((s) => s + 1)
-  }
-  if (!data) return <Loading error={error} />
-  return (
-    <div className="table-wrap">
-      <table className="t">
-        <thead><tr><th>{tr("Sana")}</th><th>{tr("Material")}</th><th className="num">{tr("Miqdor")}</th><th>{tr("Buyurtma")}</th><th>{tr("Izoh")}</th><th>{tr("Holat")}</th></tr></thead>
-        <tbody>
-          {data.map((r) => (
-            <tr key={r.id}>
-              <td className="dt-cell">{dateTime(r.created_at)}</td>
-              <td>{r.material_name}</td>
-              <td className="num">{qty(r.qty)}</td>
-              <td>{r.order ? <Link to={`/orders/${r.order}`}>{r.order_number}</Link> : '—'}</td>
-              <td className="small muted">{r.note}</td>
-              <td>
-                <select className="chip" value={r.status} onChange={(e) => setStatus(r.id, e.target.value)}>
-                  <option value="open">{tr("Ochiq")}</option>
-                  <option value="ordered">{tr("Buyurtma berildi")}</option>
-                  <option value="closed">{tr("Yopildi")}</option>
-                </select>
-              </td>
-            </tr>
-          ))}
-          {!data.length && <tr><td colSpan={6} className="empty">{tr("Zayavkalar yo'q")}</td></tr>}
-        </tbody>
-      </table>
-    </div>
-  )
-}

@@ -116,11 +116,8 @@ MENU = [
         ]),
     ]),
     ("Ishlab chiqarish", [
-        ("Ishlab chiqarish dashboard", [
-            node("production.dash", "Ko'rsatkichlar", "v"),
-            node("production.requests", "Material zayavkalari", "ve", labels={"edit": "Holatini o'zgartirish"}, whole=True),
-        ]),
         ("Ishlab chiqarish", [
+            node("production.dash", "Dashboard (ko'rsatkichlar)", "v"),
             node("production.jobs", "Topshiriqlar", "ved"),
             node("production.orders", "Ishlab chiqarish buyurtmalari", "vced", [
                 node("production.start", "Ishni boshlash", "e", labels={"edit": "Boshlash"}),

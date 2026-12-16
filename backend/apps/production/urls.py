@@ -13,7 +13,6 @@ router.register("orders", views.ProductionOrderViewSet, basename="production-ord
 router.register("jobs", views.JobViewSet, basename="production-jobs")
 router.register("tasks", views.TaskViewSet, basename="production-tasks")
 router.register("completions", views.CompletionViewSet, basename="production-completions")
-router.register("purchase-requests", views.PurchaseRequestViewSet, basename="production-purchase-requests")
 
 urlpatterns = [
     path("labor/", views.labor),

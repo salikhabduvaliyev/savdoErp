@@ -219,6 +219,32 @@ class Tile extends StatelessWidget {
       );
 }
 
+/// Plitkalar to'ri: balandlik matnga moslashadi (uzun sarlavha yoki rus tilida kesilib qolmaydi),
+/// bir qatordagi plitkalar bir xil balandlikda.
+class TileGrid extends StatelessWidget {
+  const TileGrid({super.key, required this.columns, required this.children, this.spacing = 8});
+
+  final int columns;
+  final double spacing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += columns) {
+      final cells = <Widget>[];
+      for (var j = 0; j < columns; j++) {
+        if (j > 0) cells.add(SizedBox(width: spacing));
+        final k = i + j;
+        cells.add(Expanded(child: k < children.length ? children[k] : const SizedBox()));
+      }
+      if (rows.isNotEmpty) rows.add(SizedBox(height: spacing));
+      rows.add(IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: cells)));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+  }
+}
+
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
 
@@ -248,8 +274,8 @@ class ReadOnlyBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Text(
         Session.I.isAdmin
-            ? t("Balans tugadi — faqat ko'rish rejimi. Balansni saytda to'ldiring (Kompaniya → Tarif va balans), to'lov tushishi bilan darhol ochiladi.")
-            : t("Balans tugadi — faqat ko'rish rejimi. Ma'lumotlar saqlangan; rahbaringiz balansni to'ldirgach, darhol ochiladi."),
+            ? t("Foydalanish muddati tugagan — faqat ko'rish rejimi. Ma'lumotlar saqlangan; uzaytirish uchun administratorga murojaat qiling.")
+            : t("Foydalanish muddati tugagan — faqat ko'rish rejimi. Ma'lumotlar saqlangan; rahbaringiz muddatni uzaytirgach, darhol ochiladi."),
         style: TextStyle(color: C.amber, fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
@@ -278,4 +304,18 @@ class MonthBar extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// SegmentedButton tugmasi matni: hech qachon ikki qatorga bo'linmaydi ("Hammas / i" bo'lib qolmaydi) —
+/// joy yetmasa harf biroz kichrayadi. Barcha ButtonSegment(label: ...) shu bilan yoziladi.
+class SegText extends StatelessWidget {
+  const SegText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, maxLines: 1, softWrap: false),
+      );
 }

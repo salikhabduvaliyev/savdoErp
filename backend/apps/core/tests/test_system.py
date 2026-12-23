@@ -632,6 +632,7 @@ class AccessTreeTests(Base):
                 "register", "LoginView", "ThrottledLogin", "TokenRefreshView", "RoleViewSet",
                 "UserViewSet", "modules", "user_lookup", "employee_lookup", "PlatformCompanyViewSet", "public_info", "meta", "export_table",
                 "APIRootView",
+                "guide_view",  # qo'llanma — har xodimga, boblar o'z huquqlari bo'yicha filtrlanadi (guide.for_user)
                 # tarif va to'lov: platforma admini (IsPlatformAdmin), kompaniya egasi/Direktor (BillingAdmin — muddat tugaganda ham
                 # to'lay olishi uchun), ochiq sayt narxlari va to'lov tizimlari webhooklari (o'z imzosi bilan tekshiriladi)
                 "PlanViewSet", "public_plans", "public_mobile_app", "summary", "change_plan", "history", "platform_balance", "CompanyInvoiceViewSet",

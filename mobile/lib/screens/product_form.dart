@@ -342,10 +342,10 @@ class _MovesScreenState extends State<MovesScreen> {
           width: double.infinity,
           child: SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: '', label: Text(t('Hammasi'))),
-              ButtonSegment(value: 'in', label: Text(t('Kirim'))),
-              ButtonSegment(value: 'out', label: Text(t('Chiqim'))),
-              ButtonSegment(value: 'transfer', label: Text(t("Ko'chirish"))),
+              ButtonSegment(value: '', label: SegText(t('Hammasi'))),
+              ButtonSegment(value: 'in', label: SegText(t('Kirim'))),
+              ButtonSegment(value: 'out', label: SegText(t('Chiqim'))),
+              ButtonSegment(value: 'transfer', label: SegText(t("Ko'chirish"))),
             ],
             selected: {type},
             showSelectedIcon: false,

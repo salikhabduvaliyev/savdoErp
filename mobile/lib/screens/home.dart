@@ -1,4 +1,4 @@
-// Rahbar bosh sahifasi: pul, qarz va sex bir qarashda; "Diqqat talab qiladi" — kechikkan buyurtmalar va balans.
+// Rahbar bosh sahifasi: pul, qarz va sex bir qarashda; tepada muddat kartalari (qizil — o'tgan, sariq — yaqin), saytdagi kabi.
 // Kassa/qarz va foyda server tomonida huquqqa qarab yashiriladi (dashboard.money, dashboard.profit).
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../ui/deadlines.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'order_detail.dart';
@@ -19,9 +20,11 @@ class HomeScreen extends StatelessWidget {
       Api.get('/dashboard/director/',
           query: {'display': s.display, 'date_from': isoDate(DateTime(DateTime.now().year, DateTime.now().month)), 'date_to': isoDate(DateTime.now())}),
       s.can('orders') ? Api.get('/orders/', query: {'overdue': 'true', 'page_size': 5}) : Future.value(null),
-      s.isAdmin ? Api.get('/billing/').catchError((_) => null) : Future.value(null),
+      (s.can('dashboard.production') || s.can('production.dash'))
+          ? Api.get('/dashboard/production/').catchError((_) => null)
+          : Future.value(null),
     ]);
-    return {'d': res[0], 'late': res[1], 'bill': res[2]};
+    return {'d': res[0], 'late': res[1], 'prod': res[2]};
   }
 
   @override
@@ -34,8 +37,7 @@ class HomeScreen extends StatelessWidget {
         final d = data['d'] as Map<String, dynamic>;
         final late = ((data['late'] as Map?)?['results'] as List?) ?? [];
         final lateCount = (data['late'] as Map?)?['count'] ?? 0;
-        final bill = data['bill'] as Map?;
-        final days = bill?['covered_days'] as int?;
+        final deadlines = (data['prod'] as Map?)?['deadlines'] as Map?;
         final statuses = (d['statuses'] as List?) ?? [];
         // bitta valyutada (saytdagi kabi, bugungi kurs); kurs kiritilmagan bo'lsa — valyuta bo'yicha
         final one = d['in_display'] as Map?;
@@ -44,13 +46,10 @@ class HomeScreen extends StatelessWidget {
           Text(t('Salom, {n}', {'n': name}), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           Text(date(DateTime.now().toIso8601String()), style: TextStyle(color: C.muted)), // filial tepada yozilgan
           const SizedBox(height: 14),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.45,
+          if (deadlines != null) ...[DeadlineCards(data: deadlines), const SizedBox(height: 14)],
+          TileGrid(
+            columns: 2,
+            spacing: 10,
             children: [
               Tile(label: t('Shu oy tushum'), lines: sum('revenue', d['revenue'])),
               if (d['money_hidden'] != true && d['cash'] != null) Tile(label: t('Kassada'), lines: sum('cash', d['cash'])),
@@ -62,14 +61,9 @@ class HomeScreen extends StatelessWidget {
                     sub: lateCount > 0 ? t('{n} ta kechikkan', {'n': lateCount}) : null),
             ],
           ),
-          if (late.isNotEmpty || (days != null && days <= 7)) SectionTitle(t('Diqqat talab qiladi')),
-          if (days != null && days <= 7)
-            _Alert(
-              icon: Icons.account_balance_wallet_outlined,
-              title: days <= 0 ? t('Balans tugadi') : t('Balans {n} kunga yetadi', {'n': days}),
-              sub: t("Saytda: Kompaniya → Tarif va balans"),
-              color: C.amber,
-            ),
+          // muddat kartalari bo'lsa — kechikkanlar o'sha yerda; bo'lmasa (ishlab chiqarish huquqi yo'q) — eski ro'yxat
+          if (deadlines == null && late.isNotEmpty) SectionTitle(t('Diqqat talab qiladi')),
+          if (deadlines == null)
           for (final o in late)
             _Alert(
               icon: Icons.schedule,

@@ -192,6 +192,19 @@ class AiTests(Base):
         titles = {f["chapter"] for f in tools.run({"user": worker}, "help_search", {"query": "sotuv qaytarish buyurtma"})[0]["results"]}
         self.assertFalse(any("Sotuv" in t for t in titles))
 
+    def test_guide_for_mobile_follows_permissions(self):
+        """Mobil qo'llanma: AI yoqilmagan bo'lsa ham ochiladi, xodim faqat o'z bo'limlari boblarini ko'radi, rasm joylari bilan."""
+        d = self.api().get("/api/ai/guide/").json()
+        ids = {c["id"] for c in d["chapters"]}
+        self.assertTrue({"kirish", "buyurtma-yangi", "ich-dashboard", "rollar"} <= ids)
+        shot = next(s["shot"] for c in d["chapters"] if c["id"] == "ich-dashboard" for s in c["sections"])
+        self.assertTrue(shot["url"].endswith("pdash.jpg") and shot["marks"])
+        worker = self.user("guide_w", {"production.board": {"view": True, "scope": "own"}})
+        ids = {c["id"] for c in self.api(worker).get("/api/ai/guide/").json()["chapters"]}
+        self.assertIn("bolim-ekrani", ids)
+        self.assertFalse(ids & {"buyurtma-yangi", "rollar", "hisobot", "ai"})
+        self.assertEqual(APIClient().get("/api/ai/guide/").status_code, 401)
+
     def test_one_step_at_a_time(self):
         self.enable()
         a = self.api()

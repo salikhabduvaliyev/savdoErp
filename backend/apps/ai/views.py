@@ -9,7 +9,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from apps.accounts.permissions import ModulePermission
+from apps.accounts.permissions import ModulePermission, TenantUser
 
 from . import actions as ai_actions
 from . import engine, gemini
@@ -81,6 +81,15 @@ def _suggestions(user):
             if len(out[group]) < 3:
                 out[group].append(text)
     return [{"group": g, "items": items} for g, items in out.items()]
+
+
+@api_view(["GET"])
+@permission_classes([TenantUser])
+def guide_view(request):
+    """Qo'llanma (mobil ilova uchun): saytdagi bilan bitta matn, xodimga ko'rinadigan boblar. AI yoqilmagan bo'lsa ham ishlaydi."""
+    from .guide import for_user
+
+    return Response(for_user(request.user))
 
 
 @api_view(["GET"])

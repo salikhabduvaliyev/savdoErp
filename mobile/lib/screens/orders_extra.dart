@@ -68,7 +68,7 @@ class _OrdersCalendarState extends State<OrdersCalendar> {
         child: SizedBox(
           width: double.infinity,
           child: SegmentedButton<String>(
-            segments: [ButtonSegment(value: 'production', label: Text(t('Ishlab chiqarish kuni'))), ButtonSegment(value: 'plan', label: Text(t('Topshirish muddati')))],
+            segments: [ButtonSegment(value: 'production', label: SegText(t('Ishlab chiqarish kuni'))), ButtonSegment(value: 'plan', label: SegText(t('Topshirish muddati')))],
             selected: {by},
             showSelectedIcon: false,
             onSelectionChanged: (x) => setState(() => by = x.first),
@@ -173,9 +173,9 @@ class _OrdersProfitScreenState extends State<OrdersProfitScreen> {
           width: double.infinity,
           child: SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'all', label: Text(t('Hammasi'))),
-              ButtonSegment(value: 'sold', label: Text(t('Sotilgan'))),
-              ButtonSegment(value: 'open', label: Text(t('Kutilayotgan'))),
+              ButtonSegment(value: 'all', label: SegText(t('Hammasi'))),
+              ButtonSegment(value: 'sold', label: SegText(t('Sotilgan'))),
+              ButtonSegment(value: 'open', label: SegText(t('Kutilayotgan'))),
             ],
             selected: {state},
             showSelectedIcon: false,
@@ -276,9 +276,9 @@ class _SalesProfitScreenState extends State<SalesProfitScreen> {
           width: double.infinity,
           child: SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'product', label: Text(t('Tovarlar'))),
-              ButtonSegment(value: 'client', label: Text(t('Mijozlar'))),
-              ButtonSegment(value: 'seller', label: Text(t('Sotuvchilar'))),
+              ButtonSegment(value: 'product', label: SegText(t('Tovarlar'))),
+              ButtonSegment(value: 'client', label: SegText(t('Mijozlar'))),
+              ButtonSegment(value: 'seller', label: SegText(t('Sotuvchilar'))),
             ],
             selected: {by},
             showSelectedIcon: false,

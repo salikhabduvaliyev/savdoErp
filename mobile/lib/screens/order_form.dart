@@ -1,6 +1,7 @@
 // Buyurtma hujjati — yaratish va tahrirlash (saytdagi OrderForm bilan bir xil qoida):
 //  · Mijoz (balansi bilan), sana va vaqt, topshirish muddati (majburiy), ishlab chiqarish kuni, sotuvchi.
-//  · Qo'shimcha maydonlar (Sozlamalar → Maydonlar): asosiy, ishlab chiqarish kv (ПВХ, ТЕРМО … — jami m²), shartnoma summasi, boshqalari.
+//  · Qo'shimcha maydonlar (Sozlamalar → Maydonlar): asosiy, ishlab chiqarish kv (ПВХ, ТЕРМО … — jami m²; ОЙНА kabi
+//    "jami kv'ga qo'shilmaydi" maydonlar alohida), shartnoma summasi, boshqalari.
 //  · Pozitsiyalar: tovar qidiruv yoki skaner; narx — mijozning narx turidan (yo'q bo'lsa standart), valyutaga bugungi kurs bilan.
 //    Shartnoma maydoni bo'lsa — summa va qarz shartnoma summasidan; pozitsiya ham yo'q bo'lsa — summa qo'lda.
 //  · Valyuta faqat yangi buyurtmada tanlanadi. Rezerv — omborda band qilish (huquq bo'lsa).
@@ -110,7 +111,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   List<Map<String, dynamic>> get mainFields => fields.where((f) => f['main'] == true && f['production'] != true).toList();
   List<Map<String, dynamic>> get otherFields => fields.where((f) => f['main'] != true && f['production'] != true).toList();
   bool get hasContract => fields.any((f) => f['is_contract'] == true);
-  double get kvTotal => kvFields.fold(0.0, (a, f) => a + parseAmount('${extraC[f['key']]?.text ?? extra[f['key']] ?? ''}'));
+  // "Jami kv'ga qo'shilmaydi" belgili maydon (masalan ОЙНА) jamiga kirmaydi — saytdagi va serverdagi kabi
+  double get kvTotal => kvFields
+      .where((f) => f['in_total'] != false)
+      .fold(0.0, (a, f) => a + parseAmount('${extraC[f['key']]?.text ?? extra[f['key']] ?? ''}'));
   double get linesTotal => lines.fold(0.0, (a, l) => a + l.sum);
   double get contract => fields.where((f) => f['is_contract'] == true).map((f) => parseAmount(extraC[f['key']]?.text ?? '')).firstWhere((x) => x != 0, orElse: () => 0);
 
@@ -406,7 +410,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           Text(t('Valyuta'), style: TextStyle(color: C.muted)),
           const Spacer(),
           SegmentedButton<String>(
-            segments: [for (final (c, l) in curs) ButtonSegment(value: c, label: Text(l))],
+            segments: [for (final (c, l) in curs) ButtonSegment(value: c, label: SegText(l))],
             selected: {currency},
             showSelectedIcon: false,
             onSelectionChanged: order != null ? null : (x) => _touch(() {
@@ -430,7 +434,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 controller: extraC[f['key']] ??= TextEditingController(),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
-                decoration: InputDecoration(labelText: '${f['name']}, m²', isDense: true, errorText: err && f['required'] == true && _valueOf(f) == null ? t('Kerak') : null),
+                decoration: InputDecoration(
+                    labelText: '${f['name']}, m²',
+                    helperText: f['in_total'] == false ? t('alohida, jamiga kirmaydi') : null,
+                    isDense: true,
+                    errorText: err && f['required'] == true && _valueOf(f) == null ? t('Kerak') : null),
                 onChanged: (_) => setState(() => dirty = true),
               ),
             ),

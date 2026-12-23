@@ -1,5 +1,6 @@
 // Mening ishlarim — saytdagi bo'lim ekrani (DeptBoard) telefonga moslangan: bitta ustunda kartalar, katta tugmalar.
-// Usta faqat o'ziga biriktirilganini ko'radi (backend cheklaydi). Bajarish — pastdan chiqadigan varaq: miqdor, ijrochi, ishbay haq.
+// Usta faqat o'ziga biriktirilganini ko'radi (backend cheklaydi). Bajarish — pastdan chiqadigan varaq: miqdor, kim bajardi, ishbay haq.
+// Bosqichni qismlab bir necha xodim bajaradi: har "Bajarildi" alohida xodimga yoziladi, kartada "Bajarganlar".
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -120,6 +121,18 @@ class TaskCard extends StatelessWidget {
           ]),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: toNum(t0['progress']).clamp(0, 1).toDouble(), minHeight: 6, borderRadius: BorderRadius.circular(3)),
+          // kim qancha bajardi (bosqichni bir necha xodim qismlab bajarishi mumkin)
+          if (((t0['done_by'] as List?) ?? []).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '${t('Bajarganlar')}: ', style: TextStyle(color: C.muted, fontSize: 13)),
+                TextSpan(
+                  text: [for (final b in (t0['done_by'] as List).cast<Map>()) '${b['name']} — ${qty(b['qty'])} $unit'].join(', '),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ])),
+            ),
           if (mats.isNotEmpty || t0['drawing'] != null || files.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -219,8 +232,9 @@ class _CompleteSheetState extends State<CompleteSheet> {
     final me = Session.I.employee;
     final worker = Session.I.scope('production.board') == 'own';
     final assigned = ((widget.task['assigned'] as List?) ?? []).map((x) => {'id': x['id'], 'full_name': x['name']}).toList();
-    self = worker && me != null && assigned.any((e) => e['id'] == me['id']);
-    if (self || (worker && assigned.isEmpty && me != null)) {
+    // ishchi (faqat o'z ishi) har doim o'z nomidan yozadi — server ham shunday qiladi; boshqa xodim tanlanmaydi
+    self = worker && me != null;
+    if (self) {
       pool = [me!.cast<String, dynamic>()];
       emp = me['id'] as int;
     } else if (assigned.isNotEmpty) {
@@ -293,7 +307,7 @@ class _CompleteSheetState extends State<CompleteSheet> {
         DropdownButtonFormField<int>(
           key: ValueKey(pool.length), // ijrochilar ro'yxati kelganda qayta quriladi
           initialValue: pool.any((e) => e['id'] == emp) ? emp : null,
-          decoration: InputDecoration(labelText: t('Ijrochi')),
+          decoration: InputDecoration(labelText: t('Kim bajardi'), helperText: self ? null : t("Bosqichni qismlab bir necha xodim bajarishi mumkin")),
           items: [
             for (final e in pool)
               DropdownMenuItem(value: e['id'] as int, child: Text('${e['full_name']}${e['id'] == Session.I.employee?['id'] ? ' (${t('men')})' : ''}')),

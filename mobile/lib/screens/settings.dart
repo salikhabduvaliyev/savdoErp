@@ -1,4 +1,4 @@
-// Kompaniya va sozlamalar: rekvizitlar, umumiy sozlamalar, rollar va huquqlar (saytdagi daraxt bilan bir xil), tarifni almashtirish.
+// Kompaniya va sozlamalar: rekvizitlar, umumiy sozlamalar, rollar va huquqlar (saytdagi daraxt bilan bir xil), foydalanish muddati.
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -28,6 +28,7 @@ const _companyFields = [
 class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
   final ctl = {for (final (k, _) in _companyFields) k: TextEditingController()};
   bool ready = false, busy = false, dirty = false;
+  Map info = {};
 
   bool get canEdit => Session.I.can('company.info', 'edit') && !Session.I.readOnly;
 
@@ -39,7 +40,10 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
       for (final (k, _) in _companyFields) {
         ctl[k]!.text = '${(r as Map)[k] ?? ''}';
       }
-      setState(() => ready = true);
+      setState(() {
+        info = r as Map;
+        ready = true;
+      });
     });
   }
 
@@ -63,6 +67,8 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
         body: !ready
             ? const Center(child: CircularProgressIndicator())
             : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                _UsageCard(info: info),
+                const SizedBox(height: 16),
                 for (final (k, l) in _companyFields)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -72,6 +78,52 @@ class _CompanyInfoScreenState extends State<CompanyInfoScreen> {
               ]),
         bottomNavigationBar: ready && canEdit && dirty ? SubmitBar(label: t('Saqlash'), busy: busy, onSubmit: save) : null,
       );
+}
+
+/// Foydalanish muddati (oylik tarif yo'q): sinov 30 kun yoki to'langan muddat. Uzaytirishni platforma administratori qiladi.
+class _UsageCard extends StatelessWidget {
+  const _UsageCard({required this.info});
+
+  final Map info;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = '${info['status'] ?? ''}';
+    final until = st == 'active' ? info['paid_until'] : (st == 'trial' ? info['trial_ends'] : null);
+    final d = DateTime.tryParse('${until ?? ''}');
+    final left = d == null ? null : DateTime(d.year, d.month, d.day).difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays;
+    final over = left != null && left < 0;
+    final warn = left != null && left <= 7;
+    final color = over ? C.red : (warn ? C.amber : C.green);
+    final title = switch (st) {
+      'trial' => t('Sinov muddati'),
+      'active' => t('Faol'),
+      'blocked' => t('Bloklangan'),
+      _ => t('Foydalanish muddati'),
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(over || st == 'blocked' ? Icons.lock_outline : Icons.verified_outlined, color: st == 'blocked' ? C.red : color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+            if (left != null) Pill(over ? t('Muddat tugagan') : t('{n} kun qoldi', {'n': left}), color: color),
+          ]),
+          if (until != null)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('{d} gacha', {'d': date(until)}))),
+          const SizedBox(height: 6),
+          Text(
+            over
+                ? t("Muddat tugagan: ma'lumotlarni faqat ko'rish mumkin. Uzaytirish uchun administratorga murojaat qiling.")
+                : t("Foydalanuvchilar soni cheklanmagan. Muddatni uzaytirish uchun administratorga murojaat qiling."),
+            style: TextStyle(color: C.muted, fontSize: 12),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 // ================================================================ Umumiy sozlamalar
@@ -174,7 +226,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
                   Text(t('Ishlab chiqarish materiali qaysi narxda hisoblanadi'), style: TextStyle(color: C.muted)),
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
-                    segments: [ButtonSegment(value: 'cost', label: Text(t('Tannarx'))), ButtonSegment(value: 'sale', label: Text(t('Sotuv narxi')))],
+                    segments: [ButtonSegment(value: 'cost', label: SegText(t('Tannarx'))), ButtonSegment(value: 'sale', label: SegText(t('Sotuv narxi')))],
                     selected: {'${v['production_price_source'] ?? 'cost'}'},
                     showSelectedIcon: false,
                     onSelectionChanged: (x) => _set('production_price_source', x.first),
@@ -356,80 +408,5 @@ class _RoleEditorScreenState extends State<RoleEditorScreen> {
                 ]),
           bottomNavigationBar: ready ? SubmitBar(label: t('Saqlash'), busy: busy, missing: name.text.trim().isEmpty ? t('Nomini kiriting') : null, onSubmit: save) : null,
         ),
-      );
-}
-
-// ================================================================ Tarifni almashtirish
-class PlanChangeScreen extends StatefulWidget {
-  const PlanChangeScreen({super.key, required this.current});
-
-  final Map<String, dynamic> current; // /billing/ javobi
-
-  @override
-  State<PlanChangeScreen> createState() => _PlanChangeScreenState();
-}
-
-class _PlanChangeScreenState extends State<PlanChangeScreen> {
-  late int? plan = (widget.current['plan'] as Map?)?['id'] as int?;
-  late int extra = toNum(widget.current['extra_users']).round();
-  bool busy = false;
-
-  Future<void> save() async {
-    setState(() => busy = true);
-    try {
-      final r = await Api.post('/billing/plan/', {'plan': plan, 'extra_users': extra, 'months': 1}) as Map;
-      if (!mounted) return;
-      final applied = r['applied'];
-      toast(context, applied == 'payment'
-          ? t("Balans yetmaydi — hisob-faktura yozildi, to'lov tushishi bilan tarif o'zgaradi")
-          : (applied == 'next_month' ? t("Tarif keyingi oyning 1-kunidan o'zgaradi") : t("Tarif o'zgardi")));
-      Navigator.pop(context, true);
-    } on ApiError catch (e) {
-      if (mounted) toast(context, e.message, error: true);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('Tarifni almashtirish'))),
-        body: Loader<dynamic>(
-          load: () => Api.get('/core/public/plans/'),
-          builder: (context, d, reload) {
-            final plans = asRows(d);
-            final sel = plans.where((p) => p['id'] == plan).firstOrNull;
-            final fee = sel == null ? 0 : toNum(sel['base_price']) + extra * toNum(sel['extra_user_price']);
-            return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-              for (final p in plans)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: plan == p['id'] ? C.primary : C.border, width: plan == p['id'] ? 1.5 : 1)),
-                    child: ListTile(
-                      onTap: () => setState(() => plan = p['id'] as int),
-                      leading: Icon(plan == p['id'] ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: plan == p['id'] ? C.primary : C.muted),
-                      title: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text([t('{n} foydalanuvchi', {'n': p['included_users']}), '${p['tagline'] ?? ''}'].where((x) => x.isNotEmpty).join(' · ')),
-                      trailing: Text(t('{s}/oy', {'s': short(p['base_price'], 'UZS')}), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ),
-              if (sel != null && toNum(sel['extra_user_price']) > 0) ...[
-                SectionTitle(t("Qo'shimcha foydalanuvchi o'rinlari")),
-                Row(children: [
-                  IconButton.filledTonal(onPressed: extra > 0 ? () => setState(() => extra--) : null, icon: const Icon(Icons.remove)),
-                  Expanded(child: Text('$extra', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-                  IconButton.filledTonal(onPressed: () => setState(() => extra++), icon: const Icon(Icons.add)),
-                ]),
-                Text(t("Har biri +{s}/oy", {'s': money(sel['extra_user_price'], 'UZS')}), textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
-              ],
-              const SizedBox(height: 12),
-              Card(color: C.surface2, child: ListTile(title: Text(t("Oylik to'lov")), trailing: Text(money(fee, 'UZS'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)))),
-              Text(t("Arzonroq tarif — keyingi oyning 1-kunidan. Qimmatroq — balans yetsa darhol, yetmasa hisob-faktura yoziladi."), style: TextStyle(color: C.muted, fontSize: 12)),
-            ]);
-          },
-        ),
-        bottomNavigationBar: SubmitBar(label: t('Tarifni tanlash'), busy: busy, missing: plan == null ? t('Tarifni tanlang') : null, onSubmit: save),
       );
 }

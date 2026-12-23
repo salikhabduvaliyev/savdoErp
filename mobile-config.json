@@ -1,7 +1,7 @@
 {
   "api": "https://testapp12345.pythonanywhere.com",
   "min_version": "1.0.0",
-  "latest_version": "2.1.0",
+  "latest_version": "2.2.0",
   "apk_url": "https://testapp12345.pythonanywhere.com/download/akfa-erp.apk",
-  "notes": "Sayt bilan teng: ombor, ishlab chiqarish, kontragentlar, xodimlar, sozlamalar; balans, akt-sverka va qarzlar bitta valyutada; oylik vedomostda ish kunini o'zgartirish"
+  "notes": "AI yordamchi (savol, tasdiqlash kartasi, amallar), qo'llanma, muddat kartalari (qizil/sariq), yangi ishlab chiqarish dashboardi, bosqichni qismlab bajarish, ОЙНА jami kv'ga qo'shilmaydi, foydalanish muddati, tugmalar matni tuzatildi"
 }

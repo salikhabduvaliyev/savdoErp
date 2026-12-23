@@ -6,6 +6,7 @@ import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/refs.dart';
 import '../core/session.dart';
+import 'widgets.dart';
 
 class ReportCurrencySwitch extends StatelessWidget {
   const ReportCurrencySwitch({super.key, this.onChanged});
@@ -21,7 +22,7 @@ class ReportCurrencySwitch extends StatelessWidget {
         final (list, base) = snap.data!;
         final cur = Session.I.reportCur != null && list.any((c) => c.$1 == Session.I.reportCur) ? Session.I.reportCur! : base;
         return SegmentedButton<String>(
-          segments: [for (final (c, _) in list) ButtonSegment(value: c, label: Text(curLabel(c)))],
+          segments: [for (final (c, _) in list) ButtonSegment(value: c, label: SegText(curLabel(c)))],
           selected: {cur},
           showSelectedIcon: false,
           style: const ButtonStyle(visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),

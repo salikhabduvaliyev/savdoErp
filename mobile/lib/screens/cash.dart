@@ -333,9 +333,9 @@ class _CashScreenState extends State<CashScreen> {
           Expanded(
             child: SegmentedButton<String>(
               segments: [
-                ButtonSegment(value: '', label: Text(t('Hammasi'))),
-                ButtonSegment(value: 'in', label: Text(t('Kirim'))),
-                ButtonSegment(value: 'out', label: Text(t('Chiqim'))),
+                ButtonSegment(value: '', label: SegText(t('Hammasi'))),
+                ButtonSegment(value: 'in', label: SegText(t('Kirim'))),
+                ButtonSegment(value: 'out', label: SegText(t('Chiqim'))),
               ],
               selected: {dir},
               showSelectedIcon: false,

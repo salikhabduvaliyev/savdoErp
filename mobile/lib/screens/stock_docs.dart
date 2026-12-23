@@ -429,7 +429,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
             if (priced && currencies.length > 1) ...[
               const SizedBox(height: 12),
               SegmentedButton<String>(
-                segments: [for (final c in currencies) ButtonSegment(value: c, label: Text(curLabel(c)))],
+                segments: [for (final c in currencies) ButtonSegment(value: c, label: SegText(curLabel(c)))],
                 selected: {currency},
                 showSelectedIcon: false,
                 onSelectionChanged: locked ? null : (x) => setState(() => currency = x.first),

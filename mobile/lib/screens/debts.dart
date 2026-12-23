@@ -39,7 +39,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
         child: SizedBox(
           width: double.infinity,
           child: SegmentedButton<String>(
-            segments: [ButtonSegment(value: 'client', label: Text(t('Bizga qarz'))), ButtonSegment(value: 'supplier', label: Text(t('Bizning qarz')))],
+            segments: [ButtonSegment(value: 'client', label: SegText(t('Bizga qarz'))), ButtonSegment(value: 'supplier', label: SegText(t('Bizning qarz')))],
             selected: {side},
             showSelectedIcon: false,
             onSelectionChanged: (x) => setState(() => side = x.first),

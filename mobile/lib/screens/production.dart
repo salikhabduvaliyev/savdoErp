@@ -1,4 +1,4 @@
-// Ishlab chiqarish (saytdagi Ishlab chiqarish bo'limi): ko'rsatkichlar, ishlab chiqarish buyurtmalari (hajm bo'yicha yoki
+// Ishlab chiqarish (saytdagi Ishlab chiqarish bo'limi): dashboard (muddat kartalari bilan), ishlab chiqarish buyurtmalari (hajm bo'yicha yoki
 // texkarta bo'yicha yaratish, "Ishni boshlash"), topshiriqlar, bosqichlarni bajarish jurnali, mehnatga haq, texkartalar va
 // texjarayonlar. Bo'lim ekrani — "Ishlarim" (tasks.dart). Ijrochi ishni boshlashda tanlanmaydi: kim boshlasa — o'shaniki.
 import 'package:material_ui/material_ui.dart';
@@ -9,12 +9,14 @@ import '../core/i18n.dart';
 import '../core/refs.dart';
 import '../core/session.dart';
 import '../ui/crud.dart';
+import '../ui/deadlines.dart';
 import '../ui/forms.dart';
 import '../ui/period.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'cash_form.dart' show confirmDelete;
+import 'order_detail.dart' show OrderDetailScreen;
 import 'stock_docs.dart' show loadWarehouses;
 
 Color _stColor(String? s) => switch (s) {
@@ -25,9 +27,11 @@ Color _stColor(String? s) => switch (s) {
       _ => C.amber,
     };
 
-// ================================================================ Ko'rsatkichlar
+// ================================================================ Dashboard (saytdagi Ishlab chiqarish → Dashboard)
 class ProdDashScreen extends StatelessWidget {
   const ProdDashScreen({super.key});
+
+  String _pct(dynamic v) => v == null ? '—' : '${toNum(v).toStringAsFixed(1).replaceAll('.', ',')}%';
 
   @override
   Widget build(BuildContext context) => Loader<Map<String, dynamic>>(
@@ -36,42 +40,113 @@ class ProdDashScreen extends StatelessWidget {
         builder: (context, d, reload) {
           final s = (d['tasks_by_status'] as Map?) ?? {};
           final queue = ((d['queue'] as List?) ?? []).cast<Map>();
+          final deps = ((d['departments'] as List?) ?? []).cast<Map>();
+          final stalled = ((d['stalled'] as List?) ?? []).cast<Map>();
+          final cons = ((d['consumption'] as List?) ?? []).cast<Map>();
+          final defectBad = d['defect_pct'] != null && toNum(d['defect_pct']) > toNum(d['defect_norm_pct']);
           return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.25,
-              children: [
-                Tile(label: t('Jarayonda'), lines: ['${s['in_progress'] ?? 0}'], color: C.primary),
-                Tile(label: t('Navbatda'), lines: ['${s['waiting'] ?? 0}']),
-                Tile(label: t("To'xtatilgan"), lines: ['${s['paused'] ?? 0}'], color: C.amber),
-                Tile(label: t('Material yo\'q'), lines: ['${s['blocked'] ?? 0}'], color: toNum(s['blocked']) > 0 ? C.red : null),
-                Tile(label: t('Bugun tugadi'), lines: ['${s['done_today'] ?? 0}'], color: C.green),
-                Tile(label: t('Jami tugagan'), lines: ['${s['done'] ?? 0}']),
-              ],
-            ),
-            SectionTitle(t('Navbat · {n}', {'n': queue.length})),
-            for (final q in queue)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Card(
-                  child: ListTile(
-                    dense: true,
-                    title: Text('${q['title']}', style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([
-                      '${q['department']} · ${q['operation']}',
-                      '${qty(q['done_qty'])} / ${qty(q['plan_qty'])} ${q['unit'] ?? ''}',
-                      if (q['deadline'] != null) t('muddat {d}', {'d': shortDate(q['deadline'])}),
-                    ].join(' · ')),
-                    trailing: Pill(t('${q['status_display']}'), color: q['is_overdue'] == true ? C.red : _stColor(q['status'] as String?)),
+              DeadlineCards(data: d['deadlines'] as Map?),
+              SectionTitle(t('Ishlar holati')),
+              TileGrid(
+                columns: 3,
+                children: [
+                  Tile(label: t('Kutilmoqda'), lines: ['${s['waiting'] ?? 0}']),
+                  Tile(label: t('Jarayonda'), lines: ['${s['in_progress'] ?? 0}'], color: C.primary),
+                  Tile(label: t("To'xtatilgan"), lines: ['${s['paused'] ?? 0}'], color: C.amber),
+                  Tile(label: t("Material yo'q"), lines: ['${s['blocked'] ?? 0}'], color: toNum(s['blocked']) > 0 ? C.red : null),
+                  Tile(label: t('Bugun tugatildi'), lines: ['${s['done_today'] ?? 0}'], color: C.green),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TileGrid(
+                columns: 3,
+                children: [
+                  Tile(label: t('Reja bajarilishi'), lines: [_pct(d['plan_completion_pct'])], sub: t('bugungi reja / fakt')),
+                  Tile(label: t('Muddatida topshirish'), lines: [_pct(d['on_time_pct'])], sub: t('oxirgi 30 kun')),
+                  Tile(
+                      label: t('Brak'),
+                      lines: [_pct(d['defect_pct'])],
+                      color: defectBad ? C.red : null,
+                      sub: t("me'yor: {n}%", {'n': qty(d['defect_norm_pct'])})),
+                ],
+              ),
+              if (deps.isNotEmpty) ...[
+                SectionTitle(t("Bo'limlar yuklamasi / bajarilish")),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                    child: Column(children: [
+                      for (final dep in deps)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Expanded(child: Text('${dep['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                              Text('${_pct(dep['progress_pct'])} · ${t('navbatda {n} ta', {'n': dep['queue']})}', style: TextStyle(color: C.muted, fontSize: 12)),
+                            ]),
+                            const SizedBox(height: 5),
+                            LinearProgressIndicator(
+                              value: (toNum(dep['progress_pct']) / 100).clamp(0, 1).toDouble(),
+                              minHeight: 6,
+                              borderRadius: BorderRadius.circular(3),
+                              color: toNum(dep['progress_pct']) >= 100 ? C.green : C.amber,
+                              backgroundColor: C.track,
+                            ),
+                          ]),
+                        ),
+                    ]),
                   ),
                 ),
+              ],
+              SectionTitle(t("To'xtab qolgan buyurtmalar")),
+              Card(
+                child: Column(children: [
+                  for (final st in stalled)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.block, color: C.red),
+                      title: Text('№${st['number']} · ${st['client']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(t('${st['reason']}'), style: TextStyle(color: C.red)),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderDetailScreen(id: st['order'] as int))),
+                    ),
+                  if (stalled.isEmpty) ListTile(dense: true, title: Text(t("Yo'q"), style: TextStyle(color: C.muted))),
+                ]),
               ),
-            if (queue.isEmpty) EmptyView(text: t("Navbatda ish yo'q")),
-          ]);
+              if (cons.isNotEmpty) ...[
+                SectionTitle(t("Material sarfi: me'yor va haqiqat")),
+                Card(
+                  child: Column(children: [
+                    for (final c in cons)
+                      ListTile(
+                        dense: true,
+                        title: Text('${c['material']}'),
+                        subtitle: Text('${qty(c['fact'])} / ${qty(c['norm'])}'),
+                        trailing: Text('${toNum(c['deviation_pct']) > 0 ? '+' : ''}${_pct(c['deviation_pct'])}',
+                            style: TextStyle(fontWeight: FontWeight.w700, color: toNum(c['deviation_pct']) > 0 ? C.red : C.green)),
+                      ),
+                  ]),
+                ),
+              ],
+              SectionTitle(t('Navbatdagi ishlar · {n}', {'n': queue.length})),
+              for (final q in queue)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Card(
+                    child: ListTile(
+                      dense: true,
+                      title: Text('${q['title']}', style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text([
+                        '${q['department']} · ${q['operation']}',
+                        if (q['employee'] != null) '${q['employee']}',
+                        '${qty(q['done_qty'])} / ${qty(q['plan_qty'])} ${t('${q['unit'] ?? ''}')}',
+                        if (q['deadline'] != null) t('muddat {d}', {'d': shortDate(q['deadline'])}),
+                      ].join(' · ')),
+                      trailing: Pill(t('${q['status_display']}'), color: q['is_overdue'] == true ? C.red : _stColor(q['status'] as String?)),
+                    ),
+                  ),
+                ),
+              if (queue.isEmpty) EmptyView(text: t("Navbatda ish yo'q")),
+            ]);
         },
       );
 }
@@ -118,9 +193,9 @@ class _ProdOrdersScreenState extends State<ProdOrdersScreen> {
             width: double.infinity,
             child: SegmentedButton<String>(
               segments: [
-                ButtonSegment(value: 'active', label: Text(t('Faol'))),
-                ButtonSegment(value: 'done', label: Text(t('Tugagan'))),
-                ButtonSegment(value: '', label: Text(t('Hammasi'))),
+                ButtonSegment(value: 'active', label: SegText(t('Faol'))),
+                ButtonSegment(value: 'done', label: SegText(t('Tugagan'))),
+                ButtonSegment(value: '', label: SegText(t('Hammasi'))),
               ],
               selected: {status},
               showSelectedIcon: false,
@@ -673,7 +748,7 @@ class _JobsScreenState extends State<JobsScreen> {
           child: SizedBox(
             width: double.infinity,
             child: SegmentedButton<String>(
-              segments: [ButtonSegment(value: 'new,in_progress', label: Text(t('Faol'))), ButtonSegment(value: 'done', label: Text(t('Tugagan')))],
+              segments: [ButtonSegment(value: 'new,in_progress', label: SegText(t('Faol'))), ButtonSegment(value: 'done', label: SegText(t('Tugagan')))],
               selected: {status},
               showSelectedIcon: false,
               onSelectionChanged: (x) => setState(() => status = x.first),

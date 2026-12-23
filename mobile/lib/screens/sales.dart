@@ -383,7 +383,7 @@ class _SaleScreenState extends State<SaleScreen> {
             ]),
             const SizedBox(height: 12),
             SegmentedButton<String>(
-              segments: [ButtonSegment(value: 'UZS', label: Text(curLabel('UZS'))), const ButtonSegment(value: 'USD', label: Text('USD'))],
+              segments: [ButtonSegment(value: 'UZS', label: SegText(curLabel('UZS'))), const ButtonSegment(value: 'USD', label: SegText('USD'))],
               selected: {currency},
               showSelectedIcon: false,
               onSelectionChanged: locked || rate <= 0

@@ -10,7 +10,6 @@ import '../core/session.dart';
 import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
-import 'billing.dart';
 import 'cash.dart';
 import 'counterparty.dart';
 import 'debts.dart';
@@ -22,7 +21,9 @@ import 'my_work.dart';
 import 'orders.dart';
 import 'orders_extra.dart';
 import 'stock_docs.dart';
+import 'ai.dart';
 import 'catalogs.dart';
+import 'guide.dart';
 import 'people.dart';
 import 'product_form.dart';
 import 'production.dart';
@@ -53,7 +54,8 @@ List<Section> allowedSections() {
       prod = t('Ishlab chiqarish'),
       hr = t('Xodimlar'),
       co = t('Kompaniya'),
-      cfg = t('Sozlamalar');
+      cfg = t('Sozlamalar'),
+      sys = t('Tizim');
   return [
     if (s.can('dashboard')) Section('home', t('Bosh'), Icons.home_outlined, (_) => const HomeScreen()),
     if (s.can('orders')) Section('orders', t('Buyurtmalar'), Icons.receipt_long_outlined, (_) => const OrdersScreen(), group: trade),
@@ -90,15 +92,13 @@ List<Section> allowedSections() {
     if (s.can('warehouse.places') || s.can('company.warehouses'))
       Section('warehouses', t('Omborlar'), Icons.warehouse_outlined, (_) => CrudListScreen(spec: warehousesSpec), group: stock),
     // ishlab chiqarish
-    if (s.can('production.dash')) Section('prod_dash', t("Ishlab chiqarish ko'rsatkichlari"), Icons.speed_rounded, (_) => const ProdDashScreen(), group: prod),
+    if (s.can('production.dash')) Section('prod_dash', t('Ishlab chiqarish dashboard'), Icons.speed_rounded, (_) => const ProdDashScreen(), group: prod),
     if (s.can('production.orders'))
       Section('prod_orders', t('Ishlab chiqarish buyurtmalari'), Icons.factory_outlined, (_) => const ProdOrdersScreen(), group: prod),
     if (s.can('production.jobs')) Section('jobs', t('Topshiriqlar'), Icons.assignment_outlined, (_) => const JobsScreen(), group: prod),
     if (s.can('production.completions'))
       Section('completions', t('Bosqichlarni bajarish'), Icons.task_alt_rounded, (_) => const CompletionsScreen(), group: prod),
     if (s.can('production.labor')) Section('labor', t('Mehnatga haq'), Icons.engineering_outlined, (_) => const LaborScreen(), group: prod),
-    if (s.can('production.requests'))
-      Section('requests', t('Material zayavkalari'), Icons.playlist_add_check_rounded, (_) => CrudListScreen(spec: requestsSpec), group: prod),
     if (s.can('production.processes')) Section('techcards', t('Texkartalar'), Icons.article_outlined, (_) => const TechcardsScreen(), group: prod),
     if (s.can('production.processes')) Section('processes', t('Texjarayonlar'), Icons.route_outlined, (_) => const ProcessesScreen(), group: prod),
     if (s.can('production.stages')) Section('stages', t('Bosqichlar'), Icons.linear_scale_rounded, (_) => CrudListScreen(spec: operationsSpec), group: prod),
@@ -126,7 +126,6 @@ List<Section> allowedSections() {
       Section('accounts', t('Kassa va bank hisoblari'), Icons.account_balance_outlined, (_) => CrudListScreen(spec: accountsSpec), group: co),
     if (s.isAdmin) Section('users', t('Foydalanuvchilar'), Icons.manage_accounts_outlined, (_) => CrudListScreen(spec: usersSpec), group: co),
     if (s.isAdmin) Section('roles', t('Rollar va huquqlar'), Icons.admin_panel_settings_outlined, (_) => const RolesScreen(), group: co),
-    if (s.isAdmin) Section('billing', t('Tarif va balans'), Icons.workspace_premium_outlined, (_) => const BillingScreen(), group: co),
     // sozlamalar
     if (s.can('settings.general')) Section('settings', t('Umumiy sozlamalar'), Icons.settings_outlined, (_) => const GeneralSettingsScreen(), group: cfg),
     if (s.can('settings.rates'))
@@ -136,6 +135,10 @@ List<Section> allowedSections() {
     if (s.can('settings.fields'))
       Section('custom_fields', t("Qo'shimcha maydonlar"), Icons.dynamic_form_outlined, (_) => CrudListScreen(spec: customFieldsSpec), group: cfg),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen(), group: hr),
+    // tizim: AI yordamchi (yoqilmagan bo'lsa — faqat sozlay oladiganga) va qo'llanma (hammaga)
+    if ((s.can('ai') || s.can('ai.settings')) && (s.company['ai_enabled'] == true || s.can('ai.settings')))
+      Section('ai', t('AI yordamchi'), Icons.auto_awesome_outlined, (_) => const AiScreen(), group: sys),
+    Section('guide', t("Qo'llanma"), Icons.menu_book_outlined, (_) => const GuideScreen(), group: sys),
   ];
 }
 
@@ -147,7 +150,7 @@ Iterable<Section> barSections(List<Section> all) {
     final picked = [for (final id in chosen) ...all.where((x) => x.id == id)].take(4).toList();
     if (picked.isNotEmpty) return picked;
   }
-  return all.where((x) => x.id != 'work').take(4);
+  return all.where((x) => x.id != 'work' && x.id != 'guide').take(4);
 }
 
 class Shell extends StatefulWidget {
@@ -166,7 +169,8 @@ class _ShellState extends State<Shell> {
   List<Section> tabs() {
     final all = allowedSections();
     // usta: faqat o'z ishlari va ishbayi (boshqa bo'lim huquqi yo'q) — kassir yoki omborchi bu menyuga tushmaydi
-    final worker = all.every((x) => x.id == 'tasks' || x.id == 'work');
+    // qo'llanma va AI hammada bo'lishi mumkin — ular ishchi menyusini buzmaydi (qo'llanma ustaga Profil ichida)
+    final worker = all.where((x) => x.id != 'guide' && x.id != 'ai').every((x) => x.id == 'tasks' || x.id == 'work');
     if (worker) {
       return [
         ...all.where((x) => x.id == 'tasks' || x.id == 'work'),

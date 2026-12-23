@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../main.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'guide.dart';
 import 'shell.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -39,7 +40,7 @@ class ProfileScreen extends StatelessWidget {
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 8),
               child: SegmentedButton<String>(
-                segments: [for (final (code, _, short) in langs) ButtonSegment(value: code, label: Text(short))],
+                segments: [for (final (code, _, short) in langs) ButtonSegment(value: code, label: SegText(short))],
                 selected: {lang},
                 showSelectedIcon: false,
                 onSelectionChanged: (v) => s.setLang(v.first),
@@ -54,9 +55,9 @@ class ProfileScreen extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: SegmentedButton<String>(
                 segments: [
-                  ButtonSegment(value: 'light', label: Text(t("Yorug'"))),
-                  ButtonSegment(value: 'dark', label: Text(t('Tungi'))),
-                  ButtonSegment(value: 'system', label: Text(t('Tizim'))),
+                  ButtonSegment(value: 'light', label: SegText(t("Yorug'"))),
+                  ButtonSegment(value: 'dark', label: SegText(t('Tungi'))),
+                  ButtonSegment(value: 'system', label: SegText(t('Tizim'))),
                 ],
                 selected: {s.themeMode},
                 showSelectedIcon: false,
@@ -71,6 +72,14 @@ class ProfileScreen extends StatelessWidget {
             subtitle: Text(s.tabs == null ? t('Rolga qarab avtomatik') : t("{n} ta bo'lim tanlangan", {'n': s.tabs!.length})),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TabsSetupScreen())),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(t("Qo'llanma")),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(t("Qo'llanma"))), body: const GuideScreen()))),
           ),
           const Divider(),
           ListTile(

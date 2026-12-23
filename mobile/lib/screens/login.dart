@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
+import '../ui/widgets.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -106,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 28),
             Center(
               child: SegmentedButton<String>(
-                segments: [for (final (code, name, _) in langs) ButtonSegment(value: code, label: Text(name))],
+                segments: [for (final (code, name, _) in langs) ButtonSegment(value: code, label: SegText(name))],
                 showSelectedIcon: false,
                 selected: {lang},
                 onSelectionChanged: (s) => Session.I.setLang(s.first).then((_) => setState(() {})),

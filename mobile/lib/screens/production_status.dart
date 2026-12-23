@@ -40,8 +40,8 @@ class _ProductionStatusScreenState extends State<ProductionStatusScreen> {
             width: double.infinity,
             child: SegmentedButton<String>(
               segments: [
-                ButtonSegment(value: 'stages', label: Text(t('Bosqichlar'))),
-                ButtonSegment(value: 'late', label: Text(late.isEmpty ? t('Kechikkan') : t('Kechikkan {n}', {'n': late.length}))),
+                ButtonSegment(value: 'stages', label: SegText(t('Bosqichlar'))),
+                ButtonSegment(value: 'late', label: SegText(late.isEmpty ? t('Kechikkan') : t('Kechikkan {n}', {'n': late.length}))),
               ],
               selected: {tab},
               showSelectedIcon: false,

@@ -289,9 +289,9 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
             width: double.infinity,
             child: SegmentedButton<String>(
               segments: [
-                ButtonSegment(value: '', label: Text(t('Hammasi'))),
-                ButtonSegment(value: 'account', label: Text(t("Hisob qoldig'i"))),
-                ButtonSegment(value: 'counterparty', label: Text(t('Kontragent'))),
+                ButtonSegment(value: '', label: SegText(t('Hammasi'))),
+                ButtonSegment(value: 'account', label: SegText(t("Hisob qoldig'i"))),
+                ButtonSegment(value: 'counterparty', label: SegText(t('Kontragent'))),
               ],
               selected: {kind},
               showSelectedIcon: false,
@@ -553,7 +553,7 @@ class _AdjustmentFormState extends State<AdjustmentForm> {
                 const SizedBox(height: 14),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SegmentedButton<bool>(
-                    segments: const [ButtonSegment(value: false, label: Text('+')), ButtonSegment(value: true, label: Text('−'))],
+                    segments: const [ButtonSegment(value: false, label: SegText('+')), ButtonSegment(value: true, label: SegText('−'))],
                     selected: {neg},
                     showSelectedIcon: false,
                     onSelectionChanged: (x) => setState(() {
@@ -637,7 +637,7 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(children: [
           SegmentedButton<String>(
-            segments: [ButtonSegment(value: 'day', label: Text(t('Kunlik'))), ButtonSegment(value: 'month', label: Text(t('Oylik')))],
+            segments: [ButtonSegment(value: 'day', label: SegText(t('Kunlik'))), ButtonSegment(value: 'month', label: SegText(t('Oylik')))],
             selected: {group},
             showSelectedIcon: false,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
@@ -773,7 +773,7 @@ class _PnlScreenState extends State<PnlScreen> {
             Text(t('Hisobot valyutasi'), style: TextStyle(color: C.muted)),
             const Spacer(),
             SegmentedButton<String>(
-              segments: [for (final (c, l) in curs) ButtonSegment(value: c, label: Text(l))],
+              segments: [for (final (c, l) in curs) ButtonSegment(value: c, label: SegText(l))],
               selected: {currency!},
               showSelectedIcon: false,
               style: const ButtonStyle(visualDensity: VisualDensity.compact),

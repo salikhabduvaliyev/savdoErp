@@ -62,6 +62,14 @@ ThemeData buildTheme() {
     navigationBarTheme: NavigationBarThemeData(backgroundColor: C.surface, indicatorColor: C.tint, height: 66),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
     dialogTheme: DialogThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
+    // tanlov tugmalari: ichki chet kichik — tor ekranda ham matn sig'adi (matn SegText bilan bir qatorda qoladi)
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+        visualDensity: VisualDensity.compact,
+        side: WidgetStatePropertyAll(BorderSide(color: C.border)),
+      ),
+    ),
     chipTheme: base.chipTheme.copyWith(side: BorderSide(color: C.border), shape: const StadiumBorder()),
     dividerTheme: DividerThemeData(color: C.border, space: 1),
   );

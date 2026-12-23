@@ -193,13 +193,16 @@ final customFieldsSpec = CrudSpec(
     Fld('required', 'Majburiy', type: 'bool'),
     Fld('main', 'Asosiy blokda', type: 'bool'),
     Fld('production', 'Ishlab chiqarish hajmi (kv)', type: 'bool', hint: "Qiymati zayavkaga tushadi (ПВХ, ТЕРМО …)"),
+    Fld('in_total', "Jami kv va montaj haqiga qo'shiladi", type: 'bool', show: _isProdField,
+        hint: "Oyna kabi deraza ichidagi qism uchun o'chiring: ishlab chiqarishga alohida tushadi, lekin jami kv'ga qo'shilmaydi"),
     Fld('process', 'Texjarayon', type: 'ref', ref: '/production/processes/', show: _isProdField),
     Fld('show_in_list', "Ro'yxatda ko'rinadi", type: 'bool'),
     Fld('position', 'Tartib', type: 'int'),
   ],
   titleOf: (r) => '${r['name']}',
-  subOf: (r) => _join([t('${r['entity_display'] ?? ''}'), t('${r['type_display'] ?? ''}'), if (r['production'] == true) 'kv', if (r['required'] == true) t('majburiy')]),
-  defaults: const {'entity': 'order', 'type': 'text', 'show_in_list': true},
+  subOf: (r) => _join([t('${r['entity_display'] ?? ''}'), t('${r['type_display'] ?? ''}'), if (r['production'] == true) 'kv', if (r['production'] == true && r['in_total'] == false) t("jami kv'ga qo'shilmaydi"),
+    if (r['required'] == true) t('majburiy')]),
+  defaults: const {'entity': 'order', 'type': 'text', 'show_in_list': true, 'in_total': true},
 );
 
 bool _isSelect(Map<String, dynamic> v) => v['type'] == 'select';
@@ -257,21 +260,6 @@ final techcardGroupsSpec = CrudSpec(
   fields: const [Fld('name', 'Nomi', required: true), Fld('parent', 'Yuqori guruh', type: 'ref', ref: '/production/techcard-groups/')],
   titleOf: (r) => '${r['name']}',
   subOf: (r) => t('{n} ta texkarta', {'n': r['techcards_count'] ?? 0}),
-);
-
-final requestsSpec = CrudSpec(
-  title: 'Material zayavkalari',
-  endpoint: '/production/purchase-requests/',
-  perm: 'production.requests',
-  creatable: false,
-  canDelete: false,
-  note: "Ishlab chiqarishda yetishmagan materiallar. Holatini o'zgartiring: buyurtma qilindi yoki yopildi.",
-  fields: const [
-    Fld('status', 'Holat', type: 'select', options: [('open', 'Ochiq'), ('ordered', 'Buyurtma qilindi'), ('closed', 'Yopildi')], required: true),
-    Fld('note', 'Izoh', type: 'area'),
-  ],
-  titleOf: (r) => '${r['material_name']} · ${qty(r['qty'])}',
-  subOf: (r) => _join([t('${r['status_display'] ?? ''}'), if (r['order_number'] != null) '№${r['order_number']}', shortDate(r['created_at']), r['note']]),
 );
 
 // ---------------------------------------------------------------- Xodimlar

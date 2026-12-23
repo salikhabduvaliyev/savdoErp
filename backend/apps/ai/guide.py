@@ -8,12 +8,50 @@ from django.conf import settings
 GUIDE_FILE = settings.BASE_DIR.parent / "frontend" / "src" / "pages" / "guide" / "chapters.json"
 
 
+SHOTS_FILE = settings.BASE_DIR.parent / "frontend" / "public" / "guide-shots" / "shots.json"
+
+
+@lru_cache(maxsize=1)
+def _data():
+    try:
+        return json.loads(GUIDE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+@lru_cache(maxsize=1)
+def shots():
+    try:
+        return json.loads(SHOTS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def for_user(user):
+    """Mobil ilova uchun qo'llanma: xodimga ko'rinadigan boblar va bo'limlar (saytdagi kabi), rasm o'lchami va raqam joylari bilan."""
+    meta = shots()
+    out = []
+    for ch in _data().get("chapters", []):
+        if not _allowed(user, ch):
+            continue
+        secs = []
+        for sec in ch.get("sections", []):
+            if not _allowed(user, sec):
+                continue
+            shot = sec.get("shot")
+            m = meta.get(shot["id"]) if shot else None
+            secs.append({"h": sec.get("h"), "caption": sec.get("caption"), "points": sec.get("points", []), "tip": sec.get("tip"),
+                         "shot": {"url": f"/guide-shots/{shot['id']}.jpg", "w": m.get("w"), "h": m.get("h"), "marks": m.get("marks", [])}
+                         if shot and m else None})
+        if secs:
+            out.append({"id": ch["id"], "group": ch.get("group"), "title": ch.get("title"), "who": ch.get("who"), "intro": ch.get("intro"),
+                        "page": ch.get("page"), "sections": secs})
+    return {"groups": _data().get("groups", []), "chapters": out}
+
+
 @lru_cache(maxsize=1)
 def chapters():
-    try:
-        return json.loads(GUIDE_FILE.read_text(encoding="utf-8"))["chapters"]
-    except (OSError, ValueError, KeyError):
-        return []
+    return _data().get("chapters", [])
 
 
 def _allowed(user, item):

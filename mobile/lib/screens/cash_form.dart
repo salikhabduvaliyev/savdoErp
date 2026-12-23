@@ -476,7 +476,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
         SizedBox(
           width: double.infinity,
           child: SegmentedButton<bool>(
-            segments: [ButtonSegment(value: false, label: Text(t("Mijozdan to'lov"))), ButtonSegment(value: true, label: Text(t('Boshqa kirim')))],
+            segments: [ButtonSegment(value: false, label: SegText(t("Mijozdan to'lov"))), ButtonSegment(value: true, label: SegText(t('Boshqa kirim')))],
             selected: {other},
             showSelectedIcon: false,
             onSelectionChanged: (x) => _touch(() {

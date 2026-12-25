@@ -48,6 +48,9 @@ def add_glass_crew(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [("core", "0022_add_oyna_field")]
+    # Postgres: FK qo'shib, o'sha tranzaksiyada to'ldirsak "pending trigger events" xatosi — tranzaksiyasiz
+    atomic = False
+
     operations = [
         migrations.AddField(
             model_name="fieldtariff",

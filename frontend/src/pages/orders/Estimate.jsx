@@ -19,6 +19,7 @@ function MaterialAdder({ estimateId, onAdded }) {
   const add = async (p, n = 1) => {
     try {
       await api.post('/orders/estimate-materials/', { estimate: estimateId, material: p.id, qty: n || 1, waste_pct: 0 })
+      toast(t("{n} qo'shildi va saqlandi", { n: p.name }))
       onAdded()
     } catch (e) { toast(errorText(e), true) }
   }
@@ -140,9 +141,10 @@ export default function Estimate({ order }) {
   return (
     <GuardBox style={{ display: 'contents' }}>
       <div className="est-head">
-        {editing && <button className="btn primary" disabled={!dirty || saving} onClick={saveAll} title={dirty ? '' : t("O'zgarish yo'q")}>
-          <Icon name="save" size={15} /> {t('Saqlash')}
-        </button>}
+        {/* qator qo'shish/o'chirish darhol saqlanadi; tugma faqat qatordagi qiymat o'zgarganda kerak */}
+        {editing && (dirty
+          ? <button className="btn primary" disabled={saving} onClick={saveAll}><Icon name="save" size={15} /> {t('Saqlash')}</button>
+          : <span className="saved-mark" title={t("Qo'shilgan va o'chirilgan qatorlar darhol saqlanadi")}><Icon name="check" size={15} /> {t('Hammasi saqlangan')}</span>)}
         {dirty && <button className="btn" disabled={saving} onClick={() => setDraft({})}>{t('Bekor')}</button>}
         <div>
           <h2 style={{ display: 'inline', marginRight: 8 }}>{t('Smeta')}</h2>

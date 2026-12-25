@@ -1584,3 +1584,6 @@ input.cell.bold { font-weight: 700; }
 .packs-editor .link-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
 /* hujjat qatori: birlik / upakovka tanlash */
 .positions-t select.pack-select { width: 100%; min-width: 64px; height: 30px; padding: 2px 4px; font-size: 13px; }
+
+/* Smeta: o'zgarish yo'q — "Hammasi saqlangan" belgisi (o'chirilgan tugma o'rniga) */
+.saved-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--green, #15803d); font-weight: 500; font-size: 14px; padding: 0 6px; white-space: nowrap; }

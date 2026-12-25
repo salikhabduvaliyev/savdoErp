@@ -132,6 +132,7 @@ List<Section> allowedSections() {
       Section('currencies', t('Valyutalar'), Icons.currency_exchange_rounded, (_) => CrudListScreen(spec: currenciesSpec), group: cfg),
     if (s.can('settings.rates')) Section('rates', t('Valyuta kurslari'), Icons.show_chart_rounded, (_) => CrudListScreen(spec: ratesSpec), group: cfg),
     if (s.can('settings.refs')) Section('categories', t('Xarajat moddalari'), Icons.category_outlined, (_) => CrudListScreen(spec: categoriesSpec), group: cfg),
+    if (s.can('settings.tariffs')) Section('tariffs', t('Tariflar'), Icons.calculate_outlined, (_) => const TariffsScreen(), group: cfg),
     if (s.can('settings.fields'))
       Section('custom_fields', t("Qo'shimcha maydonlar"), Icons.dynamic_form_outlined, (_) => CrudListScreen(spec: customFieldsSpec), group: cfg),
     if (s.employee != null) Section('work', t('Ishbay'), Icons.payments_outlined, (_) => const MyWorkScreen(), group: hr),

@@ -204,12 +204,12 @@
       "Mijoz — kontragentlardan tanlanadi (yozib qidirasiz). Sotuvchi va operator — buyurtma kimniki ekani, KPI shunga hisoblanadi.",
       "Topshirish muddati — mijozga va'da qilingan kun. Muddati o'tgan buyurtma ro'yxatda qizil bo'ladi.",
       "Valyuta — so'm yoki dollar. Buyurtma summasi va qarz shu valyutada yuritiladi.",
-      "Kv maydonlari — ПВХ, ТЕРМО, ОЙНА va boshqa turlar bo'yicha m². Jami o'zi qo'shiladi. ОЙНА jami kv'ga qo'shilmaydi: u deraza ichidagi qism, montaj haqi va hajmga kirmaydi.",
+      "Kv maydonlari — ПВХ, ТЕРМО va boshqa turlar bo'yicha m², jami o'zi qo'shiladi. «ОЙНА, m²» va «Oyna ustalari» ixtiyoriy: ОЙНА ishlab chiqarishga berilmaydi va jami kv'ga kirmaydi — kv'ini yozib, oynani kim qilganini tanlaysiz; buyurtma sotilganda ularga ОЙНА kv × oyna tarifi yoziladi.",
       "Fayllar — chizma, PDF yoki rasm. Ishlab chiqarishda ish kartasida ochiladi.",
       "Pozitsiyalar — tovar va xizmatlar: nomi, kodi yoki shtrix-kodi bilan qidirib qo'shasiz, miqdor va narxni yozasiz.",
       "Rezerv — belgilansa, pozitsiyadagi tovar omborda shu buyurtmaga band qilinadi."
      ],
-     "tip": "Buyurtma summasi va qarz «Шартнома суммаси» maydonidan olinadi. Sotilguncha summani o'zgartirish mumkin. Maydonlarni Sozlamalar → Maydonlar'da o'zgartirasiz: «Jami kv va montaj haqiga qo'shiladi» belgisi o'chirilgan maydon (masalan ОЙНА) ishlab chiqarishga alohida tushadi, lekin jami kv'ga qo'shilmaydi."
+     "tip": "Buyurtma summasi va qarz «Шартнома суммаси» maydonidan olinadi. Sotilguncha summani o'zgartirish mumkin. Maydonlarni Sozlamalar → Maydonlar'da o'zgartirasiz: «Jami kv va montaj haqiga qo'shiladi» belgisi o'chirilgan ishlab chiqarish maydoni ishlab chiqarishga alohida tushadi, lekin jami kv'ga qo'shilmaydi."
     }
    ]
   },
@@ -597,7 +597,7 @@
       "Mijoz buyurtmasi — ish qaysi buyurtma uchun. Buyurtma kartasidan ham ishlab chiqarishga beriladi.",
       "Holat — jarayonda, tugatildi. Bosilganda bosqichlar va bajarilishi ochiladi."
      ],
-     "tip": "Ishni boshlashda kv qismlarga bo'lib berilishi mumkin: masalan, ПВХ hozir, ТЕРМО keyin. ОЙНА alohida qator bo'lib tushadi — unga oynachi bosqichi bor texjarayonni tanlang (masalan «Oyna kesish va o'rnatish»). Texjarayonni maydonga oldindan biriktirsangiz (Sozlamalar → Maydonlar), har safar tanlash shart emas."
+     "tip": "Ishni boshlashda kv qismlarga bo'lib berilishi mumkin: masalan, ПВХ hozir, ТЕРМО keyin. Texjarayonni maydonga oldindan biriktirsangiz (Sozlamalar → Maydonlar), har safar tanlash shart emas."
     }
    ]
   },
@@ -1011,7 +1011,7 @@
      },
      "caption": "Sozlamalar → Foydalanuvchilar",
      "points": [
-      "Sozlamalar menyusi — foydalanuvchilar, rollar va huquqlar, umumiy sozlamalar, maydonlar, tariflar (ish stavkalari), valyutalar, ma'lumotnomalar.",
+      "Sozlamalar menyusi — foydalanuvchilar, rollar va huquqlar, umumiy sozlamalar, maydonlar, tariflar (ish stavkalari: Montaj komandasi — jami kv, Oyna ustalari — ОЙНА kv bo'yicha), valyutalar, ma'lumotnomalar.",
       "Yangi foydalanuvchi — xodimga login, parol va rol beriladi.",
       "Rol — qaysi bo'limlarni ko'radi va nima qila oladi: ko'rish, yaratish, tahrirlash, o'chirish; «hammasini» yoki «faqat o'zinikini».",
       "Filiallar — foydalanuvchi qaysi filial ma'lumotini ko'radi.",

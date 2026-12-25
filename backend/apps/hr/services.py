@@ -298,14 +298,14 @@ def wage_expense(date_from, date_to):
 
 @transaction.atomic
 def accrue_order_tariffs(order, sale, fields=None):
-    """Buyurtma sotilganda: umumiy summa = jami kv × tarif, "Xodimlar" maydonidagi xodimlarga teng taqsimlanadi.
+    """Buyurtma sotilganda: umumiy summa = kv × tarif, "Xodimlar" maydonidagi xodimlarga teng taqsimlanadi.
+    kv — tarifning asosi: jami kv (Montaj) yoki bitta maydon (Oyna ustalari — ОЙНА kv).
     Qayta chaqirilsa (sotuvdan keyin komanda yoki kv o'zgardi) — farq bo'lsa qayta taqsimlanadi; yozilgan tarif narxi saqlanadi."""
     from apps.core.custom_fields import employee_ids
     from apps.core.models import FieldTariff
-    from apps.orders.services import order_kv
+    from apps.orders.services import tariff_kv
 
-    kv = order_kv(order)["total"]
-    tariffs = FieldTariff.objects.filter(field__entity="order", field__type="employees").select_related("field")
+    tariffs = FieldTariff.objects.filter(field__entity="order", field__type="employees").select_related("field", "kv_field")
     if fields is not None:
         tariffs = tariffs.filter(field__in=fields)
     n = 0
@@ -316,6 +316,7 @@ def accrue_order_tariffs(order, sale, fields=None):
         if not old and (not t.is_active or t.rate <= 0):
             continue
         rate = old[0].rate if old else t.rate
+        kv = tariff_kv(order, t)
         found = {e.id: e for e in Employee.objects.filter(pk__in=employee_ids((order.extra or {}).get(t.field.key)))}
         emps = [found[x] for x in sorted(found)] if kv > 0 else []
         # ulushlar tiyinigacha aniq: yig'indisi har doim umumiy summaga teng
@@ -340,9 +341,9 @@ def planned_tariffs(order, data):
     """Sotilmagan buyurtmada tanlangan komandalar (Montaj ...) haqi: [{name, people, kv, rate, amount}] — sotilganda yoziladi.
     Komanda tanlanmagan maydon ro'yxatda bo'lmaydi; tarif kiritilmagan bo'lsa rate = 0. data — CostingData."""
     from apps.core.custom_fields import employee_ids
-    from apps.orders.services import order_kv
+    from apps.orders.services import tariff_kv
 
-    out, kv = [], order_kv(order, data.production_fields)["total"]
+    out = []
     for f in data.crew_fields:
         ids = set(employee_ids((order.extra or {}).get(f.key)))
         people = [name for pk, name in data.employees if pk in ids] if ids else []
@@ -350,6 +351,7 @@ def planned_tariffs(order, data):
             continue
         t = getattr(f, "tariff", None)
         rate = t.rate if t is not None and t.is_active else ZERO
+        kv = tariff_kv(order, t, data.production_fields)
         out.append({"name": f.name, "people": people, "kv": kv, "rate": rate, "amount": (kv * rate).quantize(CENT)})
     return out
 

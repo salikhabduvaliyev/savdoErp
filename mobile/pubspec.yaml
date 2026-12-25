@@ -2,7 +2,7 @@ name: akfa_erp
 description: Akfa ERP — Android ilova (saytdagi server bilan jonli ishlaydi, lokal baza yo'q).
 publish_to: 'none'
 # versiya: mobile-config.json dagi min_version / latest_version bilan solishtiriladi
-version: 2.2.0+7
+version: 2.2.1+8
 
 environment:
   sdk: ^3.5.0

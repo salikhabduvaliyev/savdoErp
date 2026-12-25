@@ -483,11 +483,17 @@ class FieldTariffSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FieldTariff
-        fields = ["id", "field", "field_name", "rate", "is_active"]
+        fields = ["id", "field", "field_name", "kv_field", "rate", "is_active"]
 
     def validate_field(self, f):
         if f.entity != CustomField.Entity.ORDER or f.type != CustomField.Type.EMPLOYEES:
             raise serializers.ValidationError("Tarif faqat buyurtmaning \"Xodimlar\" turidagi maydoniga qo'yiladi")
+        return f
+
+    def validate_kv_field(self, f):
+        # bo'sh — jami kv; aks holda buyurtmaning son maydoni (ОЙНА, m² ...)
+        if f is not None and (f.entity != CustomField.Entity.ORDER or f.type != CustomField.Type.NUMBER):
+            raise serializers.ValidationError("Kv asosi faqat buyurtmaning son (kv) maydoni bo'ladi")
         return f
 
 
@@ -515,4 +521,4 @@ class FieldTariffViewSet(viewsets.ModelViewSet):
             accrue_missing_tariffs(t)
 
     def get_queryset(self):
-        return FieldTariff.objects.select_related("field")
+        return FieldTariff.objects.select_related("field", "kv_field")

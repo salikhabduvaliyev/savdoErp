@@ -48,7 +48,7 @@ class CostingData:
     def crew_fields(self):
         from apps.core.models import CustomField
 
-        return list(CustomField.objects.filter(entity="order", type=CustomField.Type.EMPLOYEES).select_related("tariff"))
+        return list(CustomField.objects.filter(entity="order", type=CustomField.Type.EMPLOYEES).select_related("tariff", "tariff__kv_field"))
 
     @cached_property
     def employees(self):

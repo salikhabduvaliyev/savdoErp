@@ -237,6 +237,141 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
       );
 }
 
+// ================================================================ Tariflar
+/// Buyurtmaning "Xodimlar" maydonlari (Montaj komandasi, Oyna ustalari ...) uchun so'm / m². Har tarif o'z kv'i bo'yicha:
+/// jami kv yoki bitta ishlab chiqarish maydoni (Oyna ustalari — ОЙНА). Buyurtma sotilganda haq xodimlarga teng bo'linadi.
+class TariffsScreen extends StatefulWidget {
+  const TariffsScreen({super.key});
+
+  @override
+  State<TariffsScreen> createState() => _TariffsScreenState();
+}
+
+class _TariffsScreenState extends State<TariffsScreen> {
+  List<Map> crews = [], kvFields = [], tariffs = [];
+  final rates = <int, TextEditingController>{};
+  final kvOf = <int, int?>{};
+  final active = <int, bool>{};
+  bool ready = false, busy = false, dirty = false;
+  ApiError? error;
+
+  bool get canEdit => Session.I.can('settings.tariffs', 'edit') && !Session.I.readOnly;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  List<Map> _list(dynamic r) => ((r is Map ? r['results'] : r) as List? ?? []).cast<Map>();
+
+  Future<void> load() async {
+    try {
+      final res = await Future.wait([Api.get('/core/custom-fields/', query: {'entity': 'order'}), Api.get('/core/field-tariffs/')]);
+      final fields = _list(res[0]);
+      tariffs = _list(res[1]);
+      crews = fields.where((f) => f['type'] == 'employees').toList();
+      // kv asosi: ishlab chiqarish kv maydonlari va ishlab chiqarishga berilmaydigan kv maydonlari (ОЙНА, m²)
+      kvFields = fields
+          .where((f) => f['type'] == 'number' && (f['production'] == true || f['key'] == 'oyna' || RegExp(r'm²|кв|\bkv\b', caseSensitive: false).hasMatch('${f['name']}')))
+          .toList();
+      for (final f in crews) {
+        final id = f['id'] as int;
+        final cur = tariffs.where((x) => x['field'] == id).firstOrNull;
+        rates[id] = TextEditingController(text: cur == null ? '' : num0(cur['rate']));
+        kvOf[id] = cur?['kv_field'] as int?;
+        active[id] = cur?['is_active'] != false;
+      }
+      if (mounted) setState(() { ready = true; error = null; });
+    } on ApiError catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  Future<void> save() async {
+    setState(() => busy = true);
+    try {
+      for (final f in crews) {
+        final id = f['id'] as int;
+        final cur = tariffs.where((x) => x['field'] == id).firstOrNull;
+        final body = {'field': id, 'rate': amountOut(parseAmount(rates[id]!.text), 'UZS'), 'is_active': active[id], 'kv_field': kvOf[id]};
+        if (cur != null) {
+          await Api.patch('/core/field-tariffs/${cur['id']}/', body);
+        } else if (parseAmount(rates[id]!.text) > 0 || kvOf[id] != null) {
+          await Api.post('/core/field-tariffs/', body);
+        }
+      }
+      if (!mounted) return;
+      toast(context, t('Saqlandi'));
+      dirty = false;
+      await load();
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String _kvName(int? id) => id == null ? t('Jami kv') : '${kvFields.where((k) => k['id'] == id).firstOrNull?['name'] ?? t('Jami kv')}';
+
+  @override
+  Widget build(BuildContext context) {
+    if (error != null) return ErrorView(error: error!, onRetry: load);
+    if (!ready) return const Center(child: CircularProgressIndicator());
+    return FormGuard(
+      dirty: dirty,
+      child: Scaffold(
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text(t("Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng bo'linib oylikka yoziladi. Montaj komandasi — jami kv (ОЙНА kirmaydi), Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi."),
+              style: TextStyle(color: C.muted, fontSize: 13)),
+          const SizedBox(height: 12),
+          if (crews.isEmpty)
+            EmptyView(text: t("\"Xodimlar\" turidagi buyurtma maydoni yo'q — Qo'shimcha maydonlar bo'limida yarating (masalan, Montaj komandasi)")),
+          for (final f in crews)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(child: Text('${f['name']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+                    Text(t('Faol'), style: TextStyle(color: C.muted)),
+                    Switch(
+                        value: active[f['id']] ?? true,
+                        onChanged: canEdit ? (x) => setState(() { active[f['id'] as int] = x; dirty = true; }) : null),
+                  ]),
+                  const SizedBox(height: 6),
+                  PickerField(
+                    label: t("Qaysi kv bo'yicha"),
+                    value: _kvName(kvOf[f['id']]),
+                    onTap: !canEdit
+                        ? null
+                        : () async {
+                            final x = await pickOne<int>(context, title: t("Qaysi kv bo'yicha"), selected: kvOf[f['id']] ?? 0, items: [
+                              PickItem(0, t('Jami kv')),
+                              for (final k in kvFields) PickItem(k['id'] as int, '${k['name']}'),
+                            ]);
+                            if (x != null) setState(() { kvOf[f['id'] as int] = x == 0 ? null : x; dirty = true; });
+                          },
+                  ),
+                  const SizedBox(height: 10),
+                  AmountField(
+                    controller: rates[f['id']]!,
+                    big: false,
+                    label: t("Tarif, so'm / m²"),
+                    currency: 'UZS',
+                    onChanged: canEdit ? (_) => setState(() => dirty = true) : null,
+                  ),
+                  const SizedBox(height: 8),
+                ]),
+              ),
+            ),
+        ]),
+        bottomNavigationBar: canEdit && dirty ? SubmitBar(label: t('Saqlash'), busy: busy, onSubmit: save) : null,
+      ),
+    );
+  }
+}
+
 // ================================================================ Rollar va huquqlar
 class RolesScreen extends StatefulWidget {
   const RolesScreen({super.key});

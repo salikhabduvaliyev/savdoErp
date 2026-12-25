@@ -519,7 +519,10 @@ function TariffsSection({ editable }) {
   const [draft, setDraft] = useState({})
   const [busy, setBusy] = useState(false)
   if (!fields.data || !tariffs.data) return <Loading error={fields.error || tariffs.error} />
-  const list = (fields.data.results || fields.data).filter((f) => f.type === 'employees')
+  const all = fields.data.results || fields.data
+  const list = all.filter((f) => f.type === 'employees')
+  // kv asosi: ishlab chiqarish kv maydonlari va ishlab chiqarishga berilmaydigan kv maydonlari (ОЙНА, m²)
+  const kvFields = all.filter((f) => f.type === 'number' && (f.production || f.key === 'oyna' || /m²|кв|\bkv\b/i.test(f.name)))
   const tl = tariffs.data.results || tariffs.data
   const tOf = (f) => tl.find((x) => x.field === f.id)
   const save = async () => {
@@ -527,7 +530,8 @@ function TariffsSection({ editable }) {
     try {
       for (const [fid, d] of Object.entries(draft)) {
         const cur = tl.find((x) => String(x.field) === String(fid))
-        const body = { field: Number(fid), rate: d.rate ?? cur?.rate ?? 0, is_active: d.is_active ?? cur?.is_active ?? true }
+        const kv = d.kv_field !== undefined ? d.kv_field : cur?.kv_field ?? null
+        const body = { field: Number(fid), rate: d.rate ?? cur?.rate ?? 0, is_active: d.is_active ?? cur?.is_active ?? true, kv_field: kv }
         if (cur) await api.patch(`/core/field-tariffs/${cur.id}/`, body)
         else await api.post('/core/field-tariffs/', body)
       }
@@ -538,10 +542,11 @@ function TariffsSection({ editable }) {
   return (
     <div className="card">
       <h3 style={{ marginTop: 0 }}>{t('Tariflar')}</h3>
-      <p className="hint">{t("Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (jami kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".")}</p>
+      <p className="hint">{t("Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".")}</p>
+      <p className="hint">{t("«Qaysi kv bo'yicha»: Montaj komandasi — jami kv (ОЙНА kirmaydi); Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.")}</p>
       <div className="table-wrap">
         <table className="t">
-          <thead><tr><th>{t('Maydon')}</th><th className="num">{t("Tarif, so'm / m²")}</th><th>{t('Faol')}</th></tr></thead>
+          <thead><tr><th>{t('Maydon')}</th><th>{t("Qaysi kv bo'yicha")}</th><th className="num">{t("Tarif, so'm / m²")}</th><th>{t('Faol')}</th></tr></thead>
           <tbody>
             {list.map((f) => {
               const cur = tOf(f)
@@ -549,13 +554,19 @@ function TariffsSection({ editable }) {
               return (
                 <tr key={f.id}>
                   <td className="bold">{f.name}</td>
+                  <td><select className={'cell' + (d.kv_field !== undefined ? ' changed' : '')} disabled={!editable} style={{ width: 180 }}
+                    value={String((d.kv_field !== undefined ? d.kv_field : cur?.kv_field) ?? '')}
+                    onChange={(e) => setD(f.id, 'kv_field', e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">{t('Jami kv')}</option>
+                    {kvFields.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+                  </select></td>
                   <td className="num"><NumInput className={'cell num' + (d.rate !== undefined ? ' changed' : '')} style={{ width: 160 }} disabled={!editable}
                     value={d.rate ?? (cur ? String(Number(cur.rate)) : '')} placeholder="0" onChange={(e) => setD(f.id, 'rate', e.target.value)} /></td>
                   <td><input type="checkbox" disabled={!editable} checked={d.is_active ?? cur?.is_active ?? true} onChange={(e) => setD(f.id, 'is_active', e.target.checked)} /></td>
                 </tr>
               )
             })}
-            {!list.length && <tr><td colSpan={3} className="empty">{t("\"Xodimlar\" turidagi buyurtma maydoni yo'q — Maydonlar bo'limida yarating (masalan, Montaj komandasi)")}</td></tr>}
+            {!list.length && <tr><td colSpan={4} className="empty">{t("\"Xodimlar\" turidagi buyurtma maydoni yo'q — Maydonlar bo'limida yarating (masalan, Montaj komandasi)")}</td></tr>}
           </tbody>
         </table>
       </div>

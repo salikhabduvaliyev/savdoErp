@@ -1736,7 +1736,6 @@
   "kv kiritilmagan — haq hisoblanmaydi": "м² не указаны — оплата не начислится",
   "har biriga": "каждому",
   "sotilganda oylikka yoziladi": "начислится в зарплату при продаже",
-  "Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (jami kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".": "Тариф для полей заказа типа «Сотрудники» (например, бригада монтажа). При продаже заказа общая сумма (всего м² × тариф) делится поровну между сотрудниками поля, попадает в зарплатную ведомость и в блок D себестоимости. При первом вводе тарифа рассчитываются и заказы, проданные в текущем и прошлом месяце; дальнейшие изменения действуют только на новые продажи. Новое поле: Поля → тип «Сотрудники».",
   "Olingan va ushlangan": "Получено и удержано",
   "Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling": "Заказ продан — сумму изменить нельзя. Чтобы изменить, снимите отметку «Проведено» в продаже",
   "Ombordagi haqiqiy sarf bilan farqi": "Разница с фактическим расходом со склада",
@@ -2588,5 +2587,9 @@
   "Jami kv va montaj haqiga qo'shiladi (oyna kabi deraza ichidagi qism uchun o'chiring)": "Входит в общий кв и оплату монтажа (отключите для стекла и других частей окна)",
   "Jami kv'ga qo'shilmaydi": "Не входит в общий кв",
   "jami kv'ga qo'shilmaydi": "не входит в общий кв",
-  "alohida": "отдельно"
+  "alohida": "отдельно",
+  "Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".": "Тариф для полей заказа типа «Сотрудники» (например, бригада монтажа). При продаже заказа общая сумма (м² × тариф) делится поровну между сотрудниками поля, попадает в зарплатную ведомость и в блок D себестоимости. При первом вводе тарифа рассчитываются и заказы, проданные в текущем и прошлом месяце; дальнейшие изменения действуют только на новые продажи. Новое поле: Поля → тип «Сотрудники».",
+  "Qaysi kv bo'yicha": "По какой площади",
+  "Jami kv": "Общая площадь",
+  "«Qaysi kv bo'yicha»: Montaj komandasi — jami kv (ОЙНА kirmaydi); Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.": "«По какой площади»: монтажная бригада — общая площадь (ОЙНА не входит); стекольщики — площадь ОЙНА. Поле необязательное: если сотрудники не выбраны, оплата не начисляется."
 }

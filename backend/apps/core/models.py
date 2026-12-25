@@ -493,10 +493,13 @@ class AuditLog(TenantModel):
 
 
 class FieldTariff(TenantModel, TimeStamped):
-    """Buyurtma "Xodimlar" maydoni uchun tarif (masalan, Montaj komandasi): so'm / m².
-    Buyurtma sotilganda tarif × jami kv maydondagi xodimlarga teng bo'lib oylikka yoziladi."""
+    """Buyurtma "Xodimlar" maydoni uchun tarif (masalan, Montaj komandasi, Oyna ustalari): so'm / m².
+    Buyurtma sotilganda tarif × kv maydondagi xodimlarga teng bo'lib oylikka yoziladi. kv — jami kv yoki
+    buyurtmaning bitta son maydoni (Oyna ustalari — ОЙНА, m²: ishlab chiqarishga berilmaydi, jami kv'ga kirmaydi)."""
 
     field = models.OneToOneField(CustomField, on_delete=models.CASCADE, related_name="tariff")
+    kv_field = models.ForeignKey(CustomField, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 help_text="Qaysi kv bo'yicha: bo'sh — jami kv; aks holda buyurtmaning shu son maydoni (ОЙНА, m² ...)")
     rate = money_field(help_text="so'm / m²")
     is_active = models.BooleanField(default=True)
 

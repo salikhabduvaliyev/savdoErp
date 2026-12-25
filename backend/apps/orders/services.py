@@ -109,9 +109,10 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
     for p in data.tariff_pieces(order):
         d_bag.add(p.amount, "UZS")
         d_conv += conv(p.amount, "UZS", p.date)
-        crew = crews.setdefault(p.note.split(":")[0] if p.note else "Tarif", {"people": [], "amount": ZERO, "rate": p.rate})
+        crew = crews.setdefault(p.note.split(":")[0] if p.note else "Tarif", {"people": [], "amount": ZERO, "rate": p.rate, "kv": ZERO})
         crew["people"].append(p.employee.full_name)
         crew["amount"] += p.amount
+        crew["kv"] += p.qty  # har komandaning o'z kv'i (Oyna ustalari — ОЙНА kv)
         d_rows.append({"id": p.id, "date": p.date.isoformat(), "time": p.time.isoformat(), "employee": p.employee.full_name, "source": "tariff",
                        "operation": p.note.split(":")[0] if p.note else "Tarif", "qty": str(p.qty), "rate": str(q2(p.rate)),
                        "currency": "UZS", "amount": str(q2(p.amount))})
@@ -280,7 +281,8 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
     works, not_planned = order_works(order, data, plan=not sold)
     work_plan = sum((w["planned"] for w in works), ZERO)
     if sold:
-        crew_rows = [{"name": n, "kv": kv, "pending": False, **r} for n, r in crews.items()]
+        # ulush miqdorlari 0.001 gacha yaxlitlangan (10 / 3 = 3.333 ×3) — kv'ni 0.01 gacha qaytaramiz
+        crew_rows = [{"name": n, "pending": False, **r, "kv": r["kv"].quantize(Decimal("0.01"))} for n, r in crews.items()]
         crew_plan = ZERO
     else:
         crew_rows = [{**r, "pending": True} for r in planned_tariffs(order, data)] if order.status != Order.Status.CANCELLED else []
@@ -489,6 +491,20 @@ def order_kv(order, fields=None):
     "Jami kv'ga qo'shilmaydi" belgili maydonlar (ОЙНА — deraza ichidagi qism) kirmaydi: montaj haqi ham shundan."""
     total = sum((q for f, q in (order_production_fields(order, fields=fields) or []) if f.in_total), ZERO)
     return {"total": total}
+
+
+def tariff_kv(order, tariff, fields=None):
+    """Tarif hisoblanadigan kv: tarifda maydon tanlangan bo'lsa (Oyna ustalari — ОЙНА, m²) shu maydon qiymati, aks holda jami kv.
+    ОЙНА ishlab chiqarishga berilmaydi — oddiy son maydoni: kv yoziladi, xodim tanlanadi, sotilganda haq yoziladi."""
+    fid = getattr(tariff, "kv_field_id", None)
+    if not fid:
+        return order_kv(order, fields)["total"]
+    raw = (order.extra or {}).get(tariff.kv_field.key)
+    try:
+        q = Decimal(str(raw).replace(" ", "").replace(",", ".")) if raw not in (None, "") else ZERO
+    except Exception:  # noqa: BLE001
+        q = ZERO
+    return max(q, ZERO)
 
 
 def orders_for_user(user):

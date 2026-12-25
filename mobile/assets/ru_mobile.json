@@ -643,5 +643,12 @@
  "bugun topshiriladi": "сдача сегодня",
  "ertaga": "завтра",
  "jami kv'ga qo'shilmaydi": "не входит в общий кв",
- "«{name}» suhbati o'chirilsinmi?": "Удалить чат «{name}»?"
+ "«{name}» suhbati o'chirilsinmi?": "Удалить чат «{name}»?",
+ "Tariflar": "Тарифы",
+ "Qaysi kv bo'yicha": "По какой площади",
+ "Jami kv": "Общая площадь",
+ "Tarif, so'm / m²": "Тариф, сум / м²",
+ "Faol": "Активен",
+ "Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng bo'linib oylikka yoziladi. Montaj komandasi — jami kv (ОЙНА kirmaydi), Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.": "При продаже заказа сумма (м² × тариф) делится поровну между сотрудниками поля и начисляется в зарплату. Монтажная бригада — общая площадь (ОЙНА не входит), стекольщики — площадь ОЙНА. Поле необязательное: если сотрудники не выбраны, оплата не начисляется.",
+ "\"Xodimlar\" turidagi buyurtma maydoni yo'q — Qo'shimcha maydonlar bo'limida yarating (masalan, Montaj komandasi)": "Нет поля заказа типа «Сотрудники» — создайте его в разделе «Дополнительные поля» (например, монтажная бригада)"
 }

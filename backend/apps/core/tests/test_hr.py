@@ -141,6 +141,47 @@ class SaleServiceTariffKpiTests(Base):
             pr = {r["employee"]: D(r["accrued"]) for r in payroll(T.replace(day=1))["rows"]}
             self.assertEqual((pr[a.id], pr[b.id]), (D("100000.00"), D("100000.00")))  # okladli va ishbay ikkalasiga ham
 
+    def test_glass_crew_tariff_by_glass_kv(self):
+        """Oyna ustalari: tarif ОЙНА kv bo'yicha (ishlab chiqarishga berilmaydi, jami kv'ga kirmaydi); montaj — jami kv. Kv asosi — faqat son maydoni."""
+        from apps.core.models import CustomField, FieldTariff
+        from apps.hr.models import Employee, PieceworkEntry
+
+        CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", main=True, production=True)
+        # ОЙНА ishlab chiqarishga berilmaydi — oddiy son maydoni: kv yoziladi, xodim tanlanadi, sotilganda haq
+        glass = CustomField.objects.create(entity="order", key="oyna", name="ОЙНА, m²", type="number", main=True, in_total=False)
+        note = CustomField.objects.create(entity="order", key="izoh2", name="Izoh", type="text")
+        montaj = CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True)
+        crew = CustomField.objects.create(entity="order", key="oyna_ustalari", name="Oyna ustalari", type="employees", main=True)
+        FieldTariff.objects.create(field=montaj, rate=D("10000"))
+        a = Employee.objects.create(full_name="Montajchi A", base_salary=0)
+        g1 = Employee.objects.create(full_name="Oynachi 1", pay_system="piece")
+        g2 = Employee.objects.create(full_name="Oynachi 2", pay_system="piece")
+        self.order.extra = {"pvx": "20", "oyna": "8", "montaj": [a.id], "oyna_ustalari": [g1.id, g2.id]}
+        self.order.currency = "UZS"
+        self.order.save()
+        svc = Material.objects.create(name="Xizmat", type="service", currency="UZS")
+        set_context(None, None)
+        api = APIClient()
+        api.force_authenticate(self.owner)
+        bad = api.post("/api/core/field-tariffs/", {"field": crew.id, "kv_field": note.id, "rate": "5000"}, format="json")
+        self.assertEqual(bad.status_code, 400, bad.content)
+        r = api.post("/api/core/field-tariffs/", {"field": crew.id, "kv_field": glass.id, "rate": "5000"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        cost = api.get(f"/api/orders/{self.order.id}/costing/").json()
+        planned = {x["name"]: (D(x["kv"]), D(x["amount"])) for x in cost["crews"]}
+        # sotilmagan buyurtmada rejadagi haq ham shu kv bo'yicha
+        self.assertEqual(planned["Oyna ustalari"], (D("8"), D("40000")))
+        self.assertEqual(planned["Montaj komandasi"], (D("20"), D("200000")))
+        r = api.post("/api/sales/from_order/", {"order": self.order.id, "warehouse": self.wh.id,
+                                                "items": [{"product": svc.id, "qty": "1", "price": "1000000"}]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        with tenant_context(self.company):
+            rows = {p.employee_id: p.amount for p in PieceworkEntry.objects.filter(order=self.order)}
+        # montaj: 10 000 × 20 (ОЙНА kirmaydi); oyna: 5 000 × 8 = 40 000, ikkiga teng
+        self.assertEqual(rows, {a.id: D("200000.00"), g1.id: D("20000.00"), g2.id: D("20000.00")})
+        sold = {x["name"]: D(x["kv"]) for x in api.get(f"/api/orders/{self.order.id}/costing/").json()["crews"]}
+        self.assertEqual(sold, {"Montaj komandasi": D("20"), "Oyna ustalari": D("8")})
+
     def test_kpi_assign_sales_percent_bonus(self):
         from apps.hr.models import Employee, KpiResult
 

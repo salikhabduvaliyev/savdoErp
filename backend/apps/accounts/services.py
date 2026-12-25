@@ -63,8 +63,8 @@ def bootstrap_company(company):
 @transaction.atomic
 def ensure_akfa_order_fields(company):
     """Akfa standart buyurtma maydonlari: Шартнома суммаси va ishlab chiqarishga beriladigan ПВХ, ТЕРМО, Чемпион, АЛДОХ (m²);
-    ОЙНА (m²) ham ishlab chiqarishga tushadi (oynachi bosqichi), lekin jami kv va montajga qo'shilmaydi."""
-    from apps.core.models import CustomField
+    ОЙНА, m² — ishlab chiqarishga berilmaydi: kv yoziladi, Oyna ustalari tanlanadi, sotilganda ularga ОЙНА kv × tarif."""
+    from apps.core.models import CustomField, FieldTariff
 
     with tenant_context(company):
         if CustomField.objects.filter(entity="order").exists():
@@ -74,10 +74,15 @@ def ensure_akfa_order_fields(company):
         for i, (key, name) in enumerate([("pvx", "ПВХ"), ("termo", "ТЕРМО"), ("chempion", "Чемпион"), ("aldox", "АЛДОХ")]):
             CustomField.objects.create(entity="order", key=key, name=name, type="number", main=True, production=True,
                                        filterable=False, position=10 + i)
-        CustomField.objects.create(entity="order", key="oyna", name="ОЙНА", type="number", main=True, production=True,
-                                   in_total=False, filterable=False, position=15)
+        # ОЙНА — ishlab chiqarishga berilmaydi: kv yoziladi, Oyna ustalari tanlanadi, sotilganda ularga haq (ixtiyoriy)
+        glass = CustomField.objects.create(entity="order", key="oyna", name="ОЙНА, m²", type="number", main=True,
+                                           in_total=False, filterable=False, position=15)
         CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True,
                                    filterable=False, position=20)
+        # oyna ustalari — ixtiyoriy, haqi ОЙНА kv × tarif (tarifni rahbar Sozlamalar → Tariflar'da kiritadi)
+        crew = CustomField.objects.create(entity="order", key="oyna_ustalari", name="Oyna ustalari", type="employees", main=True,
+                                          filterable=False, position=21)
+        FieldTariff.objects.create(field=crew, kv_field=glass, rate=0, is_active=True)
         s = SystemSettings.load()
         cfg = dict(s.field_config or {})
         cfg.setdefault("order", {})["volume"] = {"hidden": True}  # hajm — kv maydonlari yig'indisi

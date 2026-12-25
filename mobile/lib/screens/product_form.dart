@@ -33,6 +33,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final purchase = TextEditingController(), minQty = TextEditingController(), desc = TextEditingController();
   final prices = <int, TextEditingController>{};
   List<Map<String, dynamic>> pts = [], groups = [];
+  List<(String, String)> unitList = units; // Sozlamalar → Ma'lumotnomalar → O'lchov birliklari
+  final packs = <_PackRow>[]; // upakovkalar: quti = 12 dona ...
   Map<String, dynamic>? supplier;
   bool ready = false, busy = false, dirty = false, showErrors = false;
 
@@ -46,11 +48,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _load() async {
     try {
-      final res = await Future.wait([Refs.priceTypes(), refRows('/warehouse/groups/', fresh: true), if (!isNew) Api.get('/warehouse/products/${widget.id}/')]);
+      final res = await Future.wait([
+        Refs.priceTypes(),
+        refRows('/warehouse/groups/', fresh: true),
+        Api.get('/warehouse/units/').catchError((_) => null),
+        if (!isNew) Api.get('/warehouse/products/${widget.id}/'),
+      ]);
       pts = res[0] as List<Map<String, dynamic>>;
       groups = res[1] as List<Map<String, dynamic>>;
+      if (res[2] is List && (res[2] as List).isNotEmpty) unitList = [for (final u in res[2] as List) ('${u['code']}', '${u['name']}')];
       if (!isNew) {
-        final p = (res[2] as Map).cast<String, dynamic>();
+        final p = (res[3] as Map).cast<String, dynamic>();
+        for (final x in (p['packs'] as List? ?? [])) {
+          packs.add(_PackRow(x['id'] as int?, '${x['name'] ?? ''}', toNum(x['factor']), '${x['barcode'] ?? ''}'));
+        }
         v.addAll(p);
         name.text = '${p['name'] ?? ''}';
         code.text = '${p['code'] ?? ''}';
@@ -89,6 +100,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       'supplier': supplier?['id'],
       'is_active': v['is_active'] == true,
       'prices': {for (final e in prices.entries) if (e.value.text.trim().isNotEmpty) '${e.key}': parseAmount(e.value.text).toString()},
+      if (v['type'] != 'service')
+        'packs': [
+          for (final r in packs)
+            if (r.name.text.trim().isNotEmpty) {'id': r.id, 'name': r.name.text.trim(), 'factor': parseAmount(r.factor.text).toString(), 'barcode': r.barcode.text.trim()},
+        ],
     };
     try {
       final r = isNew ? await Api.post('/warehouse/products/', body) : await Api.patch('/warehouse/products/${widget.id}/', body);
@@ -105,6 +121,63 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   void _set(String k, dynamic x) => setState(() { v[k] = x; dirty = true; });
 
+  String get _unitName => unitList.where((u) => u.$1 == v['unit']).firstOrNull?.$2 ?? '${v['unit_display'] ?? v['unit']}';
+
+  /// Upakovkalar: nomi, nechta asosiy birlik, shtrix-kod (skaner bilan)
+  List<Widget> _packsSection() => [
+        SectionTitle(t('Upakovkalar'), trailing: TextButton.icon(
+          onPressed: () => setState(() { packs.add(_PackRow(null, '', 0, '')); dirty = true; }),
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(t("Qo'shish")),
+        )),
+        if (packs.isEmpty)
+          Text(t("Masalan: quti = 12 dona, hivich = 6 m. Hujjatda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi."),
+              style: TextStyle(color: C.muted, fontSize: 12)),
+        for (final (i, r) in packs.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 3, child: TextField(controller: r.name, decoration: InputDecoration(labelText: t('Upakovka'), hintText: t('quti'), isDense: true), onChanged: (_) => dirty = true)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: r.factor,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: t('Nechta'), suffixText: t(_unitName), isDense: true),
+                  onChanged: (_) => dirty = true,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: r.barcode,
+                  decoration: InputDecoration(
+                    labelText: t('Shtrix-kod'),
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      tooltip: t('Skaner'),
+                      icon: const Icon(Icons.qr_code_scanner, size: 20),
+                      onPressed: () async {
+                        final c = await scanCode(context, title: t('Shtrix-kod'));
+                        if (c != null) setState(() { r.barcode.text = c; dirty = true; });
+                      },
+                    ),
+                  ),
+                  onChanged: (_) => dirty = true,
+                ),
+              ),
+              IconButton(
+                tooltip: t("O'chirish"),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() { packs.removeAt(i); dirty = true; }),
+                icon: Icon(Icons.close, size: 20, color: C.muted),
+              ),
+            ]),
+          ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final err = showErrors;
@@ -120,7 +193,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 Row(children: [
                   Expanded(child: _select(t('Turi'), 'type', productTypes)),
                   const SizedBox(width: 10),
-                  Expanded(child: _select(t('Birlik'), 'unit', units)),
+                  Expanded(child: _select(t('Birlik'), 'unit', unitList.any((u) => u.$1 == v['unit']) ? unitList : [...unitList, ('${v['unit']}', '${v['unit_display'] ?? v['unit']}')])),
                 ]),
                 const SizedBox(height: 14),
                 PickerField(
@@ -159,6 +232,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   TextField(controller: minQty, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(labelText: t('Minimal qoldiq'), helperText: t("Qoldiq shundan kam bo'lsa — ogohlantiriladi")), onChanged: (_) => dirty = true),
                 ],
+                if (v['type'] != 'service') ..._packsSection(),
                 SectionTitle(t('Narxlar')),
                 Row(children: [
                   Expanded(
@@ -386,4 +460,14 @@ class _MovesScreenState extends State<MovesScreen> {
       ),
     ]);
   }
+}
+
+class _PackRow {
+  _PackRow(this.id, String n, double f, String b)
+      : name = TextEditingController(text: n),
+        factor = TextEditingController(text: f == 0 ? '' : f.toStringAsFixed(4).replaceAll(RegExp(r'\.?0+$'), '')),
+        barcode = TextEditingController(text: b);
+
+  final int? id;
+  final TextEditingController name, factor, barcode;
 }

@@ -176,7 +176,7 @@ export function DeptBoard() {
 
 function StatusOrders({ st, onClose }) {
   return (
-    <Modal title={`${tr(st.label)} — ${st.count} ${tr('ta buyurtma')}`} onClose={onClose} dialog wide>
+    <Modal noGuard title={`${tr(st.label)} — ${st.count} ${tr('ta buyurtma')}`} onClose={onClose} dialog wide>
       <div className="small muted" hidden={!st.amount} style={{ marginBottom: 8 }}>{tr('Summa')}: <ReportMoney bag={st.amount} inline /> · {tr('Qarz')}: <ReportMoney bag={st.debt} inline /></div>
       <div className="table-wrap">
         <table className="t">

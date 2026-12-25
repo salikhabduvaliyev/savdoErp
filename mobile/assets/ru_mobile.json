@@ -650,5 +650,17 @@
  "Tarif, so'm / m²": "Тариф, сум / м²",
  "Faol": "Активен",
  "Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng bo'linib oylikka yoziladi. Montaj komandasi — jami kv (ОЙНА kirmaydi), Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.": "При продаже заказа сумма (м² × тариф) делится поровну между сотрудниками поля и начисляется в зарплату. Монтажная бригада — общая площадь (ОЙНА не входит), стекольщики — площадь ОЙНА. Поле необязательное: если сотрудники не выбраны, оплата не начисляется.",
- "\"Xodimlar\" turidagi buyurtma maydoni yo'q — Qo'shimcha maydonlar bo'limida yarating (masalan, Montaj komandasi)": "Нет поля заказа типа «Сотрудники» — создайте его в разделе «Дополнительные поля» (например, монтажная бригада)"
+ "\"Xodimlar\" turidagi buyurtma maydoni yo'q — Qo'shimcha maydonlar bo'limida yarating (masalan, Montaj komandasi)": "Нет поля заказа типа «Сотрудники» — создайте его в разделе «Дополнительные поля» (например, монтажная бригада)",
+ "Upakovkalar": "Упаковки",
+ "Upakovka": "Упаковка",
+ "Nechta": "Сколько",
+ "quti": "коробка",
+ "Birlik": "Единица",
+ "Birlik: {u}": "Единица: {u}",
+ "Upakovka: {p}": "Упаковка: {p}",
+ "O'lchov birliklari": "Единицы измерения",
+ "{n} ta tovarda": "в {n} товарах",
+ "ishlatilmagan": "не используется",
+ "Nomi o'zgarsa — shu birlikdagi barcha tovarlarda yangi nom": "При переименовании новое название будет во всех товарах с этой единицей",
+ "Masalan: quti = 12 dona, hivich = 6 m. Hujjatda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi.": "Например: коробка = 12 шт, хлыст = 6 м. Если в строке документа выбрана упаковка, количество и цена вводятся в упаковке."
 }

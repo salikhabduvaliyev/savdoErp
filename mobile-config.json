@@ -1,7 +1,7 @@
 {
   "api": "https://testapp12345.pythonanywhere.com",
   "min_version": "1.0.0",
-  "latest_version": "2.2.1",
+  "latest_version": "2.2.2",
   "apk_url": "https://testapp12345.pythonanywhere.com/download/akfa-erp.apk",
-  "notes": "Tariflar ekrani: har tarif o'z kv'i bo'yicha (Montaj — jami kv, Oyna ustalari — ОЙНА kv); buyurtmada «Oyna ustalari» maydoni (ixtiyoriy). Oldingi: AI yordamchi, qo'llanma, muddat kartalari, ishlab chiqarish dashboardi"
+  "notes": "Upakovkalar: hujjat qatorida quti, pachka kabi upakovka tanlanadi (miqdor va narx upakovkada), upakovka shtrix-kodi skanerlanadi; tovar kartasida upakovkalar va o'lchov birliklari; Sozlamalarda «O'lchov birliklari». Oldingi: Tariflar ekrani, «Oyna ustalari»"
 }

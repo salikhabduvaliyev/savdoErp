@@ -122,6 +122,9 @@ Future<Map<String, dynamic>?> findProduct(BuildContext context, String code) asy
   try {
     final r = await Api.get('/warehouse/products/', query: {'search': code, 'is_active': 'true'});
     final list = ((r is Map ? r['results'] : r) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
+    // upakovka shtrix-kodi (quti ...) — tovar shu upakovka bilan qo'shiladi
+    final packed = list.where((p) => (p['packs'] as List? ?? []).any((x) => '${(x as Map)['barcode'] ?? ''}' == code)).toList();
+    if (packed.isNotEmpty) return packed.first..addAll(_scannedPack(packed.first, code));
     final exact = list.where((p) => [p['barcode'], p['code'], p['sku']].any((v) => '${v ?? ''}' == code)).toList();
     if (exact.isNotEmpty) return exact.first;
     if (list.length == 1) return list.first;
@@ -130,6 +133,13 @@ Future<Map<String, dynamic>?> findProduct(BuildContext context, String code) asy
     if (context.mounted) toast(context, e.message, error: true);
   }
   return null;
+}
+
+Map<String, dynamic> _scannedPack(Map<String, dynamic> p, String code) {
+  for (final x in (p['packs'] as List? ?? [])) {
+    if ('${(x as Map)['barcode'] ?? ''}' == code) return {'_pack': x['id']};
+  }
+  return {};
 }
 
 /// Tovar tanlash: qidiruv + skaner tugmasi (xizmatlar chiqmaydi — omborda qoldig'i yo'q).

@@ -130,6 +130,15 @@ final categoriesSpec = CrudSpec(
   defaults: const {'affects_profit': true},
 );
 
+final unitsSpec = CrudSpec(
+  title: "O'lchov birliklari",
+  endpoint: '/warehouse/units/',
+  perm: 'settings.refs',
+  fields: const [Fld('name', 'Nomi', required: true, hint: "Nomi o'zgarsa — shu birlikdagi barcha tovarlarda yangi nom")],
+  titleOf: (r) => '${r['name']}',
+  subOf: (r) => toNum(r['used']) > 0 ? t('{n} ta tovarda', {'n': toNum(r['used']).round()}) : t('ishlatilmagan'),
+);
+
 final currenciesSpec = CrudSpec(
   title: 'Valyutalar',
   endpoint: '/core/currencies/',

@@ -13,6 +13,7 @@ import '../core/session.dart';
 import '../ui/forms.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
+import '../ui/packs.dart';
 import '../ui/widgets.dart';
 import 'counterparty.dart';
 import 'inventory.dart';
@@ -177,7 +178,7 @@ IconData _icon(String tp) => switch (tp) {
     };
 
 /// Hujjat qatori: tovar, miqdor, narx (kirim/qabul qilishda), ombordagi qoldiq (chiqim/ko'chirishda)
-class _Line {
+class _Line with PackLine {
   _Line(this.material, this.name, this.unit, {double qty = 1, double? price, this.code})
       : qtyC = TextEditingController(text: _fmtQty(qty)),
         priceC = TextEditingController(text: price == null ? '' : _fmtQty(price));
@@ -241,8 +242,10 @@ class _StockDocScreenState extends State<StockDocScreen> {
       planDate = d['plan_date'] as String?;
       note.text = d['note'] as String? ?? '';
       for (final it in (d['items'] as List)) {
+        final pk = it['pack'] != null; // upakovkada: miqdor/narx upakovkada ko'rsatiladi
         lines.add(_Line(it['material'] as int, '${it['material_name']}', '${it['unit'] ?? ''}',
-            qty: toNum(it['qty']), price: priced ? toNum(it['price']) : null, code: it['material_code'] as String?));
+            qty: toNum(pk ? it['pack_qty'] : it['qty']), price: priced ? toNum(pk ? it['pack_price'] : it['price']) : null, code: it['material_code'] as String?)
+          ..packFromItem(it as Map));
       }
     } else if (warehouses.length == 1) {
       warehouse = warehouses.first['id'] as int;
@@ -269,12 +272,12 @@ class _StockDocScreenState extends State<StockDocScreen> {
   Future<void> _add(Map<String, dynamic>? p) async {
     if (p == null) return;
     final id = p['id'] as int;
-    final same = lines.where((l) => l.material == id).firstOrNull;
+    final same = lines.where((l) => l.material == id && l.pack == p['_pack']).firstOrNull;
     setState(() {
       if (same != null) {
         same.qtyC.text = _fmtQty(same.qty + 1); // skanerda yana o'qilsa — miqdor +1
       } else {
-        lines.add(_Line(id, '${p['name']}', t('${p['unit_display'] ?? ''}'), code: p['code'] as String?));
+        lines.add(_Line(id, '${p['name']}', t('${p['unit_display'] ?? ''}'), code: p['code'] as String?)..packsFrom(p));
       }
     });
     if (same == null) await _refreshHave();
@@ -316,7 +319,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
       'note': note.text.trim(),
       'posted': post,
       'items': [
-        for (final l in lines) {'material': l.material, 'qty': l.qty, if (priced && l.price != null) 'price': l.price},
+        for (final l in lines) {'material': l.material, 'qty': l.qty, if (priced && l.price != null) 'price': l.price, ...l.packJson(l.qty, priced ? l.price : null)},
       ],
     };
     if (doc == null) body['date'] = isoDate(DateTime.now());
@@ -519,7 +522,8 @@ class _StockDocScreenState extends State<StockDocScreen> {
       );
 
   Widget _lineCard(int i, _Line l) {
-    final over = outgoing && l.have != null && l.qty > l.have! + 1e-9;
+    final over = outgoing && l.have != null && l.qty * l.factor > l.have! + 1e-9;
+    final have = l.have == null ? null : l.have! / l.factor; // upakovkada
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
@@ -546,7 +550,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
                   enabled: !locked,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
-                  decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unit, isDense: true),
+                  decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unitOf(l.unit), isDense: true),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -566,11 +570,12 @@ class _StockDocScreenState extends State<StockDocScreen> {
                 const Spacer(),
               const SizedBox(width: 8),
             ]),
+            PackButton(line: l, baseUnit: l.unit, priceC: priced ? l.priceC : null, enabled: !locked, onChanged: () => setState(() {})),
             if (over || (outgoing && l.have != null))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  over ? t("Omborda faqat {n} {u} bor — ortig'ini chiqarib bo'lmaydi", {'n': qty(l.have), 'u': l.unit}) : t('omborda {n} {u}', {'n': qty(l.have), 'u': l.unit}),
+                  over ? t("Omborda faqat {n} {u} bor — ortig'ini chiqarib bo'lmaydi", {'n': qty(have), 'u': l.unitOf(l.unit)}) : t('omborda {n} {u}', {'n': qty(have), 'u': l.unitOf(l.unit)}),
                   style: TextStyle(color: over ? C.red : C.muted, fontSize: 12, fontWeight: over ? FontWeight.w600 : FontWeight.w400),
                 ),
               ),

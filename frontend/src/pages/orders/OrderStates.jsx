@@ -92,7 +92,7 @@ export function OrderStatesManager({ onClose }) {
   }
 
   return (
-    <Modal dialog wide title={t('Buyurtma statuslari')} onClose={onClose}>
+    <Modal noGuard dialog wide title={t('Buyurtma statuslari')} onClose={onClose}>
       <p className="muted small" style={{ marginTop: 0 }}>
         {t("Statuslarni o'zingiz nomlaysiz, rang berasiz, qo'shasiz va o'chirasiz. \"Avtomatik o'tish\" — buyurtma qaysi hodisada shu statusga o'zi o'tadi: ishlab chiqarishga berilganda, ish boshlanganda, bosqich ma'lum bo'limga kelganda (masalan, \"Kesishda\", \"Payvandlashda\"), ishlab chiqarish tugaganda yoki sotuv o'tkazilganda. Qo'lda ham istalgan payt o'zgartirish mumkin.")}
       </p>

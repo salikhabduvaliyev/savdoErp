@@ -348,7 +348,9 @@ class _Items extends StatelessWidget {
             child: ListTile(
               title: Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text([
-                '${qty(it['qty'])} ${it['unit'] ?? ''} × ${money(it['price'], cur)}',
+                it['pack'] != null // upakovkada
+                    ? '${qty(it['pack_qty'])} ${it['pack_name'] ?? ''} × ${money(it['pack_price'], cur)}'
+                    : '${qty(it['qty'])} ${it['unit'] ?? ''} × ${money(it['price'], cur)}',
                 if (toNum(it['discount_pct']) > 0) '−${qty(it['discount_pct'])}%',
               ].join(' · ')),
               trailing: Text(money(it['amount'], cur), style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular)),

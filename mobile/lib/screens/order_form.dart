@@ -18,11 +18,12 @@ import '../core/session.dart';
 import '../ui/forms.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
+import '../ui/packs.dart';
 import '../ui/widgets.dart';
 import 'cash_form.dart' show PartyBalance;
 import 'counterparty.dart';
 
-class _Line {
+class _Line with PackLine {
   _Line({this.product, required this.name, this.unit = '', double qty = 1, double? price, double disc = 0, this.prices = const {}})
       : qtyC = TextEditingController(text: _n(qty)),
         priceC = TextEditingController(text: price == null ? '' : _n(price)),
@@ -159,8 +160,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         if (toNum(o['amount']) != 0) amount.text = amountText(toNum(o['amount']), currency);
         extra.addAll(((o['extra'] as Map?) ?? {}).cast<String, dynamic>());
         for (final it in (o['items'] as List? ?? [])) {
+          final pk = it['pack'] != null; // upakovkada: miqdor/narx upakovkada ko'rsatiladi
           lines.add(_Line(product: it['product'] as int?, name: '${it['name'] ?? ''}', unit: '${it['unit'] ?? ''}',
-              qty: toNum(it['qty']), price: toNum(it['price']), disc: toNum(it['discount_pct'])));
+              qty: toNum(pk ? it['pack_qty'] : it['qty']), price: toNum(pk ? it['pack_price'] : it['price']), disc: toNum(it['discount_pct']))
+            ..packFromItem(it as Map));
         }
       }
       for (final f in fields) {
@@ -203,14 +206,17 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   void _addProduct(Map<String, dynamic>? p) {
     if (p == null) return;
     final id = p['id'] as int;
-    final same = lines.where((l) => l.product == id).firstOrNull;
+    final same = lines.where((l) => l.product == id && l.pack == p['_pack']).firstOrNull;
     setState(() {
       dirty = true;
       if (same != null) {
         same.qtyC.text = _n(same.qty + 1);
       } else {
         final prices = (p['prices'] as Map?) ?? {};
-        lines.add(_Line(product: id, name: '${p['name']}', unit: t('${p['unit_display'] ?? ''}'), price: _priceFor(prices), prices: prices));
+        final l = _Line(product: id, name: '${p['name']}', unit: t('${p['unit_display'] ?? ''}'), prices: prices)..packsFrom(p);
+        final base = _priceFor(prices);
+        if (base != null) l.priceC.text = _n(base * l.factor); // narx turidagi narx — asosiy birlik uchun
+        lines.add(l);
       }
     });
   }
@@ -268,7 +274,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
     final items = [
       for (final l in lines)
-        {'product': l.product, 'name': l.name, 'qty': l.qty, 'price': l.price, 'discount_pct': l.disc},
+        {'product': l.product, 'name': l.name, 'qty': l.qty, 'price': l.price, 'discount_pct': l.disc, if (l.product != null) ...l.packJson(l.qty, l.price)},
     ];
     final body = <String, dynamic>{
       'date': date,
@@ -358,7 +364,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             setState(() {
               for (final l in lines.where((l) => l.prices.isNotEmpty)) {
                 final p = _priceFor(l.prices);
-                if (p != null) l.priceC.text = _n(p);
+                if (p != null) l.priceC.text = _n(p * l.factor);
               }
             });
           }
@@ -417,7 +423,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   currency = x.first;
                   for (final l in lines.where((l) => l.prices.isNotEmpty)) {
                     final p = _priceFor(l.prices);
-                    l.priceC.text = p == null ? '' : _n(p);
+                    l.priceC.text = p == null ? '' : _n(p * l.factor);
                   }
                 }),
           ),
@@ -641,7 +647,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     controller: l.qtyC,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
-                    decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unit, isDense: true),
+                    decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unitOf(l.unit), isDense: true),
                     onChanged: (_) => setState(() => dirty = true),
                   ),
                 ),
@@ -667,6 +673,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 ),
                 const SizedBox(width: 8),
               ]),
+              PackButton(line: l, baseUnit: l.unit, priceC: l.priceC, onChanged: () => setState(() => dirty = true)),
               if (l.sum > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),

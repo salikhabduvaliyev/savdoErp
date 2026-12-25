@@ -170,7 +170,7 @@ export function ProductPicker({ onPick, onClose, params }) {
     onClose()
   }
   return (
-    <Modal title="Tovar tanlash" onClose={onClose} wide dialog>
+    <Modal noGuard title="Tovar tanlash" onClose={onClose} wide dialog>
       <div className="picker">
         <div className="picker-groups">
           <button className={'gt-item' + (!group ? ' active' : '')} onClick={() => setGroup('')}>{t('Tovarlar va xizmatlar')}</button>

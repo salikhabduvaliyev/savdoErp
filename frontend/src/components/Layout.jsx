@@ -81,7 +81,7 @@ function ChangePassword({ onClose }) {
     } catch (err) { setError(errorText(err)) }
   }
   return (
-    <Modal title={t("Parolni o'zgartirish")} onClose={onClose} dialog>
+    <Modal noGuard title={t("Parolni o'zgartirish")} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
       <form className="form" onSubmit={submit}>
         <Field label={t("Joriy parol")} full><input type="password" value={v.old_password} onChange={(e) => setV({ ...v, old_password: e.target.value })} required /></Field>
@@ -177,7 +177,7 @@ function ReadOnlyNotice({ company }) {
         <b>{what}{when}</b> <span>{t("Ma'lumotlarni ko'rishingiz mumkin, amal bajarib bo'lmaydi.")}</span> <span>{how}</span>
       </div>
       {open && (
-        <Modal dialog title={what} onClose={() => setOpen(false)}>
+        <Modal noGuard dialog title={what} onClose={() => setOpen(false)}>
           <p style={{ marginTop: 0 }}>{t("Bu amal bajarilmadi, hech narsa o'zgarmadi. Hozir faqat ko'rish mumkin.")}</p>
           <p className="muted">{how} {t("Ma'lumotlaringiz saqlanib turadi.")}</p>
           <div className="form-actions">

@@ -26,7 +26,7 @@ export function FormatDialog({ title, sub, disabled, onGo, onClose }) {
     onClose()
   }
   return (
-    <Modal dialog title={title} onClose={onClose}>
+    <Modal noGuard dialog title={title} onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>{sub}</p>
       <div className="export-opts">
         {FORMATS.map(([k, l, ic]) => (
@@ -170,7 +170,7 @@ export function ImportMenu({ url, name, canUpdate, canCreate = true, onDone }) {
       ]} />
       <input ref={input} type="file" accept=".xlsx,.xlsm,.csv" hidden onChange={(e) => pick(e.target.files[0])} />
       {file && insp && o && (
-        <Modal dialog wide title={res?.saved ? t('Import natijasi') : step === 'map' ? t('Import: ustunlarni moslash') : t('Import: tekshirish')} onClose={close}>
+        <Modal noGuard dialog wide title={res?.saved ? t('Import natijasi') : step === 'map' ? t('Import: ustunlarni moslash') : t('Import: tekshirish')} onClose={close}>
           <div className="imp-wrap" data-nodirty>
             <div className="imp-file"><Icon name="upload" size={16} /> <b>{file.name}</b>
               <span className="muted"> · {t('{n} ta qator', { n: insp.total })}</span>

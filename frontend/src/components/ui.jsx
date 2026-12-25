@@ -137,9 +137,9 @@ function useHistoryClose(onClose, isDirty) {
 }
 
 /** To'liq sahifa: yon menyu va yuqori panel ko'rinib turadi, kontent maydonini to'liq egallaydi. */
-export function FullPage({ title, onClose, children, wide, actions, bare }) {
-  // saqlanmagan o'zgarishlar bo'lsa — chiqishdan oldin so'raladi (LeaveGuard)
-  const [guardRef, guardedClose, isDirty] = useLeaveGuard(onClose)
+export function FullPage({ title, onClose, children, wide, actions, bare, noGuard }) {
+  // saqlanmagan o'zgarishlar bo'lsa — chiqishdan oldin so'raladi (LeaveGuard); noGuard — ma'lumot kiritilmaydigan oynalar
+  const [guardRef, guardedClose, isDirty] = useLeaveGuard(onClose, noGuard)
   useHistoryClose(guardedClose, isDirty)
   const host = document.querySelector('.main') || document.body
   return createPortal(
@@ -168,14 +168,14 @@ export function FullPage({ title, onClose, children, wide, actions, bare }) {
 // eslint-disable-next-line react-refresh/only-export-components
 export const DialogMode = createContext(false)
 
-export function Modal({ title, onClose, children, wide, dialog }) {
+export function Modal({ title, onClose, children, wide, dialog, noGuard }) {
   const forced = useContext(DialogMode)
-  if (!dialog && !forced) return <FullPage title={title} onClose={onClose} wide={wide}>{children}</FullPage>
-  return <DialogBox title={title} onClose={onClose} wide={wide}>{children}</DialogBox>
+  if (!dialog && !forced) return <FullPage title={title} onClose={onClose} wide={wide} noGuard={noGuard}>{children}</FullPage>
+  return <DialogBox title={title} onClose={onClose} wide={wide} noGuard={noGuard}>{children}</DialogBox>
 }
 
-function DialogBox({ title, onClose, children, wide }) {
-  const [guardRef, guardedClose] = useLeaveGuard(onClose)
+function DialogBox({ title, onClose, children, wide, noGuard }) {
+  const [guardRef, guardedClose] = useLeaveGuard(onClose, noGuard)
   const closeRef = useRef(guardedClose)
   useEffect(() => { closeRef.current = guardedClose })
   useEffect(() => {

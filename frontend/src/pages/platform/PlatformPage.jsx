@@ -59,7 +59,7 @@ function CompanyUsers({ company }) {
       </div>
       <p className="hint">{t("Parollar bazada shifrlangan holda saqlanadi va faqat platforma adminiga ko'rinadi. Eski foydalanuvchining paroli u keyingi marta tizimga kirganda yoki parol tiklanganda paydo bo'ladi. Har bir ko'rish tarixga yoziladi.")}</p>
       {shown && (
-        <Modal dialog title={t('Yangi parol')} onClose={() => setShown(null)}>
+        <Modal noGuard dialog title={t('Yangi parol')} onClose={() => setShown(null)}>
           <dl className="kv">
             <dt>{t('Login')}</dt><dd><b className="mono">{shown.username}</b></dd>
             <dt>{t('Parol')}</dt><dd><b className="mono pw-big">{shown.password}</b></dd>

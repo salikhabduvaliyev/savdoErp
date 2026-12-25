@@ -119,7 +119,7 @@ function LinkOrderModal({ po, onClose, onLinked }) {
     } catch (e) { setErr(errorText(e)); setBusy(false) }
   }
   return (
-    <Modal title={tr("{t} — buyurtmaga bog'lash", { t: po.code })} onClose={onClose} dialog>
+    <Modal noGuard title={tr("{t} — buyurtmaga bog'lash", { t: po.code })} onClose={onClose} dialog>
       {err && <div className="error">{err}</div>}
       {!data ? <Loading error={error} /> : data.length === 0 ? (
         <p className="muted">{tr("Mos buyurtma yo'q. Ishlab chiqarishga berilmagan va sotilmagan buyurtma kerak")}{po.client_name ? ` (${tr('mijoz')}: ${po.client_name})` : ''}.</p>
@@ -204,7 +204,7 @@ function ItemsStartModal({ po, onClose, onStarted }) {
   }
   const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
   return (
-    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} dialog>
+    <Modal noGuard title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} dialog>
       {error && <div className="error">{error}</div>}
       <p className="hint sw-hint">{tr("Faqat belgilangan ishlar boshlanadi, qolgani keyin beriladi. Ish bo'lim ekranida bosqich xodimlariga ko'rinadi — kim boshlasa, o'shaniki bo'ladi.")}</p>
       <div className="sw-list">
@@ -312,7 +312,7 @@ function StagesStartModal({ po, onClose, onStarted }) {
   const whOpts = (whs.data || []).map((x) => ({ value: x.id, label: x.name }))
   if (byStages) {
     return (
-      <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
+      <Modal noGuard title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
         <div className="muted small" style={{ marginBottom: 8 }}>
           {po.process_name && <>{tr('Texjarayon')}: <b>{po.process_name}</b> · </>}
           {po.client_order_number && <>{tr('Mijoz buyurtmasi')}: №{po.client_order_number}</>}
@@ -327,7 +327,7 @@ function StagesStartModal({ po, onClose, onStarted }) {
     )
   }
   return (
-    <Modal title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
+    <Modal noGuard title={tr('Ishni boshlash — №{n}', { n: po.code })} onClose={onClose} wide dialog>
       <div className="start-grid">
         <div>
           <div className="muted small">{tr('Mahsulotlar')}</div>

@@ -12,6 +12,7 @@ import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
+import '../ui/packs.dart';
 import '../ui/widgets.dart';
 import 'cash_form.dart' show confirmDelete;
 import 'counterparty.dart';
@@ -119,7 +120,7 @@ class _SalesScreenState extends State<SalesScreen> {
   }
 }
 
-class _Item {
+class _Item with PackLine {
   _Item(this.product, this.name, this.unit, {double qty = 1, double? price, this.prices = const {}})
       : qtyC = TextEditingController(text: _n(qty)),
         priceC = TextEditingController(text: price == null ? '' : _n(price));
@@ -183,8 +184,10 @@ class _SaleScreenState extends State<SaleScreen> {
       currency = s['currency'] as String? ?? 'UZS';
       discount.text = _n(toNum(s['discount']));
       for (final it in (s['items'] as List)) {
+        final pk = it['pack'] != null; // upakovkada: miqdor/narx upakovkada ko'rsatiladi
         items.add(_Item((it['product'] ?? 0) as int, '${it['product_name'] ?? it['name']}', '${it['unit'] ?? ''}',
-            qty: toNum(it['qty']), price: toNum(it['price'])));
+            qty: toNum(pk ? it['pack_qty'] : it['qty']), price: toNum(pk ? it['pack_price'] : it['price']))
+          ..packFromItem(it as Map));
       }
     } else {
       final def = priceTypes.where((p) => p['is_default'] == true).firstOrNull ?? priceTypes.firstOrNull;
@@ -230,13 +233,16 @@ class _SaleScreenState extends State<SaleScreen> {
   Future<void> _add(Map<String, dynamic>? p) async {
     if (p == null) return;
     final id = p['id'] as int;
-    final same = items.where((i) => i.product == id).firstOrNull;
+    final same = items.where((i) => i.product == id && i.pack == p['_pack']).firstOrNull;
     setState(() {
       if (same != null) {
         same.qtyC.text = _n(same.qty + 1);
       } else {
         final prices = (p['prices'] as Map?) ?? {};
-        items.add(_Item(id, '${p['name']}', t('${p['unit_display'] ?? ''}'), price: _priceFor(prices), prices: prices));
+        final it = _Item(id, '${p['name']}', t('${p['unit_display'] ?? ''}'), prices: prices)..packsFrom(p);
+        final base = _priceFor(prices);
+        if (base != null) it.priceC.text = _n(base * it.factor); // narx turidagi narx — asosiy birlik uchun
+        items.add(it);
       }
     });
     if (same == null) await _refreshHave();
@@ -256,7 +262,7 @@ class _SaleScreenState extends State<SaleScreen> {
   void _repriceAll() {
     for (final i in items) {
       final p = _priceFor(i.prices);
-      if (p != null) i.priceC.text = _n(p);
+      if (p != null) i.priceC.text = _n(p * i.factor);
     }
   }
 
@@ -285,7 +291,7 @@ class _SaleScreenState extends State<SaleScreen> {
       'price_type': priceType,
       'currency': currency,
       'discount': amountOut(parseAmount(discount.text), currency),
-      'items': [for (final i in items) {'product': i.product, 'qty': i.qty, 'price': i.price}],
+      'items': [for (final i in items) {'product': i.product, 'qty': i.qty, 'price': i.price, ...i.packJson(i.qty, i.price)}],
       if (sale == null) 'date': isoDate(DateTime.now()),
     };
     try {
@@ -549,7 +555,8 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   Widget _itemCard(int i, _Item it) {
-    final over = it.have != null && it.qty > it.have! + 1e-9;
+    final over = it.have != null && it.qty * it.factor > it.have! + 1e-9;
+    final have = it.have == null ? null : it.have! / it.factor; // upakovkada
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
@@ -576,7 +583,7 @@ class _SaleScreenState extends State<SaleScreen> {
                   enabled: !locked,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
-                  decoration: InputDecoration(labelText: t('Miqdor'), suffixText: it.unit, isDense: true),
+                  decoration: InputDecoration(labelText: t('Miqdor'), suffixText: it.unitOf(it.unit), isDense: true),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -593,12 +600,13 @@ class _SaleScreenState extends State<SaleScreen> {
               ),
               const SizedBox(width: 8),
             ]),
+            PackButton(line: it, baseUnit: it.unit, priceC: it.priceC, enabled: !locked, onChanged: () => setState(() {})),
             const SizedBox(height: 6),
             Row(children: [
               Expanded(
                 child: Text(
-                  draft && it.have != null
-                      ? (over ? t('Qoldiq {n} {u} — yetmaydi', {'n': qty(it.have), 'u': it.unit}) : t('qoldiq {n}', {'n': qty(it.have)}))
+                  draft && have != null
+                      ? (over ? t('Qoldiq {n} {u} — yetmaydi', {'n': qty(have), 'u': it.unitOf(it.unit)}) : t('qoldiq {n}', {'n': qty(have)}))
                       : '',
                   style: TextStyle(color: over ? C.red : C.muted, fontSize: 12, fontWeight: over ? FontWeight.w600 : FontWeight.w400),
                 ),

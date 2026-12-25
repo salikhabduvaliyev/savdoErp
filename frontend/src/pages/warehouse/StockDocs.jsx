@@ -354,7 +354,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
         rows={cfg.price ? [['Pozitsiyalar', lines.length], ['Jami', money(total, v.currency), true]] : [['Pozitsiyalar', lines.length], ['Jami miqdor', qty(lines.reduce((a, l) => a + Number(l.qty || 0), 0)), true]]}
       />
       {imp && (
-        <Modal dialog title={t('Import natijasi')} onClose={() => setImp(null)}>
+        <Modal noGuard dialog title={t('Import natijasi')} onClose={() => setImp(null)}>
           <p style={{ marginTop: 0 }}><b>{imp.name}</b></p>
           <p className="green">{t("Qo'shildi: {n} ta pozitsiya", { n: imp.added })}</p>
           {imp.errors.length > 0 && <>
@@ -539,7 +539,7 @@ function FillFromStock({ groupsMode, warehouse, all, lines, onClose, onAdd }) {
   const have = new Set(lines.map((l) => String(l.product)))
   const fresh = rows.filter((r) => !have.has(String(r.material)))
   return (
-    <Modal title={groupsMode ? t("Guruhlar bo'yicha qo'shish") : t("Ombordagi barcha tovarlarni qo'shish")} onClose={onClose} dialog>
+    <Modal noGuard title={groupsMode ? t("Guruhlar bo'yicha qo'shish") : t("Ombordagi barcha tovarlarni qo'shish")} onClose={onClose} dialog>
       {groupsMode && (
         <div className="fill-groups">
           <div className="fill-label" aria-hidden="true">{t('Tovar guruhlari')}</div>

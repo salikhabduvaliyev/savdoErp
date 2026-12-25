@@ -494,7 +494,7 @@ function MonthClose({ onOpenPayroll }) {
         </>}
       </section>
       {reopen !== null && (
-        <Modal title={tr('{m}: qayta ochish', { m: monthLabel(month.slice(0, 7)) })} onClose={() => setReopen(null)} dialog>
+        <Modal noGuard title={tr('{m}: qayta ochish', { m: monthLabel(month.slice(0, 7)) })} onClose={() => setReopen(null)} dialog>
           <label className="kpi-lbl">{tr('Sababi (tarixda qoladi)')}
             <textarea rows={3} value={reopen} onChange={(e) => setReopen(e.target.value)} autoFocus placeholder={tr('Masalan: tabel xato kiritilgan')} />
           </label>

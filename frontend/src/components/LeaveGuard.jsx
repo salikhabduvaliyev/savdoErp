@@ -151,7 +151,7 @@ if (typeof document !== 'undefined') {
  * guardedClose() — o'zgarish bo'lsa so'rab, keyin onClose'ni chaqiradi.
  * Konteyner ichidagi Yopish/Bekor/Orqaga tugmalari ham avtomatik himoyalanadi.
  */
-export function useLeaveGuard(onClose) {
+export function useLeaveGuard(onClose, off = false) {
   const ref = useRef(null)
   const closeRef = useRef(onClose)
   useEffect(() => { closeRef.current = onClose }, [onClose])
@@ -159,7 +159,7 @@ export function useLeaveGuard(onClose) {
 
   useEffect(() => {
     const el = ref.current
-    if (!el) return undefined
+    if (!el || off) return undefined // noGuard: ro'yxat, tanlash, xabar oynalari — so'ralmaydi
     g.el = el
     stack.push(g)
     const start = () => { if (g.base === null) g.base = snapshot(el) }
@@ -198,10 +198,10 @@ export function useLeaveGuard(onClose) {
       window.removeEventListener('erp:saved', onSaved)
       window.removeEventListener('erp:save-failed', onFailed)
     }
-  }, [g])
+  }, [g, off])
 
-  const guardedClose = async () => { if (await mayLeave(g)) closeRef.current?.() }
-  const isDirty = () => dirtyOf(g)
+  const guardedClose = async () => { if (off || await mayLeave(g)) closeRef.current?.() }
+  const isDirty = () => !off && dirtyOf(g)
   return [ref, guardedClose, isDirty]
 }
 

@@ -116,7 +116,7 @@ function OrdersMain() {
       )}
       {statesMgr && <OrderStatesManager onClose={() => { setStatesMgr(false); refresh() }} />}
       {fieldsMgr && (
-        <Modal title={t("Buyurtma: qo'shimcha maydonlar")} onClose={() => { setFieldsMgr(false); refresh() }} wide>
+        <Modal noGuard title={t("Buyurtma: qo'shimcha maydonlar")} onClose={() => { setFieldsMgr(false); refresh() }} wide>
           <CustomFieldsManager entity="order" />
           <p className="hint">{t("Masalan: Shartnoma summasi, Sotuv operatori, Ishlab chiqarish bo'limi (PVX/TERMO), Montaj komandasi, Chempion…")}</p>
         </Modal>

@@ -61,7 +61,7 @@ function GroupsManager({ onClose, onChanged, editable }) {
     </div>
   )
   return (
-    <Modal title={t('Guruhlar va holatlar')} onClose={onClose} wide>
+    <Modal noGuard title={t('Guruhlar va holatlar')} onClose={onClose} wide>
       <div className="grid-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
         {list('Guruhlar', groups.data, '/crm/groups/', 'group')}
         {list('Holatlar (voronka)', statuses.data, '/crm/statuses/', 'status')}
@@ -233,7 +233,7 @@ export default function CounterpartiesPage() {
       <div className="legend">{seeDebt && <span>{t('Manfiy (yashil) qarz — avans (ortiqcha to\'lov).')}</span>}<span>{t("Hujjatlarda ishlatilgan kontragentni o'chirib bo'lmaydi — nofaol qiling.")}</span></div>
       {manage && <GroupsManager editable={canEdit(user, 'counterparties.groups')} onClose={() => setManage(false)} onChanged={() => setStamp((s) => s + 1)} />}
       {fieldsMgr && (
-        <Modal title={t("Qo'shimcha maydonlar")} onClose={() => { setFieldsMgr(false); setStamp((s) => s + 1) }} wide>
+        <Modal noGuard title={t("Qo'shimcha maydonlar")} onClose={() => { setFieldsMgr(false); setStamp((s) => s + 1) }} wide>
           <CustomFieldsManager entity="counterparty" />
         </Modal>
       )}

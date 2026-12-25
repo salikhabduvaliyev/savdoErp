@@ -270,7 +270,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
       )}
 
       {imp && (
-        <Modal dialog title={t('Import natijasi')} onClose={() => setImp(null)}>
+        <Modal noGuard dialog title={t('Import natijasi')} onClose={() => setImp(null)}>
           <p style={{ marginTop: 0 }}><b>{imp.name}</b></p>
           <p className="green">{t("Qo'shildi: {n} ta pozitsiya", { n: imp.added })}</p>
           {imp.errors.length > 0 && <>

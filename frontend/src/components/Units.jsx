@@ -1,9 +1,11 @@
 // O'lchov birliklari (Sozlamalar → Ma'lumotnomalar) va tovar upakovkalari (MoySklad "Упаковки")
 import { t } from '../i18n'
-import { useFetch } from './ui'
 import { IconBtn } from './Icon'
 import Icon from './Icon'
 import { NumInput } from './Inputs'
+import api, { errorText } from '../api'
+import { toast, useFetch } from './ui'
+import { promptDialog } from './Confirm'
 
 const BUILTIN = [['pcs', 'dona'], ['m', 'm'], ['m2', 'm²'], ['kg', 'kg'], ['set', "to'plam"]]
 
@@ -20,30 +22,47 @@ export function UnitSelect({ value, onChange, disabled }) {
   return <select value={value} onChange={onChange} disabled={disabled}>{units.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
 }
 
-/** Tovar kartasi: upakovkalar ro'yxati — nomi (birliklardan tanlash yoki yozish), nechta asosiy birlik, shtrix-kod */
+/** Tovar kartasi → "Upakovka" yorlig'i (MoySklad "Упаковка"): nomi — o'lchov birliklaridan (＋ yangi birlik),
+ *  miqdori — nechta asosiy birlik, asosiy birlik, shtrix-kod */
 export function PacksEditor({ packs, onChange, unitName, disabled }) {
-  const units = useUnits()
+  const { data, reload } = useFetch('/warehouse/units/')
+  const names = data ? data.map((u) => u.name) : BUILTIN.map(([, l]) => t(l))
   const set = (i, patch) => onChange(packs.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+  const addUnit = async (i) => {
+    const name = (await promptDialog(t("Yangi o'lchov birligi nomi"), ''))?.trim()
+    if (!name) return
+    try {
+      if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) { await api.post('/warehouse/units/', { name }); reload() }
+      set(i, { name })
+    } catch (e) { toast(errorText(e), true) }
+  }
   return (
-    <div className="packs-editor">
-      {packs.length > 0 && (
-        <table className="t compact">
-          <thead><tr><th>{t('Upakovka')}</th><th className="num">{t('Nechta')} {unitName}</th><th>{t('Shtrix-kod')}</th>{!disabled && <th />}</tr></thead>
-          <tbody>
-            {packs.map((p, i) => (
-              <tr key={p.id || p.key}>
-                <td><input list="unit-names" value={p.name} onChange={(e) => set(i, { name: e.target.value })} disabled={disabled} placeholder={t('quti')} aria-label={t('Upakovka')} /></td>
-                <td className="num"><NumInput step="any" min="0" value={p.factor} onChange={(e) => set(i, { factor: e.target.value })} disabled={disabled} aria-label={t('Nechta')} /></td>
-                <td><input value={p.barcode || ''} onChange={(e) => set(i, { barcode: e.target.value })} disabled={disabled} aria-label={t('Shtrix-kod')} /></td>
-                {!disabled && <td><IconBtn icon="delete" danger title="O'chirish" onClick={() => onChange(packs.filter((_, j) => j !== i))} /></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <datalist id="unit-names">{units.map(([k, l]) => <option key={k} value={l} />)}</datalist>
-      {!disabled && <button type="button" className="link-btn" onClick={() => onChange([...packs, { key: Math.random(), name: '', factor: '', barcode: '' }])}>
-        <Icon name="plus" size={14} /> {t("Upakovka qo'shish")}</button>}
+    <div className="packs-editor card">
+      <table className="t">
+        <thead><tr><th>{t('Nomi')}</th><th className="num">{t('Miqdori')}</th><th>{t('Birlik')}</th><th>{t('Shtrix-kod')}</th>{!disabled && <th />}</tr></thead>
+        <tbody>
+          {packs.map((p, i) => (
+            <tr key={p.id || p.key}>
+              <td><div className="pack-name">
+                <select value={p.name} onChange={(e) => set(i, { name: e.target.value })} disabled={disabled} aria-label={t('Nomi')}
+                  className={p.name ? '' : 'invalid'}>
+                  <option value="">{t('— tanlang —')}</option>
+                  {[...names, ...(p.name && !names.includes(p.name) ? [p.name] : [])].filter((n) => n !== unitName || n === p.name)
+                    .map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                {!disabled && <IconBtn icon="plus" title={t("Yangi o'lchov birligi")} onClick={() => addUnit(i)} />}
+              </div></td>
+              <td className="num"><NumInput step="any" min="0" value={p.factor} onChange={(e) => set(i, { factor: e.target.value })} disabled={disabled} aria-label={t('Miqdori')} /></td>
+              <td className="muted">{unitName}</td>
+              <td><input value={p.barcode || ''} onChange={(e) => set(i, { barcode: e.target.value })} disabled={disabled} aria-label={t('Shtrix-kod')} /></td>
+              {!disabled && <td><IconBtn icon="delete" danger title="O'chirish" onClick={() => onChange(packs.filter((_, j) => j !== i))} /></td>}
+            </tr>
+          ))}
+          {!packs.length && <tr><td colSpan={5} className="muted small">{t("Upakovka yo'q")}</td></tr>}
+        </tbody>
+      </table>
+      {!disabled && <button type="button" className="btn small" onClick={() => onChange([...packs, { key: Math.random(), name: '', factor: '', barcode: '' }])}>
+        <Icon name="plus" size={14} /> {t('Upakovka')}</button>}
       <div className="hint">{t("Masalan: quti = 12 dona, hivich = 6 m. Hujjatlarda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi; qoldiq va tannarx asosiy birlikda yuritiladi.")}</div>
     </div>
   )

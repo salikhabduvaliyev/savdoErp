@@ -3,7 +3,7 @@
 // formadagi qiymatlar (input, textarea, select, tanlov maydonlari) eslab qolinadi; chiqishda
 // (Yopish/Bekor/Orqaga, Esc, brauzer orqaga, menyu havolasi, sahifani yopish) farq bo'lsa so'raladi:
 // Saqlash · Saqlamasdan chiqish · Qolish.
-import { createElement, useEffect, useRef, useState } from 'react'
+import { createElement, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { t } from '../i18n'
 
@@ -24,7 +24,9 @@ function snapshot(el) {
   return parts.length + '\u0001' + parts.join('\u0001')
 }
 
-const dirtyOf = (g) => g.base !== null && g.el.isConnected && snapshot(g.el) !== g.base
+const dirtyOf = (g) => (g.dirtyFn
+  ? !!g.el?.isConnected && g.dirtyFn()          // aniq holatli qoralama (useDraftGuard)
+  : g.base !== null && g.el.isConnected && snapshot(g.el) !== g.base)
 
 /** Formaning "Saqlash" tugmasi (asboblar paneli yoki forma oxiri) */
 const SAVE_RE = () => new RegExp('^\\s*(' + [t('Saqlash'), 'Saqlash', 'Сохранить'].join('|') + ')\\s*$', 'i')
@@ -115,6 +117,12 @@ function saveAndWait(g) {
 /** Chiqish mumkinmi? (kerak bo'lsa so'raydi va saqlaydi) */
 async function mayLeave(g) {
   if (!dirtyOf(g)) return true
+  if (g.saveFn) { // qoralama: saqlash funksiyasi bevosita chaqiriladi (bo'lim yopiq bo'lsa ham)
+    const ans = await ask(true, [])
+    if (ans === 'discard') { g.discardFn?.(); return true }
+    if (ans === 'save') { try { await g.saveFn(); return true } catch { return false } }
+    return false
+  }
   const btn = saveButton(g.el)
   const canSave = !!btn && !btn.disabled
   const ans = await ask(canSave, canSave ? [] : missingFields(g.el))
@@ -210,4 +218,19 @@ export function useLeaveGuard(onClose, off = false) {
 export function GuardBox({ as = 'div', onClose, children, ...rest }) {
   const [ref] = useLeaveGuard(onClose)
   return createElement(as, { ref, ...rest }, children)
+}
+
+/** Holatda saqlanadigan qoralama uchun himoya (masalan buyurtma smetasi): konteyner ichidagi
+ *  yorliqlar o'rtasida o'tish erkin, qoralama saqlanib turadi; sahifadan chiqishda so'raladi.
+ *  dirty — boolean, save — async (xato bo'lsa throw), discard — qoralamani tashlash. */
+export function useDraftGuard(dirty, save, discard) {
+  const [g] = useState(() => ({ el: null, base: null, saving: false }))
+  useEffect(() => { g.dirtyFn = () => dirty; g.saveFn = save; g.discardFn = discard })
+  // callback ref: konteyner keyinroq (yuklangandan so'ng) paydo bo'lsa ham ulanadi
+  return useCallback((el) => {
+    const i = stack.indexOf(g)
+    if (i >= 0) stack.splice(i, 1)
+    g.el = el
+    if (el) stack.push(g)
+  }, [g])
 }

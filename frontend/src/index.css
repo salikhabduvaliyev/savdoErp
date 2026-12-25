@@ -1575,15 +1575,22 @@ input.cell.bold { font-weight: 700; }
 @media (max-width: 760px) { .deadline-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .is-pulse, .is-pulse .deadline-heart { animation: none; } }
 /* tovar kartasi: upakovkalar (quti = 12 dona ...) */
-.packs-editor { display: grid; gap: 6px; min-width: 0; }
+.packs-editor { display: grid; gap: 10px; min-width: 0; }
 .packs-editor table.t { width: 100%; table-layout: fixed; }
-.packs-editor th { padding: 6px 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.packs-editor th:last-child:empty { width: 34px; }
-.packs-editor td { padding: 3px 4px; }
-.packs-editor input { width: 100%; height: 32px; }
-.packs-editor .link-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+.packs-editor th { padding: 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.packs-editor th:nth-child(1) { width: 34%; } .packs-editor th:nth-child(2) { width: 16%; } .packs-editor th:nth-child(3) { width: 16%; }
+.packs-editor th:last-child:empty { width: 42px; }
+.packs-editor td { padding: 4px 6px; }
+.packs-editor input, .packs-editor select { width: 100%; height: 34px; min-width: 0; }
+.packs-editor .pack-name { display: flex; gap: 4px; align-items: center; }
+.packs-editor .btn.small { justify-self: start; }
 /* hujjat qatori: birlik / upakovka tanlash */
 .positions-t select.pack-select { width: 100%; min-width: 64px; height: 30px; padding: 2px 4px; font-size: 13px; }
 
 /* Smeta: o'zgarish yo'q — "Hammasi saqlangan" belgisi (o'chirilgan tugma o'rniga) */
 .saved-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--green, #15803d); font-weight: 500; font-size: 14px; padding: 0 6px; white-space: nowrap; }
+
+/* Smeta qoralamasi: yangi qator va o'chiriladigan qator */
+.est-t tr.est-new td { background: var(--green-soft); }
+.est-t tr.est-removed td { opacity: .5; text-decoration: line-through; }
+.est-t tr.est-removed td:last-child { opacity: 1; text-decoration: none; }

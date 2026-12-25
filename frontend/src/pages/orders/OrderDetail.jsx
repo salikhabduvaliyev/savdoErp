@@ -6,7 +6,8 @@ import { confirmDialog } from '../../components/Confirm'
 import { Badge, Loading, Progress, Stat, toast, useFetch } from '../../components/ui'
 import { date, dateTime, money, qty } from '../../format'
 import PaymentForm from '../finance/TransactionForm'
-import Estimate from './Estimate'
+import Estimate, { emptyEstDraft, estDirty, saveEstimateDraft } from './Estimate'
+import { useDraftGuard } from '../../components/LeaveGuard'
 import { Positions } from '../../components/DocEditor'
 import OrderForm from './OrderForm'
 import { StateBadge, useOrderStates } from './OrderStates'
@@ -41,6 +42,9 @@ export default function OrderDetail() {
   const txs = useFetch(open.includes('payments') ? '/finance/transactions/' : null, { order: id, stamp })
   const jobs = useFetch(open.includes('tasks') ? '/production/jobs/' : null, { order: id, stamp })
   const files = useFetch(open.includes('files') ? `/orders/${id}/files/` : null, { stamp })
+  // smeta qoralamasi — ichki yorliqlar o'rtasida saqlanib turadi (MoySklad kabi), sahifadan chiqishda so'raladi
+  const [estDraft, setEstDraft] = useState(emptyEstDraft)
+  const guardRef = useDraftGuard(estDirty(estDraft), () => saveEstimateDraft(estDraft, setEstDraft), () => setEstDraft(emptyEstDraft()))
 
   if (!o) return <Loading error={error} />
   const refresh = () => { reload(); setStamp((s) => s + 1) }
@@ -86,7 +90,7 @@ export default function OrderDetail() {
   }
 
   return (
-    <>
+    <div ref={guardRef} style={{ display: 'contents' }}>
       <div className="page-head">
         <Link to="/orders" className="muted">{tr("← Buyurtmalar")}</Link>
         <h1>Buyurtma {o.number}</h1>
@@ -181,7 +185,7 @@ export default function OrderDetail() {
             : <div className="muted small">{tr("Omborda bo'sh qoldiq yo'q — hech narsa band qilinmadi")}</div>}
         </div>
       )}
-      {tab === 'estimate' && <Estimate key={stamp} order={o} onChanged={refresh} />}
+      {tab === 'estimate' && <Estimate key={stamp} order={o} onChanged={refresh} draft={estDraft} setDraft={setEstDraft} />}
       {tab === 'files' && <OrderFiles orderId={o.id} rights={rightsOf(user, 'orders.files')} onChanged={() => setStamp((s) => s + 1)} />}
 
       {tab === 'tasks' && (tasks.data || []).length > 0 && (() => {
@@ -274,7 +278,7 @@ export default function OrderDetail() {
           onSaved={() => { setPay(null); refresh() }}
         />
       )}
-    </>
+    </div>
   )
 }
 

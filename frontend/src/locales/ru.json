@@ -2603,7 +2603,12 @@
   "ishlatilmagan": "не используется",
   "Nomi o'zgartirilsa, shu birlikdagi barcha tovarlarda yangi nom ko'rinadi. Tovar upakovkalari (quti, pachka ...) — tovar kartasida.": "При переименовании новое название отобразится во всех товарах с этой единицей. Упаковки товара (коробка, пачка ...) — в карточке товара.",
   "Xarajat moddalari va o'lchov birliklari. Tovar guruhlari va narx turlari — \"Tovarlar\" bo'limida.": "Статьи расходов и единицы измерения. Группы товаров и типы цен — в разделе «Товары».",
-  "{n} qo'shildi va saqlandi": "{n} добавлен и сохранён",
   "Hammasi saqlangan": "Всё сохранено",
-  "Qo'shilgan va o'chirilgan qatorlar darhol saqlanadi": "Добавление и удаление строк сохраняются сразу"
+  "Qaytarish": "Вернуть",
+  "Bo'sh qolsa — narx sozlama bo'yicha saqlanganda qo'yiladi": "Если пусто — цена подставится по настройке при сохранении",
+  "O'zgarishlarni bekor qilish": "Отменить изменения",
+  "Miqdori": "Количество",
+  "Yangi o'lchov birligi": "Новая единица измерения",
+  "Yangi o'lchov birligi nomi": "Название новой единицы измерения",
+  "Upakovka yo'q": "Упаковок нет"
 }

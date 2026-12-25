@@ -160,8 +160,6 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
           <div className="row"><label>{t('Shtrix-kod')}</label><input value={v.barcode} onChange={set('barcode')} disabled={!editable} /></div>
           <hr />
           <div className="row"><label>{t("O'lchov birligi")}</label><UnitSelect value={v.unit} onChange={set('unit')} disabled={!editable} /></div>
-          {!isService && <div className="row"><label>{t('Upakovkalar')}</label>
-            <PacksEditor packs={packs} onChange={(x) => { setPacks(x); setDirty(true) }} disabled={!editable} unitName={unitName} /></div>}
           {!isService && <>
             <div className="row"><label>{t("Og'irlik, kg")}</label><NumInput step="any" min="0" value={cleanNum(v.weight)} onChange={set('weight')} disabled={!editable} /></div>
             <div className="row"><label>{t('Hajm, m³')}</label><NumInput step="any" min="0" value={cleanNum(v.volume)} onChange={set('volume')} disabled={!editable} /></div>
@@ -172,8 +170,8 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
 
         <div>
           <div className="seg-tabs">
-            {[['prices', t('Narxlar')], ...(isService ? [] : [['stock', t('Qoldiqlar')], ['history', t('Tarix')]].filter(([k]) => can(user, `products.${k}`)))].map(([k, l]) => (
-              <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)} disabled={k !== 'prices' && !id} title={k !== 'prices' && !id ? t('Avval saqlang') : undefined}>{l}</button>
+            {[['prices', t('Narxlar')], ...(isService ? [] : [['packs', `${t('Upakovka')} (${packs.length})`], ...[['stock', t('Qoldiqlar')], ['history', t('Tarix')]].filter(([k]) => can(user, `products.${k}`))])].map(([k, l]) => (
+              <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)} disabled={!['prices', 'packs'].includes(k) && !id} title={!['prices', 'packs'].includes(k) && !id ? t('Avval saqlang') : undefined}>{l}</button>
             ))}
           </div>
           {tab === 'prices' && (
@@ -201,6 +199,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
               {!priceTypes.length && <p className="muted">{t("Narx turlari yo'q — \"Narx turlari\" tabida qo'shing")}</p>}
             </div>
           )}
+          {tab === 'packs' && !isService && <PacksEditor packs={packs} onChange={(x) => { setPacks(x); setDirty(true) }} disabled={!editable} unitName={unitName} />}
           {tab === 'stock' && (
             <div className="table-wrap">
               {!stocks.data ? <Loading error={stocks.error} /> : (

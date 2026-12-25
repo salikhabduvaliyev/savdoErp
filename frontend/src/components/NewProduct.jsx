@@ -8,9 +8,9 @@ import { localizeError } from '../errors'
 import { t } from '../i18n'
 import { NumInput } from './Inputs'
 import Icon from './Icon'
+import { UnitSelect } from './Units'
 
 const TYPES = [['goods', 'Tovar (qayta sotish)'], ['product', 'Tayyor mahsulot'], ['raw', 'Xomashyo / material'], ['service', 'Xizmat']]
-const UNITS = [['pcs', 'dona'], ['m', 'm'], ['m2', 'm²'], ['kg', 'kg'], ['set', "to'plam"]]
 
 function Dialog({ initial, done }) {
   const base = baseCurrency()
@@ -56,7 +56,7 @@ function Dialog({ initial, done }) {
           <div className="field"><label>{t('Turi')}</label>
             <select value={v.type} onChange={(e) => set('type', e.target.value)}>{TYPES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></div>
           <div className="field"><label>{t('Birlik')}</label>
-            <select value={v.unit} onChange={(e) => set('unit', e.target.value)}>{UNITS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></div>
+            <UnitSelect value={v.unit} onChange={(e) => set('unit', e.target.value)} /></div>
           <div className="field"><label>{t('Artikul')}</label><input value={v.sku} onChange={(e) => set('sku', e.target.value)} /></div>
           <div className="field"><label>{t('Shtrix-kod')}</label><input value={v.barcode} onChange={(e) => set('barcode', e.target.value)} /></div>
           {groups.length > 0 && (

@@ -19,6 +19,7 @@ from apps.core.tenancy import current_branch_id
 
 from . import documents as D
 from .models import Material, Stock, StockDoc, StockDocItem, StockMove
+from .packs import PackLineMixin, pack_copy
 
 T = StockDoc.Type
 
@@ -29,7 +30,8 @@ def _err(e):
     return e
 
 
-class StockDocItemSerializer(serializers.ModelSerializer):
+class StockDocItemSerializer(PackLineMixin, serializers.ModelSerializer):
+    product_field = "material"
     material_name = serializers.CharField(source="material.name", read_only=True)
     material_code = serializers.CharField(source="material.sku", read_only=True)
     unit = serializers.CharField(source="material.get_unit_display", read_only=True)
@@ -37,11 +39,12 @@ class StockDocItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = StockDocItem
         fields = ["id", "material", "material_name", "material_code", "unit", "qty", "book_qty", "price",
-                  "discount_pct", "amount"]
+                  "discount_pct", "amount", "pack", "pack_name", "pack_factor", "pack_qty", "pack_price", "packs"]
         read_only_fields = ["amount", "book_qty"]
         extra_kwargs = {"price": {"required": False}}
 
     def validate(self, attrs):
+        attrs = self.validate_pack_fields(attrs)
         if attrs.get("qty") is not None and attrs["qty"] < 0:
             raise serializers.ValidationError({"qty": "Miqdor manfiy bo'lmaydi"})
         return attrs
@@ -198,7 +201,7 @@ class StockDocViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = StockDoc.objects.select_related("warehouse", "to_warehouse", "counterparty", "source", "sale", "created_by") \
-            .prefetch_related("items__material")
+            .prefetch_related("items__material__packs", "items__pack")
         p = self.request.query_params
         if p.get("type"):
             qs = qs.filter(type__in=p["type"].split(","))
@@ -363,7 +366,7 @@ class StockDocViewSet(viewsets.ModelViewSet):
                 q = it.qty - received.get(it.material_id, Decimal("0"))
                 if q > 0:
                     StockDocItem.objects.create(doc=doc, material=it.material, qty=q, price=it.price,
-                                                discount_pct=it.discount_pct, position=pos)
+                                                discount_pct=it.discount_pct, position=pos, **pack_copy(it, q))
         return Response(StockDocSerializer(doc).data, status=201)
 
     @action(detail=False, methods=["post"])
@@ -382,7 +385,7 @@ class StockDocViewSet(viewsets.ModelViewSet):
                                           created_by=request.user, note=f"Sotuv №{sale.number} bo'yicha qaytarish")
             for pos, it in enumerate(sale.items.filter(product__isnull=False)):
                 StockDocItem.objects.create(doc=doc, material=it.product, qty=it.qty, price=it.price,
-                                            discount_pct=it.discount_pct, position=pos)
+                                            discount_pct=it.discount_pct, position=pos, **pack_copy(it))
         return Response(StockDocSerializer(doc).data, status=201)
 
 

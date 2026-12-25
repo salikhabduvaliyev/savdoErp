@@ -1105,6 +1105,10 @@ table.t td:has(> .nowrap), .t .dt-cell { white-space: nowrap; }
 /* kartada pozitsiyaning har topshirig'i */
 .po-job + .po-job { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 /* Buyurtma: ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО, Чемпион, АЛДОХ) — asosiy blokda bir qatorda */
+/* buyurtma: ОЙНА, m² · Oyna ustalari · Montaj komandasi — bir qatorda, yuqoridagi ustunlar bilan tekis */
+.crew-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 36px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+@media (max-width: 1200px) { .crew-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .crew-row { grid-template-columns: minmax(0, 1fr); } }
 .kv-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 18px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .kv-row .doc-field { grid-template-columns: auto minmax(0, 1fr); }
 .kv-row .doc-field label { white-space: nowrap; }
@@ -1570,3 +1574,13 @@ input.cell.bold { font-weight: 700; }
 .is-soon .deadline-days { color: var(--amber); }
 @media (max-width: 760px) { .deadline-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .is-pulse, .is-pulse .deadline-heart { animation: none; } }
+/* tovar kartasi: upakovkalar (quti = 12 dona ...) */
+.packs-editor { display: grid; gap: 6px; min-width: 0; }
+.packs-editor table.t { width: 100%; table-layout: fixed; }
+.packs-editor th { padding: 6px 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.packs-editor th:last-child:empty { width: 34px; }
+.packs-editor td { padding: 3px 4px; }
+.packs-editor input { width: 100%; height: 32px; }
+.packs-editor .link-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+/* hujjat qatori: birlik / upakovka tanlash */
+.positions-t select.pack-select { width: 100%; min-width: 64px; height: 30px; padding: 2px 4px; font-size: 13px; }

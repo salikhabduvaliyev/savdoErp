@@ -17,6 +17,7 @@ from apps.core.models import SystemSettings
 from apps.core.paging import page_slice
 from apps.core.tenancy import current_branch_id
 from apps.core.money import MoneyBag
+from apps.warehouse.packs import pack_copy
 
 from .models import Estimate, EstimateMaterial, EstimateService, Order, OrderState, ensure_order_states
 from .serializers import (
@@ -90,7 +91,7 @@ def _copy_order(order, user):
     )
     for it in order.items.all():
         OrderItem.objects.create(order=new, product=it.product, name=it.name, unit=it.unit, qty=it.qty, price=it.price,
-                                 discount_pct=it.discount_pct, position=it.position)
+                                 discount_pct=it.discount_pct, position=it.position, **pack_copy(it))
     Estimate.objects.create(order=new, version=1)
     return new
 
@@ -132,7 +133,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         _delete_order(instance)
 
     def get_queryset(self):
-        qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product", "production_orders", "volumes__process")
+        qs = Order.objects.select_related("client", "state", "manager__employee", "operator__employee", "branch").prefetch_related("tasks__department", "items__product__packs", "items__pack", "production_orders", "volumes__process")
         # "profit" — alohida sahifa, buyurtmalar ro'yxati yopiq bo'lsa ham ochilishi mumkin
         if self.action != "profit" or self.request.user.can_view("orders"):
             qs = visible_orders(self.request.user, qs)

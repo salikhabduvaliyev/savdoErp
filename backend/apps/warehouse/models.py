@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from apps.core.models import TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.models import PackedLine, TimeStamped, currency_field, money_field, now_time, qty_field
 from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 from apps.production.models import Unit
@@ -60,6 +60,59 @@ class PriceType(TenantModel):
         return self.name
 
 
+BUILTIN_UNITS = {"pcs": "dona", "m": "m", "m2": "m²", "kg": "kg", "set": "to'plam"}
+_UNIT_CACHE = {}  # company_id -> (vaqt, {kod: nom}); boshqa jarayonlarda 30 soniyada yangilanadi
+
+
+class UnitDef(TenantModel):
+    """O'lchov birligi (Sozlamalar → Ma'lumotnomalar): dona, m, m², kg, to'plam + kompaniya qo'shganlari (litr, rulon ...).
+    Tovarda `unit` — shu kod; standart birliklar nomini ham o'zgartirish mumkin."""
+
+    code = models.CharField(max_length=8)
+    name = models.CharField(max_length=20)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["company", "code"], name="uniq_unit_code")]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        _UNIT_CACHE.pop(self.company_id, None)
+
+    def delete(self, *args, **kwargs):
+        _UNIT_CACHE.pop(self.company_id, None)
+        return super().delete(*args, **kwargs)
+
+
+def ensure_units():
+    """Standart birliklar ma'lumotnomada bo'lsin (birinchi ochilganda)."""
+    have = set(UnitDef.objects.values_list("code", flat=True))
+    for pos, (code, name) in enumerate(BUILTIN_UNITS.items()):
+        if code not in have:
+            UnitDef.objects.create(code=code, name=name, position=pos)
+
+
+def unit_names():
+    """{kod: nom} joriy kompaniya uchun (standartlar + ma'lumotnoma)."""
+    import time
+
+    from apps.core.tenancy import current_company_id
+
+    cid = current_company_id()
+    hit = _UNIT_CACHE.get(cid)
+    if hit and time.monotonic() - hit[0] < 30:
+        return hit[1]
+    names = dict(BUILTIN_UNITS)
+    if cid is not None:
+        names.update(dict(UnitDef.objects.values_list("code", "name")))
+    _UNIT_CACHE[cid] = (time.monotonic(), names)
+    return names
+
+
 def next_product_code():
     """Keyingi raqamli kod (5 xonali): mavjud raqamli kodlarning eng kattasi + 1."""
     mx = 0
@@ -88,7 +141,7 @@ class Material(TenantModel, TimeStamped):
     barcode = models.CharField("Shtrix-kod", max_length=64, blank=True)
     group = models.ForeignKey(MaterialGroup, null=True, blank=True, on_delete=models.SET_NULL)
     supplier = models.ForeignKey("crm.Counterparty", null=True, blank=True, on_delete=models.SET_NULL, related_name="supplied_products")
-    unit = models.CharField(max_length=8, choices=Unit.choices, default=Unit.PCS)
+    unit = models.CharField(max_length=8, default=Unit.PCS, help_text="O'lchov birligi kodi (UnitDef)")
     currency = currency_field(help_text="Tannarx (xarid) valyutasi")
     purchase_price = money_field(max_digits=18, decimal_places=4, help_text="Oxirgi/rejalashtirilgan xarid narxi")
     min_price = money_field(help_text="Minimal sotuv narxi (shu narxdan arzon sotib bo'lmaydi)")
@@ -120,6 +173,9 @@ class Material(TenantModel, TimeStamped):
                 freeze_service_cost(self, old["purchase_price"], old["currency"])
         super().save(*args, **kwargs)
 
+    def get_unit_display(self):
+        return unit_names().get(self.unit, self.unit)
+
     @property
     def is_stocked(self):
         return self.type != self.Type.SERVICE
@@ -138,6 +194,23 @@ class ProductPrice(TenantModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["product", "price_type"], name="uniq_product_price")]
+
+
+class ProductPack(TenantModel):
+    """Upakovka (MoySklad "Упаковки"): bitta upakovkada nechta asosiy birlik. Masalan, quti = 12 dona, hivich = 6 m.
+    Hujjat qatorida upakovka tanlansa miqdor va narx shu upakovkada kiritiladi; qoldiq asosiy birlikda qoladi."""
+
+    product = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="packs")
+    name = models.CharField(max_length=30, help_text="Upakovka nomi: quti, pachka, hivich ...")
+    factor = models.DecimalField(max_digits=14, decimal_places=4, help_text="Bitta upakovkada nechta asosiy birlik")
+    barcode = models.CharField("Shtrix-kod", max_length=64, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return f"{self.name} ({self.factor:g})"
 
 
 class Stock(TenantModel):
@@ -292,7 +365,7 @@ class StockDoc(TenantModel, TimeStamped):
         return sum((i.amount for i in self.items.all()), Decimal("0"))
 
 
-class StockDocItem(TenantModel):
+class StockDocItem(TenantModel, PackedLine):
     doc = models.ForeignKey(StockDoc, on_delete=models.CASCADE, related_name="items")
     material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="doc_items")
     qty = qty_field(help_text="Inventarizatsiyada — haqiqiy (sanalgan) miqdor")
@@ -306,8 +379,10 @@ class StockDocItem(TenantModel):
         ordering = ["position", "id"]
 
     def save(self, *args, **kwargs):
-        q = Decimal(self.qty)
+        if self.doc.type == StockDoc.Type.INVENTORY:
+            self.pack = None  # inventarizatsiya — faqat asosiy birlikda (hisobdagi qoldiq bilan solishtiriladi)
+        gross = self.apply_pack(self.material_id)
         if self.doc.type == StockDoc.Type.INVENTORY and self.book_qty is not None:
-            q = Decimal(self.qty) - Decimal(self.book_qty)  # farq summasi
-        self.amount = (q * Decimal(self.price) * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            gross = (Decimal(self.qty) - Decimal(self.book_qty)) * Decimal(self.price)  # farq summasi
+        self.amount = (gross * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)

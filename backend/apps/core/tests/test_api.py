@@ -230,6 +230,78 @@ class StockDocTests(TestCase):
         self.assertIn(r.status_code, (200, 201), r.content)
         return r.json()
 
+    def test_product_packs_in_documents(self):
+        """Upakovka (MoySklad): quti = 12 dona. Kirim qutida, sotuv donada va qutida; qoldiq va tannarx asosiy birlikda."""
+        with tenant_context(self.c):
+            prod = Material.objects.create(name="Shurup", type="goods", unit="pcs", currency="UZS")
+            other = Material.objects.create(name="Boshqa", type="goods", unit="pcs", currency="UZS")
+        set_context(None, None)
+        r = self.api.patch(f"/api/warehouse/products/{prod.id}/", {"packs": [{"name": "quti", "factor": "12", "barcode": "478"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        box = r.json()["packs"][0]
+        self.assertEqual((box["name"], D(box["factor"])), ("quti", D("12")))
+        # noto'g'ri koeffitsiyent va takror nom — rad
+        self.assertEqual(self.api.patch(f"/api/warehouse/products/{prod.id}/", {"packs": [{"name": "x", "factor": "0"}]}, format="json").status_code, 400)
+        # upakovka shtrix-kodi bo'yicha qidiruv
+        found = self.api.get("/api/warehouse/products/", {"search": "478"}).json()
+        self.assertEqual([p["id"] for p in (found["results"] if isinstance(found, dict) else found)], [prod.id])
+        # kirim: 2 quti × 120 000 → 24 dona × 10 000
+        d = self.doc("enter", [{"material": prod.id, "pack": box["id"], "pack_qty": "2", "pack_price": "120000"}], posted=True)
+        it = d["items"][0]
+        self.assertEqual((D(it["qty"]), D(it["price"]), D(it["amount"]), it["pack_name"]), (D("24"), D("10000"), D("240000"), "quti"))
+        self.assertEqual([p["name"] for p in it["packs"]], ["quti"])
+        with tenant_context(self.c):
+            from apps.warehouse.models import Stock
+
+            s = Stock.objects.get(material=prod, warehouse=self.w1)
+            self.assertEqual((s.qty, s.avg_cost), (D("24"), D("10000")))
+        set_context(None, None)
+        # boshqa tovarning upakovkasi — rad
+        r = self.api.post("/api/warehouse/docs/?type=enter", {"type": "enter", "warehouse": self.w1.id, "currency": "UZS", "date": str(T),
+                          "items": [{"material": other.id, "pack": box["id"], "pack_qty": "1", "pack_price": "1"}]}, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        # sotuv: 1 quti × 100 000 (3 ga bo'linmaydigan narx ham aniq) + 5 dona × 9 000
+        s = self.api.post("/api/sales/", {"client": self.cli.id, "warehouse": self.w1.id, "currency": "UZS", "items": [
+            {"product": prod.id, "pack": box["id"], "pack_qty": "1", "pack_price": "100000"},
+            {"product": prod.id, "qty": "5", "price": "9000"}]}, format="json")
+        self.assertEqual(s.status_code, 201, s.content)
+        s = s.json()
+        self.assertEqual([D(i["amount"]) for i in s["items"]], [D("100000"), D("45000")])
+        self.assertEqual((D(s["items"][0]["qty"]), D(s["items"][0]["pack_qty"])), (D("12"), D("1")))
+        self.api.post(f"/api/sales/{s['id']}/complete/")
+        with tenant_context(self.c):
+            self.assertEqual(Stock.objects.get(material=prod, warehouse=self.w1).qty, D("7"))
+            # sotuv tannarxi asosiy birlikda: 17 × 10 000
+            self.assertEqual(sum(i.cost_amount for i in Sale.objects.get(pk=s["id"]).items.all()), D("170000"))
+        set_context(None, None)
+        # sotuvdan qaytarish — upakovka ko'chadi
+        ret = self.api.post("/api/warehouse/docs/from_sale/?type=sales_return", {"sale": s["id"]}, format="json").json()
+        self.assertEqual([(i["pack_name"], i["pack_qty"] and D(i["pack_qty"]), D(i["qty"])) for i in ret["items"]],
+                         [("quti", D("1"), D("12")), (None, None, D("5"))])
+        # upakovka o'chirilsa — hujjat qatori asosiy birlikda qoladi
+        self.api.patch(f"/api/warehouse/products/{prod.id}/", {"packs": []}, format="json")
+        it = self.api.get(f"/api/warehouse/docs/{d['id']}/?type=enter").json()["items"][0]
+        self.assertEqual((it["pack"], D(it["qty"]), D(it["amount"])), (None, D("24"), D("240000")))
+
+    def test_units_catalog(self):
+        """O'lchov birliklari: standartlar ro'yxatda, yangisi qo'shiladi va tovarda ishlatiladi, nomi o'zgarsa tovar ham yangi nomda."""
+        units = self.api.get("/api/warehouse/units/").json()
+        self.assertEqual([u["code"] for u in units], ["pcs", "m", "m2", "kg", "set"])
+        r = self.api.post("/api/warehouse/units/", {"name": "litr"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        code = r.json()["code"]
+        self.assertEqual(self.api.post("/api/warehouse/units/", {"name": "Litr"}, format="json").status_code, 400)
+        p = self.api.post("/api/warehouse/products/", {"name": "Kley", "type": "goods", "unit": code, "currency": "UZS"}, format="json")
+        self.assertEqual(p.status_code, 201, p.content)
+        self.assertEqual(p.json()["unit_display"], "litr")
+        self.assertEqual(self.api.post("/api/warehouse/products/", {"name": "X", "unit": "yoq", "currency": "UZS"}, format="json").status_code, 400)
+        uid = r.json()["id"]
+        self.api.patch(f"/api/warehouse/units/{uid}/", {"name": "l"}, format="json")
+        self.assertEqual(self.api.get(f"/api/warehouse/products/{p.json()['id']}/").json()["unit_display"], "l")
+        # ishlatilgan birlik o'chmaydi
+        self.assertEqual(self.api.delete(f"/api/warehouse/units/{uid}/").status_code, 400)
+        self.assertEqual(next(u for u in self.api.get("/api/warehouse/units/").json() if u["id"] == uid)["used"], 1)
+
     def test_response_shows_real_posted_state(self):
         """Yaratish va qoralamani o'tkazish javobida "posted" — haqiqiy holat (mobil ilova xabari shunga qaraydi)."""
         d = self.doc("enter", [{"material": self.m.id, "qty": "3", "price": "100"}], posted=True)

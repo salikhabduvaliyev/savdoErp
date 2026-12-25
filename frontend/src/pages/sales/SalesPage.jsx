@@ -16,6 +16,7 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions, ReportCurrencySwitch } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput, DateTimeInput } from '../../components/Inputs'
+import { packShown } from '../../components/Units'
 
 const STATUSES = [['draft', tr("Qoralama")], ['completed', tr("Yakunlangan")], ['cancelled', tr("Bekor qilingan")]]
 const cur = curLabel
@@ -132,7 +133,7 @@ function SaleCard({ id, onClose, onChanged }) {
           [tr('Nusxa (yangi sotuv)'), async () => {
             try {
               const { data } = await api.post('/sales/', { client: s.client, warehouse: s.warehouse, currency: s.currency, price_type: s.price_type,
-                items: s.items.filter((i) => !i.order).map((i) => ({ product: i.product, name: i.name, qty: i.qty, price: i.price, discount_pct: i.discount_pct })) })
+                items: s.items.filter((i) => !i.order).map((i) => ({ product: i.product, name: i.name, qty: i.qty, price: i.price, discount_pct: i.discount_pct, pack: i.pack, pack_qty: i.pack_qty, pack_price: i.pack_price })) })
               toast(tr('Nusxa yaratildi: №{n}', { n: data.number })); onChanged(); navigate(`/sales?open=${data.id}`)
             } catch (e) { toast(errorText(e), true) }
           }, !canCreate(user, 'sales')],
@@ -174,7 +175,7 @@ function SaleCard({ id, onClose, onChanged }) {
                 <thead><tr><th style={{ width: 36 }}>№</th><th>{tr('Tovar / xizmat')}</th><th className="num">{tr('Miqdor')}</th><th className="num">{tr('Narx')}</th><th className="num">{tr('Chegirma')}</th><th className="num">{tr('Summa')}</th>
                   {posted && can(user, 'sales.profit') && <th className="num">{tr('Tannarx')}</th>}</tr></thead>
                 <tbody>
-                  {s.items.map((i, n) => (
+                  {s.items.map(packShown).map((i, n) => (
                     <tr key={i.id}>
                       <td className="muted">{n + 1}</td>
                       <td>{i.name}{i.order && <span className="small muted"> {tr('(buyurtma)')}</span>}</td>

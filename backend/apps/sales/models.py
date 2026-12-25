@@ -11,7 +11,7 @@ from django.db import models
 from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
-from apps.core.models import TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.models import PackedLine, TimeStamped, currency_field, money_field, now_time, qty_field
 from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
@@ -97,7 +97,7 @@ class Sale(TenantModel, TimeStamped):
         return sum(sale_line_costs(self).values(), ZERO)
 
 
-class SaleItem(TenantModel):
+class SaleItem(TenantModel, PackedLine):
     sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey("warehouse.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="sale_items")
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.PROTECT, related_name="sale_items")
@@ -117,7 +117,7 @@ class SaleItem(TenantModel):
         ordering = ["position", "id"]
 
     def save(self, *args, **kwargs):
-        gross = Decimal(self.qty) * Decimal(self.price)
+        gross = self.apply_pack(self.product_id)
         self.amount = (gross * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if not self.name:
             self.name = self.product.name if self.product_id else (f"Buyurtma №{self.order.number}" if self.order_id else "—")

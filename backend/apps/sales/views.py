@@ -55,7 +55,7 @@ class SaleViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = with_totals(Sale.objects.select_related("client", "branch", "warehouse", "seller__employee", "order", "price_type")
-                         .prefetch_related("items__product", "items__order"))
+                         .prefetch_related("items__product__packs", "items__pack", "items__order"))
         return visible_sales(self.request.user, qs)
 
     def list(self, request, *args, **kwargs):

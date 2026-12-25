@@ -43,13 +43,16 @@ export function employeeIds(value) {
   return [...new Set(raw.filter((x) => x !== null && x !== undefined && x !== '').map(Number).filter((x) => Number.isInteger(x) && x > 0))]
 }
 
-/** Tarif haqi: jami kv × tarif = umumiy summa → komandaga teng (buyurtma sotilganda oylikka yoziladi) */
-export function CrewPay({ field, value, kv, sold }) {
+/** Tarif haqi: kv (jami yoki tarifdagi kv maydoni) × tarif = umumiy summa → komandaga teng (buyurtma sotilganda oylikka yoziladi) */
+export function CrewPay({ field, value, kv: totalKv, sold, extra, fields }) {
   const tariffs = useFetch('/core/field-tariffs/')
   const n = employeeIds(value).length
   if (!tariffs.data || !n) return null
   const tf = (tariffs.data.results || tariffs.data).find((x) => x.field === field.id)
   if (!tf?.is_active || !(Number(tf.rate) > 0)) return <div className="small amber">{t("Tarif kiritilmagan — haq hisoblanmaydi (Sozlamalar → Tariflar)")}</div>
+  // tarif o'z kv maydoni bo'yicha bo'lsa (Oyna ustalari — ОЙНА, m²), kv shu maydondan; aks holda jami kv
+  const base = tf.kv_field && (fields || []).find((f) => f.id === tf.kv_field)
+  const kv = base ? Number(String(extra?.[base.key] ?? '').replace(/\s/g, '').replace(',', '.')) || 0 : totalKv
   if (!(Number(kv) > 0)) return <div className="small amber">{t("kv kiritilmagan — haq hisoblanmaydi")}</div>
   if (sold) return null // yozilgan haq — Smeta, D blokda
   const total = Number(kv) * Number(tf.rate)

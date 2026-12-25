@@ -106,9 +106,9 @@ def _boss_extras(date_from, date_to, account_ids, facts, pd=None):
             g["profit"].add(amount - costs[i.id], sale.currency)
     for k, g in agg.items():
         g["base"] = _base_sum(g["revenue"].as_dict(), base)
-    from apps.production.models import Unit
+    from apps.warehouse.models import unit_names
 
-    units = dict(Unit.choices)
+    units = unit_names()
     top_products = [
         {"product": k, "name": names[k][0], "code": names[k][1], "unit": units.get(names[k][2], names[k][2]),
          "qty": str(q2(g["qty"])), "revenue": g["revenue"].as_dict(), "profit": g["profit"].as_dict()}

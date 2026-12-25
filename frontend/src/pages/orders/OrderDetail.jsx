@@ -17,6 +17,7 @@ import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 import { CrewPay, employeeIds, EmployeeNames, useCustomFields } from '../../components/CustomFields'
 import { SearchSelect, DropMenu } from '../../components/Controls'
+import { packShown } from '../../components/Units'
 
 const TAB_KEYS = ['items', 'estimate', 'tasks', 'payments', 'materials', 'files']
 
@@ -159,7 +160,7 @@ export default function OrderDetail() {
               {other.map((f) => <span key={f.id} className="stage-chip">{f.name}: <b>{f.type === 'number' ? qty(o.extra[f.key]) : f.type === 'employees' ? <EmployeeNames ids={o.extra[f.key]} /> : String(o.extra[f.key])}</b></span>)}
             </div>}
             {other.filter((f) => f.type === 'employees' && employeeIds(o.extra[f.key]).length).map((f) => (
-              <div key={f.id} style={{ marginBottom: 8 }}><CrewPay field={f} value={o.extra[f.key]} kv={o.kv?.total} sold={o.is_sold} /></div>
+              <div key={f.id} style={{ marginBottom: 8 }}><CrewPay field={f} value={o.extra[f.key]} kv={o.kv?.total} sold={o.is_sold} extra={o.extra} fields={cfields} /></div>
             ))}
             {kv.length > 0 && <div className="stage-flow">
               {kv.map(([f, q]) => <span key={f.id} className={'stage-chip' + (q > 0 ? ' current' : '')} title={f.in_total === false ? tr("Jami kv'ga qo'shilmaydi") : undefined}><b>{f.name}</b> = {qty(q)} m²{f.in_total === false && <span className="small muted"> ({tr('alohida')})</span>}</span>)}
@@ -170,7 +171,7 @@ export default function OrderDetail() {
       })()}
       {tab === 'items' && (o.items?.length ? (
         <Positions readOnly showStock={false} currency={o.currency} setLines={() => {}}
-          lines={o.items.map((i) => ({ key: i.id, product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: i.qty, price: i.price, discount_pct: i.discount_pct }))} />
+          lines={o.items.map(packShown).map((i) => ({ key: i.id, product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: i.qty, price: i.price, discount_pct: i.discount_pct }))} />
       ) : <div className="card empty">{tr("Pozitsiyalar yo'q — buyurtma umumiy summa bilan kiritilgan.")} {canEdit(user, 'orders') && canEdit(user, 'orders.items') && <button className="link-btn" onClick={() => setEdit(true)}>{tr("Pozitsiya qo'shish")}</button>}</div>)}
       {tab === 'items' && o.reserve && (
         <div className="card" style={{ marginTop: 12 }}>

@@ -11,6 +11,7 @@ import { SearchSelect } from '../../components/Controls'
 import { NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
+import { packLine, packPayload } from '../../components/Units'
 import { useFieldConfig } from '../../components/FieldConfig'
 
 const cur = curLabel
@@ -31,8 +32,9 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
   }))
   const orderLines = (sale?.items || []).filter((i) => i.order)
   const [lines, setLines] = useState(() => (order ? order.items : (sale?.items || []).filter((i) => !i.order)).map((i) => ({
-    key: newKey(), product: i.product, name: i.name, code: '', unit: i.unit, qty: cleanNum(i.qty), price: cleanNum(i.price),
+    key: newKey(), product: i.product, name: i.name, code: '', unit: i.unit, baseUnit: i.unit, qty: cleanNum(i.qty), price: cleanNum(i.price),
     discount_pct: cleanNum(i.discount_pct), stock: null,
+    ...packLine(i), ...(i.pack ? { qty: cleanNum(i.pack_qty), price: cleanNum(i.pack_price) } : {}),
   })))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -128,6 +130,7 @@ export default function SaleForm({ sale, order, onClose, onSaved }) {
     setError(null)
     const items = lines.filter((l) => l.product || l.name?.trim()).map((l) => ({
       product: l.product || null, name: l.name, qty: l.qty, price: l.price || 0, discount_pct: l.discount_pct || 0, no_stock: !!l.no_stock,
+      ...packPayload(l),
     }))
     const payload = { ...v, warehouse: v.warehouse || null, price_type: v.price_type || null, items }
     try {

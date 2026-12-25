@@ -2591,5 +2591,16 @@
   "Buyurtmaning \"Xodimlar\" turidagi maydonlari (masalan, Montaj komandasi) uchun tarif. Buyurtma sotilganda umumiy summa (kv × tarif) maydondagi xodimlarga teng taqsimlanib oylikka yoziladi (Oylik vedomost) va buyurtma tannarxining D blokiga tushadi. Tarif birinchi marta kiritilganda joriy va o'tgan oyda sotilgan buyurtmalar ham hisoblanadi; keyingi o'zgarish faqat yangi sotuvlarga ta'sir qiladi. Yangi maydon: Maydonlar → turi \"Xodimlar\".": "Тариф для полей заказа типа «Сотрудники» (например, бригада монтажа). При продаже заказа общая сумма (м² × тариф) делится поровну между сотрудниками поля, попадает в зарплатную ведомость и в блок D себестоимости. При первом вводе тарифа рассчитываются и заказы, проданные в текущем и прошлом месяце; дальнейшие изменения действуют только на новые продажи. Новое поле: Поля → тип «Сотрудники».",
   "Qaysi kv bo'yicha": "По какой площади",
   "Jami kv": "Общая площадь",
-  "«Qaysi kv bo'yicha»: Montaj komandasi — jami kv (ОЙНА kirmaydi); Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.": "«По какой площади»: монтажная бригада — общая площадь (ОЙНА не входит); стекольщики — площадь ОЙНА. Поле необязательное: если сотрудники не выбраны, оплата не начисляется."
+  "«Qaysi kv bo'yicha»: Montaj komandasi — jami kv (ОЙНА kirmaydi); Oyna ustalari — ОЙНА kv. Maydon ixtiyoriy: xodim tanlanmasa, haqi yozilmaydi.": "«По какой площади»: монтажная бригада — общая площадь (ОЙНА не входит); стекольщики — площадь ОЙНА. Поле необязательное: если сотрудники не выбраны, оплата не начисляется.",
+  "Upakovka": "Упаковка",
+  "Upakovkalar": "Упаковки",
+  "Nechta": "Сколько",
+  "quti": "коробка",
+  "Upakovka qo'shish": "Добавить упаковку",
+  "Masalan: quti = 12 dona, hivich = 6 m. Hujjatlarda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi; qoldiq va tannarx asosiy birlikda yuritiladi.": "Например: коробка = 12 шт, хлыст = 6 м. Если в строке документа выбрана упаковка, количество и цена вводятся в упаковке; остаток и себестоимость ведутся в базовой единице.",
+  "O'lchov birliklari": "Единицы измерения",
+  "{n} ta tovarda": "в {n} товарах",
+  "ishlatilmagan": "не используется",
+  "Nomi o'zgartirilsa, shu birlikdagi barcha tovarlarda yangi nom ko'rinadi. Tovar upakovkalari (quti, pachka ...) — tovar kartasida.": "При переименовании новое название отобразится во всех товарах с этой единицей. Упаковки товара (коробка, пачка ...) — в карточке товара.",
+  "Xarajat moddalari va o'lchov birliklari. Tovar guruhlari va narx turlari — \"Tovarlar\" bo'limida.": "Статьи расходов и единицы измерения. Группы товаров и типы цен — в разделе «Товары»."
 }

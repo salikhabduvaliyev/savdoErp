@@ -53,8 +53,7 @@ class ProductTable(Table):
                  ("service", "Xizmat", "Хизмат", "Услуга")]),
             Col("group", "Guruh", aliases=("Гуруҳ", "Группа", "Группы")),
             Col("unit", "Birlik", "choice", ("Бирлик", "Единица измерения", "Ед. изм.", "Ед.изм.", "O'lchov", "O'lchov birligi", "Ўлчов", "Ўлчов бирлиги"),
-                [("pcs", "dona", "дона", "шт", "шт.", "штук"), ("m", "m", "м", "metr", "метр"), ("m2", "m²", "м²", "м2", "kv", "кв", "kv.m", "кв.м"),
-                 ("kg", "kg", "кг"), ("set", "to'plam", "тўплам", "komplekt", "комплект", "компл")]),
+                self._units()),
             Col("purchase_price", "Xarid narxi", "num", ("Харид нархи", "Kirim narxi", "Кирим нархи", "Закупочная цена", "Цена закупки")),
             Col("currency", "Valyuta", "choice", ("Валюта", "Xarid valyutasi"), currencies),
             *prices,
@@ -68,6 +67,21 @@ class ProductTable(Table):
             Col("is_active", "Faol", "bool", ("Фаол", "Активен")),
             Col("stock", "Qoldiq", "num", ("Қолдиқ", "Остаток"), info=True),
         ]
+
+    @staticmethod
+    def _units():
+        """Standart birliklar (sinonimlari bilan) + Sozlamalardagi o'lchov birliklari (litr, rulon ...)."""
+        from .models import UnitDef
+
+        base = {"pcs": ("dona", "дона", "шт", "шт.", "штук"), "m": ("m", "м", "metr", "метр"),
+                "m2": ("m²", "м²", "м2", "kv", "кв", "kv.m", "кв.м"), "kg": ("kg", "кг"),
+                "set": ("to'plam", "тўплам", "komplekt", "комплект", "компл")}
+        out = {k: list(v) for k, v in base.items()}
+        for code, name in UnitDef.objects.values_list("code", "name"):
+            out.setdefault(code, [])
+            if name not in out[code]:
+                out[code].insert(0, name)  # birinchisi — eksportdagi nom
+        return [(k, *v) for k, v in out.items()]
 
     def values(self, o):
         v = {k: getattr(o, k) for k in ("code", "sku", "barcode", "name", "type", "unit", "purchase_price", "currency", "min_price",

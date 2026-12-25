@@ -16,6 +16,7 @@ import { confirmDialog } from '../../components/Confirm'
 import { DateInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
+import { packLine, packPayload } from '../../components/Units'
 
 /* Hujjat turlari sozlamasi */
 export const DOC_TYPES = {
@@ -69,8 +70,9 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
       currency: d.currency, posted: d.posted, plan_date: d.plan_date || '', note: d.note || '',
     })
     setLines((d.items || []).map((i) => ({
-      key: newKey(), product: i.material, name: i.material_name, code: i.material_code || '', unit: i.unit,
+      key: newKey(), product: i.material, name: i.material_name, code: i.material_code || '', unit: i.unit, baseUnit: i.unit,
       qty: cleanNum(i.qty), price: cleanNum(i.price), discount_pct: cleanNum(i.discount_pct), stock: null, book: i.book_qty,
+      ...packLine(i), ...(i.pack ? { qty: cleanNum(i.pack_qty), price: cleanNum(i.pack_price) } : {}),
     })))
     setDirty(false)
   }
@@ -138,6 +140,7 @@ export function StockDocForm({ type: type0, id: id0, fromId, onClose, onSaved, o
     setError(null)
     const items = lines.filter((l) => l.product).map((l) => ({
       material: l.product, qty: l.qty || 0, ...(cfg.price ? { price: l.price || 0, discount_pct: l.discount_pct || 0 } : {}),
+      ...(cfg.inventory ? {} : packPayload(l)),
     }))
     const payload = {
       type, ...v, ...extra, items, warehouse: v.warehouse || null, to_warehouse: v.to_warehouse || null,

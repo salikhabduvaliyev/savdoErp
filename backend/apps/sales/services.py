@@ -7,6 +7,7 @@ from django.utils import timezone
 from apps.core.models import Branch, SystemSettings
 from apps.core.money import convert
 from apps.core.tenancy import current_branch_id
+from apps.warehouse.packs import pack_copy
 
 from .models import Sale, SaleItem
 
@@ -91,7 +92,7 @@ def sale_from_order(order, user):
         # MoySklad: buyurtma pozitsiyalari jo'natishga ko'chadi; tovarlar ombordan chiqim qilinadi
         for pos, it in enumerate(items):
             SaleItem.objects.create(sale=sale, order=order, product=it.product, name=it.name, unit=it.unit,
-                                    qty=it.qty, price=it.price, discount_pct=it.discount_pct, position=pos)
+                                    qty=it.qty, price=it.price, discount_pct=it.discount_pct, position=pos, **pack_copy(it))
         # sotuv jami — buyurtma (shartnoma) summasi: farqi xizmat qatori yoki chegirma
         diff = order.amount - sum((i.amount for i in items), ZERO)
         if diff > 0:

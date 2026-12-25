@@ -27,6 +27,34 @@ def qty_field(**kwargs):
     return models.DecimalField(**kwargs)
 
 
+class PackedLine(models.Model):
+    """Hujjat qatori upakovkada (MoySklad "Упаковка"): quti, hivich, pachka ...
+
+    `qty` va `price` doim tovarning ASOSIY birligida (qoldiq, tannarx, rezerv shu bo'yicha); upakovka tanlansa
+    foydalanuvchi `pack_qty` / `pack_price` kiritadi, asosiy qiymatlar ulardan hisoblanadi:
+    qty = pack_qty × koeffitsiyent, price = pack_price ÷ koeffitsiyent, summa — upakovka qiymatlaridan (aniq)."""
+
+    pack = models.ForeignKey("warehouse.ProductPack", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    pack_qty = qty_field(null=True, blank=True, default=None)
+    pack_price = money_field(null=True, blank=True, default=None, max_digits=18, decimal_places=4)
+
+    class Meta:
+        abstract = True
+
+    def apply_pack(self, product_id=None):
+        """Upakovka bo'yicha asosiy qty/price; qaytaradi — chegirmasiz summa (gross)."""
+        pack = self.pack if self.pack_id else None
+        if pack is not None and (product_id is None or pack.product_id == product_id) and self.pack_qty is not None:
+            f = Decimal(pack.factor)
+            pq, pp = Decimal(self.pack_qty), Decimal(self.pack_price if self.pack_price is not None else 0)
+            self.pack_price = pp
+            self.qty = (pq * f).quantize(Decimal("0.001"))
+            self.price = (pp / f).quantize(Decimal("0.0001"))
+            return pq * pp
+        self.pack, self.pack_qty, self.pack_price = None, None, None
+        return Decimal(self.qty) * Decimal(self.price)
+
+
 BASE_CURRENCY = "UZS"
 
 

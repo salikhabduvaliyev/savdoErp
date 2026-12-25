@@ -4,6 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.core.money import q2
+from apps.warehouse.packs import PackLineMixin
 
 from .models import Estimate, EstimateMaterial, EstimateService, Order, OrderItem
 
@@ -24,15 +25,16 @@ class OrderVolumeSerializer(serializers.ModelSerializer):
         return v
 
 
-class OrderItemSerializer(serializers.ModelSerializer):
+class OrderItemSerializer(PackLineMixin, serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.sku", read_only=True, default=None)
     class Meta:
         model = OrderItem
-        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount"]
+        fields = ["id", "product", "product_code", "name", "unit", "qty", "price", "discount_pct", "amount", "pack", "pack_name", "pack_factor", "pack_qty", "pack_price", "packs"]
         read_only_fields = ["amount"]
         extra_kwargs = {"name": {"required": False, "allow_blank": True}, "unit": {"required": False}}
 
     def validate(self, attrs):
+        attrs = self.validate_pack_fields(attrs)
         if attrs.get("qty") is not None and attrs["qty"] <= 0:
             raise serializers.ValidationError({"qty": "Miqdor musbat bo'lishi kerak"})
         if attrs.get("price") is not None and attrs["price"] < 0:

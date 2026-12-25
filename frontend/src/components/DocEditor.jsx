@@ -8,6 +8,7 @@ import Icon, { IconBtn } from './Icon'
 import { FullPage, Modal } from './ui'
 import { DateTimeInput, NumInput } from './Inputs'
 import { newProductDialog } from './NewProduct'
+import { packFactor } from './Units'
 
 let keySeq = 0
 export const newKey = () => `k${++keySeq}`
@@ -79,7 +80,11 @@ export function ProductSearch({ onPick, params, disabled }) {
     return () => document.removeEventListener('mousedown', h)
   }, [])
 
-  const pick = (p) => { onPick(p); setQ(''); setItems([]); setOpen(false) }
+  // upakovka shtrix-kodi skanerlansa — qator shu upakovkada qo'shiladi
+  const pick = (p) => {
+    const pk = (p.packs || []).find((x) => x.barcode && x.barcode === q.trim())
+    onPick(pk ? { ...p, _pack: pk.id } : p); setQ(''); setItems([]); setOpen(false)
+  }
   // yangi tovar oynasi (qidiruvda topilmasa): yaratilgach darhol pozitsiyaga qo'shiladi
   const create = async () => {
     const name = q.trim()
@@ -239,14 +244,34 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
       focusKey.current = same ? same.key : key
       if (same) return ls.map((l) => (l === same ? { ...l, qty: String(Number(l.qty || 0) + n) } : l))
       const auto = priceOf ? priceOf(p) : ''
+      const pk = p._pack && (p.packs || []).find((x) => x.id === p._pack)
+      if (pk) {
+        const f = Number(pk.factor) || 1
+        const base = auto && typeof auto === 'object' ? auto : { price: cleanNum(auto) }
+        const sc = (x) => (x === '' || x === null || x === undefined ? x : String(roundTo(Number(x) * f, 4)))
+        return [...ls, {
+          key, product: p.id, name: p.name, code: p.code || p.sku || '', unit: pk.name, baseUnit: p.unit_display || '', qty: String(n),
+          discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices, packs: p.packs || [], pack: pk.id,
+          ...base, price: sc(base.price), src: base.src ? { ...base.src, price: sc(base.src.price) } : base.src,
+        }]
+      }
       return [...ls, {
-        key, product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', qty: String(n),
-        discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices,
+        key, product: p.id, name: p.name, code: p.code || p.sku || '', unit: p.unit_display || '', baseUnit: p.unit_display || '', qty: String(n),
+        discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices, packs: p.packs || [], pack: '',
         ...(auto && typeof auto === 'object' ? auto : { price: cleanNum(auto) }),
       }]
     })
   }
   const num = (v) => (v === '' || v === null || v === undefined ? '' : v)
+  // upakovka almashsa: miqdor shu raqamda qoladi (yangi birlikda), narx koeffitsiyent nisbatida qayta hisoblanadi
+  const setPack = (l, packId) => {
+    const oldF = packFactor(l)
+    const next = { ...l, pack: packId }
+    const f = packFactor(next) / oldF
+    const scale = (x) => (x === '' || x === null || x === undefined ? x : String(roundTo(Number(x) * f, 4)))
+    const pk = (l.packs || []).find((x) => String(x.id) === String(packId))
+    set(l.key, { pack: packId, unit: pk ? pk.name : (l.baseUnit || l.unit), price: scale(l.price), src: l.src ? { ...l.src, price: scale(l.src.price) } : l.src })
+  }
   // MoySklad: tovar tanlangach kursor miqdorga o'tadi (qiymati belgilangan — darhol yozish mumkin)
   useEffect(() => {
     if (!focusKey.current) return
@@ -285,7 +310,7 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
               <th style={{ width: 36 }}>№</th>
               <th>{t('Nomi')}</th>
               <th className="num" style={{ width: 120 }}>{t(qtyLabel)}</th>
-              <th style={{ width: 70 }}>{t('Birlik')}</th>
+              <th style={{ width: 120 }}>{t('Birlik')}</th>
               {showStock && <th className="num" style={{ width: 100 }}>{t(stockLabel)}</th>}
               {extraCols?.head}
               {showPrice && <th className="num" style={{ width: 140 }}>{t('Narx')}</th>}
@@ -297,7 +322,8 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
           <tbody onKeyDown={onCellKey} onFocus={onCellFocus}>
             {extraRows}
             {lines.map((l, i) => {
-              const short = warnShort && showStock && l.stock !== null && l.stock !== undefined && Number(l.qty) > Number(l.stock)
+              const pf = packFactor(l)
+              const short = warnShort && showStock && l.stock !== null && l.stock !== undefined && Number(l.qty) * pf > Number(l.stock)
               return (
                 <tr key={l.key} data-key={l.key}>
                   <td className="muted">{i + 1}</td>
@@ -309,8 +335,13 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
                   <td className="num">
                     {readOnly ? fmtQty(l.qty) : <NumInput className={'cell num pos-qty' + (short ? ' warn' : '')} aria-label={`${l.name}: ${t(qtyLabel)}`} value={num(l.qty)} onChange={(e) => set(l.key, { qty: e.target.value })} title={short ? t('Qoldiq yetarli emas') : undefined} />}
                   </td>
-                  <td className="muted small">{t(l.unit || '')}</td>
-                  {showStock && <td className={'num small ' + (short ? 'red' : 'muted')}>{l.stock !== null && l.stock !== undefined ? fmtQty(l.stock) : '—'}</td>}
+                  <td className="muted small">{!readOnly && !merge && l.product && l.packs?.length
+                    ? <select className="cell pack-select" value={l.pack || ''} aria-label={`${l.name}: ${t('Birlik')}`} onChange={(e) => setPack(l, e.target.value)}>
+                        <option value="">{t(l.baseUnit || l.unit || '')}</option>
+                        {l.packs.map((p) => <option key={p.id} value={p.id}>{p.name} ({fmtQty(p.factor)} {t(l.baseUnit || '')})</option>)}
+                      </select>
+                    : <>{t(l.unit || '')}{l.pack && readOnly && pf !== 1 && <span className="muted"> ×{fmtQty(pf)}</span>}</>}</td>
+                  {showStock && <td className={'num small ' + (short ? 'red' : 'muted')}>{l.stock !== null && l.stock !== undefined ? fmtQty(roundTo(Number(l.stock) / pf, 3)) : '—'}</td>}
                   {extraCols?.cell(l)}
                   {showPrice && <td className="num">{readOnly ? fmtPrice(l.price, currency) : <NumInput className="cell num" value={num(l.price)} aria-label={`${l.name}: ${t('Narx')}`}
                     title={l.src && l.src.cur !== currency ? `${t('Asl narx')}: ${fmtPrice(l.src.price, l.src.cur)}` : undefined}

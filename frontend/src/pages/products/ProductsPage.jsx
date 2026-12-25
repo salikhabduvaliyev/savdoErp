@@ -15,6 +15,7 @@ import { t } from '../../i18n'
 import GroupTree, { flatTree } from '../../components/GroupTree'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput } from '../../components/Inputs'
+import { PacksEditor, UnitSelect, useUnits } from '../../components/Units'
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const PRODUCT_TYPES = [
@@ -24,7 +25,6 @@ export const PRODUCT_TYPES = [
   ['service', t("Xizmat")],
 ]
 const TYPE_BADGE = { raw: 'neutral', product: 'confirmed', goods: 'in_production', service: 'ready' }
-const UNITS = [['pcs', t("dona")], ['m', 'm'], ['m2', 'm²'], ['kg', t("kg")], ['set', t("to'plam")]]
 
 /* ------------------------------------------------------------ guruh formasi */
 function GroupForm({ item, groups, parent, onClose, onSaved }) {
@@ -67,6 +67,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
   const suppliers = useFetch('/crm/counterparties/', { is_active: true })
   const [v, setV] = useState(null)
   const [prices, setPrices] = useState({})
+  const [packs, setPacks] = useState([])
   const [tab, setTab] = useState('prices')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -75,6 +76,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
   const stocks = useFetch(id && tab === 'stock' ? '/warehouse/stock/' : null, { material: id })
   const moves = useFetch(id && tab === 'history' ? '/warehouse/moves/' : null, { material: id })
   const editable = id ? canEdit(user, 'products') : canCreate(user, 'products')
+  const units = useUnits()
 
   const init = (p) => {
     setV({
@@ -83,6 +85,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
       group: '', supplier: '', ...defaults, ...(p || {}),
     })
     setPrices(Object.fromEntries(Object.entries(p?.prices || {}).map(([k, x]) => [k, cleanNum(x)])))
+    setPacks((p?.packs || []).map((x) => ({ ...x, factor: cleanNum(x.factor) })))
     setDirty(false)
   }
   if (!v && (!id0 || loaded.data)) init(loaded.data)
@@ -93,7 +96,8 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
     setBusy(true)
     setError(null)
     const payload = { ...v, group: v.group || null, supplier: v.supplier || null,
-      prices: Object.fromEntries(priceTypes.map((p) => [p.id, prices[p.id] === '' || prices[p.id] === undefined ? null : prices[p.id]])) }
+      prices: Object.fromEntries(priceTypes.map((p) => [p.id, prices[p.id] === '' || prices[p.id] === undefined ? null : prices[p.id]])),
+      packs: packs.filter((x) => x.name.trim()).map(({ id: pid, name, factor, barcode }) => ({ id: pid, name: name.trim(), factor, barcode })) }
     for (const k of ['stock_qty', 'avg_cost', 'unit_display', 'type_display', 'group_name', 'supplier_name', 'id', 'created_at', 'updated_at']) delete payload[k]
     try {
       const { data } = id ? await api.patch(`/warehouse/products/${id}/`, payload) : await api.post('/warehouse/products/', payload)
@@ -114,6 +118,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
     try { await api.delete(`/warehouse/products/${id}/`); toast(t("O'chirildi")); onSaved() } catch (err) { setError(errorText(err)) }
   }
   const tree = flatTree(groups)
+  const unitName = (units.find(([k]) => k === v.unit) || [v.unit, v.unit])[1]
   const isService = v.type === 'service'
 
   return (
@@ -154,7 +159,9 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
           <div className="row"><label>{t('Kod')}</label><input value={v.code} onChange={set('code')} disabled={!editable} placeholder={t('avto')} /></div>
           <div className="row"><label>{t('Shtrix-kod')}</label><input value={v.barcode} onChange={set('barcode')} disabled={!editable} /></div>
           <hr />
-          <div className="row"><label>{t("O'lchov birligi")}</label><select value={v.unit} onChange={set('unit')} disabled={!editable}>{UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="row"><label>{t("O'lchov birligi")}</label><UnitSelect value={v.unit} onChange={set('unit')} disabled={!editable} /></div>
+          {!isService && <div className="row"><label>{t('Upakovkalar')}</label>
+            <PacksEditor packs={packs} onChange={(x) => { setPacks(x); setDirty(true) }} disabled={!editable} unitName={unitName} /></div>}
           {!isService && <>
             <div className="row"><label>{t("Og'irlik, kg")}</label><NumInput step="any" min="0" value={cleanNum(v.weight)} onChange={set('weight')} disabled={!editable} /></div>
             <div className="row"><label>{t('Hajm, m³')}</label><NumInput step="any" min="0" value={cleanNum(v.volume)} onChange={set('volume')} disabled={!editable} /></div>

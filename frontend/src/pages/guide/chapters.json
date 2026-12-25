@@ -549,7 +549,9 @@
       "Tovar — nomi, kodi, birligi, valyutasi, xarid va sotuv narxlari, minimal qoldiq.",
       "Xizmat — ombordan chiqmaydigan ish yoki xizmat.",
       "Guruh — tovarlarni papkalarga ajratish (profil, oyna, furnitura...).",
-      "Narx turlari — chakana, ulgurji va boshqalar. Mijozga qaysi narx qo'llanishi hujjatda tanlanadi."
+      "Narx turlari — chakana, ulgurji va boshqalar. Mijozga qaysi narx qo'llanishi hujjatda tanlanadi.",
+      "O'lchov birligi — Sozlamalar → Ma'lumotnomalar → O'lchov birliklari ro'yxatidan tanlanadi; u yerda yangi birlik (litr, rulon ...) qo'shiladi yoki nomi o'zgartiriladi.",
+      "Upakovkalar — tovar kartasida: masalan, quti = 12 dona, hivich = 6 m. Buyurtma, sotuv, xarid va ombor hujjatida qatorning «Birlik» ustunidan upakovka tanlansa, miqdor va narx shu upakovkada kiritiladi. Qoldiq va tannarx doim asosiy birlikda yuritiladi. Upakovka shtrix-kodi skanerlansa, qator darhol shu upakovkada qo'shiladi."
      ]
     }
    ]

@@ -77,11 +77,11 @@ def ensure_akfa_order_fields(company):
         # ОЙНА — ishlab chiqarishga berilmaydi: kv yoziladi, Oyna ustalari tanlanadi, sotilganda ularga haq (ixtiyoriy)
         glass = CustomField.objects.create(entity="order", key="oyna", name="ОЙНА, m²", type="number", main=True,
                                            in_total=False, filterable=False, position=15)
-        CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True,
-                                   filterable=False, position=20)
         # oyna ustalari — ixtiyoriy, haqi ОЙНА kv × tarif (tarifni rahbar Sozlamalar → Tariflar'da kiritadi)
         crew = CustomField.objects.create(entity="order", key="oyna_ustalari", name="Oyna ustalari", type="employees", main=True,
-                                          filterable=False, position=21)
+                                          filterable=False, position=20)
+        CustomField.objects.create(entity="order", key="montaj", name="Montaj komandasi", type="employees", main=True,
+                                   filterable=False, position=21)
         FieldTariff.objects.create(field=crew, kv_field=glass, rate=0, is_active=True)
         s = SystemSettings.load()
         cfg = dict(s.field_config or {})

@@ -3,22 +3,24 @@ from rest_framework import serializers
 
 from apps.accounts.permissions import can_see_profit
 from apps.core.money import q2
+from apps.warehouse.packs import PackLineMixin
 
 from .models import Sale, SaleItem
 
 
-class SaleItemSerializer(serializers.ModelSerializer):
+class SaleItemSerializer(PackLineMixin, serializers.ModelSerializer):
     product_name = serializers.CharField(source="product.name", read_only=True, default=None)
     order_number = serializers.IntegerField(source="order.number", read_only=True, default=None)
 
     class Meta:
         model = SaleItem
         fields = ["id", "product", "product_name", "order", "order_number", "name", "unit", "qty", "price",
-                  "discount_pct", "amount", "cost_amount", "no_stock"]
+                  "discount_pct", "amount", "cost_amount", "no_stock", "pack", "pack_name", "pack_factor", "pack_qty", "pack_price", "packs"]
         read_only_fields = ["amount", "cost_amount", "order"]
         extra_kwargs = {"name": {"required": False, "allow_blank": True}, "unit": {"required": False}}
 
     def validate(self, attrs):
+        attrs = self.validate_pack_fields(attrs)
         if attrs.get("qty") is not None and attrs["qty"] <= 0:
             raise serializers.ValidationError({"qty": "Miqdor musbat bo'lishi kerak"})
         if attrs.get("price") is not None and attrs["price"] < 0:

@@ -434,7 +434,7 @@ function References({ user }) {
   }
   return (
     <>
-      <div className="page-head"><div><h1>{t("Ma'lumotnomalar")}</h1><div className="page-sub">{t("Xarajat moddalari: foyda-zararga ta'sir qiladi yoki qilmaydi. Tovar guruhlari va narx turlari — \"Tovarlar\" bo'limida.")}</div></div></div>
+      <div className="page-head"><div><h1>{t("Ma'lumotnomalar")}</h1><div className="page-sub">{t("Xarajat moddalari va o'lchov birliklari. Tovar guruhlari va narx turlari — \"Tovarlar\" bo'limida.")}</div></div></div>
       <div className="table-wrap" style={{ maxWidth: 760 }}>
         <div className="table-toolbar"><b>{t("Xarajat moddalari")}</b><span style={{ flex: 1 }} />
           {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Qo'shish")}</button>}</div>
@@ -456,12 +456,50 @@ function References({ user }) {
           </table>
         )}
       </div>
+      <UnitsRef editable={editable} />
       {form && <EntityForm title={form.item ? form.item.name : 'Xarajat turi'} url="/finance/categories/" item={form.item}
         fields={[{ name: 'name', label: t("Nomi"), required: true, full: true }, { name: 'affects_profit', label: t("Foydaga ta'sir qiladi (Foyda va zarar hisobotiga kiradi)"), type: 'checkbox', full: true },
           { name: 'is_tax', label: t("Soliqlar va yig'imlar (Foyda va zararda operatsion foydadan keyin alohida qatorda)"), type: 'checkbox', full: true }]}
         defaults={{ affects_profit: true, is_tax: false }}
         onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((s) => s + 1); toast('Saqlandi') }} />}
     </>
+  )
+}
+
+/* O'lchov birliklari: dona, m, m², kg, to'plam + o'zimiznikilar (litr, rulon ...). Tovarlar shu birliklarda yuritiladi */
+function UnitsRef({ editable }) {
+  const [stamp, setStamp] = useState(0)
+  const { data, error } = useFetch('/warehouse/units/', { stamp })
+  const [form, setForm] = useState(null)
+  const remove = async (u) => {
+    if (!await confirmDialog(t('"{n}" o\'chirilsinmi?', { n: u.name }))) return
+    try { await api.delete(`/warehouse/units/${u.id}/`); setStamp((x) => x + 1) } catch (e) { toast(errorText(e), true) }
+  }
+  return (
+    <div className="table-wrap" style={{ maxWidth: 760, marginTop: 16 }}>
+      <div className="table-toolbar"><b>{t("O'lchov birliklari")}</b><span style={{ flex: 1 }} />
+        {editable && <button className="btn primary small" onClick={() => setForm({ item: null })}><Icon name="plus" size={15} /> {t("Qo'shish")}</button>}</div>
+      {!data ? <Loading error={error} /> : (
+        <table className="t">
+          <tbody>
+            {data.map((u) => (
+              <tr key={u.id}>
+                <td>{u.name}</td>
+                <td className="small muted">{u.used ? t('{n} ta tovarda', { n: u.used }) : t('ishlatilmagan')}</td>
+                <td className="num">{editable && <>
+                  <IconBtn icon="edit" title="Tahrirlash" onClick={() => setForm({ item: u })} />{' '}
+                  {!u.used && <IconBtn icon="delete" danger title="O'chirish" onClick={() => remove(u)} />}
+                </>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="hint" style={{ padding: '8px 12px' }}>{t("Nomi o'zgartirilsa, shu birlikdagi barcha tovarlarda yangi nom ko'rinadi. Tovar upakovkalari (quti, pachka ...) — tovar kartasida.")}</div>
+      {form && <EntityForm title={form.item ? form.item.name : t("O'lchov birligi")} url="/warehouse/units/" item={form.item}
+        fields={[{ name: 'name', label: t("Nomi"), required: true, full: true }]}
+        onClose={() => setForm(null)} onSaved={() => { setForm(null); setStamp((x) => x + 1); toast(t('Saqlandi')) }} />}
+    </div>
   )
 }
 

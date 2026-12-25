@@ -100,7 +100,10 @@ export function toCurrency(line, from, to, rates) {
 export function toPriceType(line, pt, from, to, rates) {
   const own = pt && line.prices?.[pt.id]
   const auto = line.src?.pt || (line.prices && line.price === '')
-  return own && auto ? { ...line, ...priced(own, pt.currency, to, rates, pt.id) } : toCurrency(line, from, to, rates)
+  // upakovka tanlangan qator: narx turidagi narx asosiy birlik uchun — upakovka koeffitsiyentiga ko'paytiriladi
+  const pk = line.pack && (line.packs || []).find((x) => String(x.id) === String(line.pack))
+  const f = pk ? Number(pk.factor) || 1 : 1
+  return own && auto ? { ...line, ...priced(f === 1 ? own : roundTo(Number(own) * f, 4), pt.currency, to, rates, pt.id) } : toCurrency(line, from, to, rates)
 }
 
 /** O'tkazib bo'lmaydigan (kursi yo'q) valyuta kodi yoki null */

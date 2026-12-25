@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import ProtectedError
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.access import STOCK_DOCS
@@ -12,7 +13,7 @@ from apps.core.importer import ImportExportMixin
 from apps.core.money import MoneyBag
 from apps.core.tenancy import current_branch_id
 
-from .models import Material, MaterialGroup, PriceType, ProductPrice, Stock, StockMove, Warehouse
+from .models import Material, MaterialGroup, PriceType, ProductPack, ProductPrice, Stock, StockMove, UnitDef, Warehouse, ensure_units, unit_names
 from .product_excel import ProductTable
 from .services import post_move
 
@@ -57,6 +58,63 @@ class PriceTypeSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "currency", "is_default"]
 
 
+class UnitDefSerializer(serializers.ModelSerializer):
+    used = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UnitDef
+        fields = ["id", "code", "name", "position", "used"]
+        read_only_fields = ["code"]
+
+    def get_used(self, obj):
+        return self.context.get("used", {}).get(obj.code, 0)
+
+    def validate_name(self, v):
+        v = (v or "").strip()
+        if not v:
+            raise serializers.ValidationError("Nomi kiritilmagan")
+        if UnitDef.objects.filter(name__iexact=v).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError("Bunday birlik bor")
+        return v
+
+    def create(self, validated):
+        # kod avtomatik: u1, u2 ... (tovarda shu kod saqlanadi, nomi keyin o'zgarsa ham tovarlar shu birlikda qoladi)
+        codes = set(UnitDef.objects.values_list("code", flat=True))
+        n = 1
+        while f"u{n}" in codes:
+            n += 1
+        from django.db.models import Max
+
+        validated.setdefault("position", (UnitDef.objects.aggregate(m=Max("position"))["m"] or 0) + 1)
+        return UnitDef.objects.create(code=f"u{n}", **validated)
+
+
+class UnitDefViewSet(viewsets.ModelViewSet):
+    """O'lchov birliklari (Sozlamalar → Ma'lumotnomalar). O'qish — hammaga (tovar formasi), o'zgartirish — Ma'lumotnomalar huquqi."""
+
+    serializer_class = UnitDefSerializer
+    module = "settings.refs"
+    public_read = True
+    pagination_class = None
+
+    def get_queryset(self):
+        ensure_units()
+        return UnitDef.objects.all()
+
+    def get_serializer_context(self):
+        from django.db.models import Count
+
+        ctx = super().get_serializer_context()
+        ctx["used"] = dict(Material.objects.values_list("unit").annotate(n=Count("id")).values_list("unit", "n"))
+        return ctx
+
+    def perform_destroy(self, instance):
+        n = Material.objects.filter(unit=instance.code).count()
+        if n:
+            raise ValidationError({"detail": f"«{instance.name}» {n} ta tovarda ishlatilgan — o'chirib bo'lmaydi"})
+        instance.delete()
+
+
 class ProductSerializer(serializers.ModelSerializer):
     """Tovar: narxlar `prices: {price_type_id: narx}` ko'rinishida o'qiladi va yoziladi."""
 
@@ -68,15 +126,22 @@ class ProductSerializer(serializers.ModelSerializer):
                                    required=False, write_only=True)
     stock_qty = serializers.SerializerMethodField()
     avg_cost = serializers.SerializerMethodField()
+    # upakovkalar: [{id?, name, factor, barcode}] — yuborilsa ro'yxat shu bilan almashadi (id bo'yicha saqlanadi)
+    packs = serializers.ListField(child=serializers.DictField(), required=False, write_only=True)
 
     class Meta:
         model = Material
         fields = ["id", "name", "type", "type_display", "code", "sku", "barcode", "group", "group_name", "supplier",
                   "supplier_name", "unit", "unit_display", "currency", "purchase_price", "min_price", "min_price_currency",
                   "weight", "volume", "min_qty", "description", "is_active", "prices", "stock_qty", "avg_cost",
-                  "system_code", "created_at", "updated_at"]
+                  "packs", "system_code", "created_at", "updated_at"]
         read_only_fields = ["created_at", "updated_at"]
         extra_kwargs = {"code": {"required": False, "allow_blank": True}}
+
+    def validate_unit(self, v):
+        if v not in unit_names():
+            raise serializers.ValidationError("Bunday o'lchov birligi yo'q (Sozlamalar → Ma'lumotnomalar)")
+        return v
 
     def validate_code(self, v):
         v = (v or "").strip()
@@ -87,7 +152,43 @@ class ProductSerializer(serializers.ModelSerializer):
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data["prices"] = {str(p.price_type_id): str(p.price) for p in obj.prices.all()}
+        data["packs"] = [{"id": p.id, "name": p.name, "factor": str(p.factor), "barcode": p.barcode} for p in obj.packs.all()]
         return data
+
+    def validate_packs(self, rows):
+        out, names = [], set()
+        for r in rows:
+            name = str(r.get("name") or "").strip()
+            if not name:
+                continue
+            try:
+                factor = Decimal(str(r.get("factor") or "0").replace(" ", "").replace(",", "."))
+            except Exception:
+                factor = Decimal("0")
+            if factor <= 0:
+                raise serializers.ValidationError(f"«{name}»: koeffitsiyent musbat bo'lishi kerak")
+            if name.lower() in names:
+                raise serializers.ValidationError(f"«{name}» upakovkasi ikki marta yozilgan")
+            names.add(name.lower())
+            out.append({"id": r.get("id"), "name": name[:30], "factor": factor.quantize(Decimal("0.0001")),
+                        "barcode": str(r.get("barcode") or "").strip()[:64]})
+        return out
+
+    @transaction.atomic
+    def _save_packs(self, product, rows):
+        if rows is None:
+            return
+        old = {p.id: p for p in product.packs.all()}
+        keep = set()
+        for pos, r in enumerate(rows):
+            p = old.get(int(r["id"])) if str(r.get("id") or "").isdigit() else None
+            if p is None:
+                p = ProductPack(product=product)
+            p.name, p.factor, p.barcode, p.position = r["name"], r["factor"], r["barcode"], pos
+            p.save()
+            keep.add(p.id)
+        # o'chirilgan upakovka — hujjat qatorlari asosiy birlikda qoladi (miqdor va narx o'zgarmaydi)
+        ProductPack.objects.filter(product=product).exclude(id__in=keep).delete()
 
     def get_stock_qty(self, obj):
         if not obj.is_stocked:
@@ -117,14 +218,18 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def create(self, validated):
         prices = validated.pop("prices", None)
+        packs = validated.pop("packs", None)
         obj = super().create(validated)
         self._save_prices(obj, prices)
+        self._save_packs(obj, packs)
         return obj
 
     def update(self, instance, validated):
         prices = validated.pop("prices", None)
+        packs = validated.pop("packs", None)
         obj = super().update(instance, validated)
         self._save_prices(obj, prices)
+        self._save_packs(obj, packs)
         return obj
 
 
@@ -245,13 +350,13 @@ class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
     table_class = ProductTable
     action_perms = {"import_file": "import", "import_inspect": "import", "import_template": "import", "export_file": "export"}
     serializer_class = ProductSerializer
-    search_fields = ["name", "sku", "barcode", "code"]
+    search_fields = ["name", "sku", "barcode", "code", "packs__barcode"]
     filterset_fields = ["currency", "is_active", "supplier"]
     module = "products"
     public_read = True
 
     def get_queryset(self):
-        qs = Material.objects.select_related("group", "supplier").prefetch_related("prices", "stocks")
+        qs = Material.objects.select_related("group", "supplier").prefetch_related("prices", "stocks", "packs")
         g = self.request.query_params.get("group")
         if g == "none":
             qs = qs.filter(group__isnull=True)

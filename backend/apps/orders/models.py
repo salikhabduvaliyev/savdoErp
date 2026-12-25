@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import Max, Sum
 from django.utils import timezone
 
-from apps.core.models import Currency, TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.models import Currency, PackedLine, TimeStamped, currency_field, money_field, now_time, qty_field
 from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
@@ -297,7 +297,7 @@ class OrderFile(TenantModel):
         return self.name or self.file.name
 
 
-class OrderItem(TenantModel):
+class OrderItem(TenantModel, PackedLine):
     """Buyurtma pozitsiyasi (MoySklad: "Позиции заказа") — tovar/xizmat/mahsulot, miqdor, narx, chegirma."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
@@ -314,7 +314,7 @@ class OrderItem(TenantModel):
         ordering = ["position", "id"]
 
     def save(self, *args, **kwargs):
-        gross = Decimal(self.qty) * Decimal(self.price)
+        gross = self.apply_pack(self.product_id)
         self.amount = (gross * (1 - Decimal(self.discount_pct) / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if not self.name and self.product_id:
             self.name = self.product.name

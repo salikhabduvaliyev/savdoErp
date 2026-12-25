@@ -16,10 +16,12 @@ import { DateInput, NumInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
 import PartyBalance from '../../components/PartyBalance'
 import { OrderFiles } from './OrderJobs'
+import { packLine, packPayload } from '../../components/Units'
 
 const toLines = (items) => (items || []).map((i) => ({
-  key: newKey(), product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, qty: cleanNum(i.qty),
+  key: newKey(), product: i.product, name: i.name, code: i.product_code || '', unit: i.unit, baseUnit: i.unit, qty: cleanNum(i.qty),
   price: cleanNum(i.price), discount_pct: cleanNum(i.discount_pct), stock: null,
+  ...packLine(i), ...(i.pack ? { qty: cleanNum(i.pack_qty), price: cleanNum(i.pack_price) } : {}),
 }))
 
 export default function OrderForm({ refs, order: initial, fields: fieldsProp, onClose, onSaved, onCreated }) {
@@ -34,7 +36,16 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
   const fields = (fieldsProp || loaded).filter((f) => seeMoney || !f.is_contract)
   // asosiy blok: oddiy qo'shimcha maydonlar (masalan, Шартнома суммаси) va ishlab chiqarish kv maydonlari (ПВХ, ТЕРМО ...)
   const kvFields = fields.filter((f) => f.production)
-  const mainFields = fields.filter((f) => f.main && !f.production)
+  // haq qatori: ОЙНА, m² → Oyna ustalari → Montaj komandasi (o'z kv'i bo'yicha tarifli komanda oldin)
+  const tariffs = useFetch('/core/field-tariffs/')
+  const tfList = tariffs.data?.results || tariffs.data || []
+  const ownKv = (f) => (tfList.find((x) => x.field === f.id)?.kv_field ? 0 : 1)
+  const isGlass = (f) => f.key === 'oyna' || (f.type === 'number' && f.in_total === false && !f.is_contract)
+  const crewFields = [
+    ...fields.filter((f) => f.main && !f.production && isGlass(f)),
+    ...fields.filter((f) => f.main && f.type === 'employees').sort((a, b) => ownKv(a) - ownKv(b)),
+  ]
+  const mainFields = fields.filter((f) => f.main && !f.production && !crewFields.includes(f))
   const otherFields = fields.filter((f) => !f.main && !f.production)
   const priceTypes = useFetch('/warehouse/price-types/')
   const [v, setV] = useState(() => ({
@@ -100,6 +111,7 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
       }
       const items = lines.filter((l) => l.product || l.name?.trim()).map((l) => ({
         product: l.product || null, name: l.name || '', qty: l.qty || 0, price: l.price || 0, discount_pct: l.discount_pct || 0,
+        ...packPayload(l),
       }))
       const payload = {
         ...v, client: clientId, items, production_date: v.production_date || null, operator: v.operator || null,
@@ -198,7 +210,6 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
                 <NumInput value={v.extra?.[f.key] ?? ''} readOnly className="muted-input" onChange={() => {}} />
                 <div className="small muted">{t("Buyurtma sotilgan — summa o'zgarmaydi. O'zgartirish uchun sotuvda \"O'tkazilgan\" belgisini oling")}</div>
               </> : <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />}
-              {f.type === 'employees' && <CrewPay field={f} value={v.extra?.[f.key]} kv={kvTotal} sold={sold} />}
             </DocField>
           ))}
         </div>
@@ -210,6 +221,16 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
           </DocField>}
           {!fc.hidden('price_type') && <DocField label={fc.label('price_type', 'Narx turi')}><input value={ptAny ? `${ptAny.name}${ptAny.currency !== v.currency ? ` (${ptAny.currency} → ${v.currency})` : ''}` : '—'} readOnly className="muted-input" title={t("Mijozning narx turi yoki standart narx turi")} /></DocField>}
         </div>
+      {crewFields.length > 0 && (
+        <div className="crew-row">
+          {crewFields.map((f) => (
+            <DocField key={f.id} label={f.name} required={f.required}>
+              <CustomFieldInput f={f} value={v.extra?.[f.key]} users={refs.users} onChange={(val) => setExtra(f.key, val)} />
+              {f.type === 'employees' && <CrewPay field={f} value={v.extra?.[f.key]} kv={kvTotal} sold={sold} extra={v.extra} fields={fields} />}
+            </DocField>
+          ))}
+        </div>
+      )}
       {kvFields.length > 0 && (
         <div className="kv-row">
           {kvFields.map((f) => (

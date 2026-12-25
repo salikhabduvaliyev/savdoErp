@@ -1594,3 +1594,5 @@ input.cell.bold { font-weight: 700; }
 .est-t tr.est-new td { background: var(--green-soft); }
 .est-t tr.est-removed td { opacity: .5; text-decoration: line-through; }
 .est-t tr.est-removed td:last-child { opacity: 1; text-decoration: none; }
+.est-qty { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.est-qty .pack-select { width: auto; min-width: 64px; height: 34px; }

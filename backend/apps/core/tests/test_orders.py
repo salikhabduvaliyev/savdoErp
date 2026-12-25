@@ -488,6 +488,31 @@ class ProfitConsistencyTests(Base):
             api.force_authenticate(user)
         return api.patch("/api/core/settings/", {"production_price_source": value}, format="json")
 
+    def test_estimate_unit_pack(self):
+        """Smetada birlikni almashtirish: 2 quti (=24) — qty asosiy birlikda, narx asosiy birlikda; faqat qty yuborilsa asosiy birlikka o'tadi."""
+        from apps.warehouse.models import ProductPack
+
+        with tenant_context(self.company):
+            box = ProductPack.objects.create(product=self.oyna, name="quti", factor=12)
+            other = Material.objects.create(name="Boshqa", type="goods", unit="pcs", currency="UZS")
+        o = self._order(crew=False)
+        est = self.api.get(f"/api/orders/{o['id']}/costing/").json()["estimate"]["id"]
+        r = self.api.post("/api/orders/estimate-materials/", {"estimate": est, "material": self.oyna.id, "pack": box.id, "pack_qty": "2", "waste_pct": 0}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        row = r.json()
+        self.assertEqual((D(row["qty"]), D(row["pack_qty"]), row["pack_name"]), (D("24"), D("2"), "quti"))
+        a = self.api.get(f"/api/orders/{o['id']}/costing/").json()["blocks"]["A"]["rows"][0]
+        self.assertEqual((a["pack"], D(a["pack_qty"]), D(a["qty"]), [p["name"] for p in a["packs"]]), (box.id, D("2"), D("24"), ["quti"]))
+        # qutida miqdorni o'zgartirish
+        r = self.api.patch(f"/api/orders/estimate-materials/{row['id']}/", {"pack_qty": "3"}, format="json")
+        self.assertEqual(D(r.json()["qty"]), D("36"))
+        # eski mijoz: faqat qty — asosiy birlikka o'tadi
+        r = self.api.patch(f"/api/orders/estimate-materials/{row['id']}/", {"qty": "5"}, format="json")
+        self.assertEqual((D(r.json()["qty"]), r.json()["pack"]), (D("5"), None))
+        # boshqa tovarning upakovkasi — rad
+        r = self.api.post("/api/orders/estimate-materials/", {"estimate": est, "material": other.id, "pack": box.id, "pack_qty": "1"}, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+
     def test_production_price_source_setting(self):
         """Sozlama: material summasi tannarxda yoki sotuv narxida; sof foyda o'zgarmaydi, faqat taqsimoti o'zgaradi."""
         from apps.warehouse.models import PriceType, ProductPrice

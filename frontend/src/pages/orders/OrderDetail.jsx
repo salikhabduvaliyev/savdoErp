@@ -18,7 +18,7 @@ import { OrderFiles } from './OrderJobs'
 import PartyBalance from '../../components/PartyBalance'
 import { CrewPay, employeeIds, EmployeeNames, useCustomFields } from '../../components/CustomFields'
 import { SearchSelect, DropMenu } from '../../components/Controls'
-import { packShown } from '../../components/Units'
+import { packShown, UnitPick, factorOf } from '../../components/Units'
 
 const TAB_KEYS = ['items', 'estimate', 'tasks', 'payments', 'materials', 'files']
 
@@ -291,10 +291,13 @@ function MaterialAdjust({ order, rows, onDone }) {
   const mats = useFetch('/warehouse/products/', { type: 'raw,goods,product', is_active: true })
   const list = mats.data?.results || mats.data || []
   const given = Number(rows.find((r) => String(r.material) === String(mat))?.issued || 0)
+  const [pack, setPack] = useState('')
+  const m = list.find((x) => String(x.id) === String(mat))
+  const f = factorOf(m?.packs, pack) // miqdor tanlangan birlikda, serverga asosiy birlikda
   const go = async (sign) => {
     setBusy(true)
     try {
-      await api.post(`/orders/${order.id}/material_adjust/`, { material: mat, qty: sign * Number(q) })
+      await api.post(`/orders/${order.id}/material_adjust/`, { material: mat, qty: +(sign * Number(q) * f).toFixed(3) })
       toast(sign > 0 ? tr('Material berildi') : tr('Omborga qaytarildi'))
       setQ(''); onDone()
     } catch (e) { toast(errorText(e), true) } finally { setBusy(false) }
@@ -303,12 +306,13 @@ function MaterialAdjust({ order, rows, onDone }) {
   return (
     <div className="filters" style={{ marginBottom: 10 }}>
       <div style={{ minWidth: 280 }}>
-        <SearchSelect value={mat} onChange={setMat} placeholder={tr('Material tanlang…')}
+        <SearchSelect value={mat} onChange={(x) => { setMat(x); setPack('') }} placeholder={tr('Material tanlang…')}
           options={list.map((m) => ({ value: m.id, label: m.name, sub: `${m.code || ''} · ${tr('omborda')} ${m.stock_qty ?? 0} ${tr(m.unit_display || '')}` }))} />
       </div>
       <input inputMode="decimal" style={{ width: 110 }} placeholder={tr('Miqdor')} value={q} onChange={(e) => setQ(e.target.value.replace(',', '.'))} />
+      {m && <UnitPick unit={m.unit_display} packs={m.packs} value={pack} onChange={setPack} />}
       <button className="btn small primary" disabled={!ok || busy} onClick={() => go(1)}><Icon name="plus" size={15} /> {tr('Berish')}</button>
-      <button className="btn small" disabled={!ok || busy || Number(q) > given} title={tr("Berilganidan ko'p qaytarib bo'lmaydi")} onClick={() => go(-1)}>− {tr('Omborga qaytarish')}</button>
+      <button className="btn small" disabled={!ok || busy || Number(q) * f > given} title={tr("Berilganidan ko'p qaytarib bo'lmaydi")} onClick={() => go(-1)}>− {tr('Omborga qaytarish')}</button>
       {mat && <span className="small muted">{tr('Berilgan')}: {qty(given)}</span>}
     </div>
   )

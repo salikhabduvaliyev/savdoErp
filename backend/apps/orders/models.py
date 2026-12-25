@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import Max, Sum
 from django.utils import timezone
 
-from apps.core.models import Currency, PackedLine, TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.models import Currency, PackedLine, TimeStamped, UnitPackLine, currency_field, money_field, now_time, qty_field
 from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
@@ -339,7 +339,7 @@ class Estimate(TenantModel, TimeStamped):
         return f"{self.order} smeta v{self.version}"
 
 
-class EstimateMaterial(TenantModel):
+class EstimateMaterial(TenantModel, UnitPackLine):
     """A blok — materiallar (ombordan)."""
 
     estimate = models.ForeignKey(Estimate, on_delete=models.CASCADE, related_name="materials")
@@ -361,6 +361,7 @@ class EstimateMaterial(TenantModel):
 
     def save(self, *args, **kwargs):
         self.currency = self.material.currency
+        self.apply_unit_pack(self.material_id)
         super().save(*args, **kwargs)
 
 

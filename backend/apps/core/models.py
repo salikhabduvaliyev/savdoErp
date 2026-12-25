@@ -55,6 +55,25 @@ class PackedLine(models.Model):
         return Decimal(self.qty) * Decimal(self.price)
 
 
+class UnitPackLine(models.Model):
+    """Faqat miqdori bo'lgan qator (smeta materiali, texkarta materiali) — birlikni almashtirish:
+    upakovka tanlansa `pack_qty` kiritiladi, `qty` (asosiy birlikda) = pack_qty × koeffitsiyent.
+    Narx (bo'lsa) doim asosiy birlikda saqlanadi."""
+
+    pack = models.ForeignKey("warehouse.ProductPack", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    pack_qty = qty_field(null=True, blank=True, default=None)
+
+    class Meta:
+        abstract = True
+
+    def apply_unit_pack(self, product_id):
+        pack = self.pack if self.pack_id else None
+        if pack is not None and pack.product_id == product_id and self.pack_qty is not None:
+            self.qty = (Decimal(self.pack_qty) * Decimal(pack.factor)).quantize(Decimal("0.001"))
+        else:
+            self.pack, self.pack_qty = None, None
+
+
 BASE_CURRENCY = "UZS"
 
 

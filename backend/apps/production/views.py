@@ -17,6 +17,7 @@ from apps.accounts.permissions import allowed, module_perm, need
 from apps.accounts.scope import visible_orders
 from apps.core.models import parse_time
 from apps.core.money import price_str, q2
+from apps.warehouse.packs import UnitPackMixin
 from apps.core.tenancy import current_branch_id
 from apps.hr.models import Employee
 
@@ -216,7 +217,7 @@ class TechProcessViewSet(viewsets.ModelViewSet):
 
 # =================================================================== texkarta
 
-class TechCardMaterialSerializer(serializers.ModelSerializer):
+class TechCardMaterialSerializer(UnitPackMixin, serializers.ModelSerializer):
     material_name = serializers.CharField(source="material.name", read_only=True)
     unit = serializers.CharField(source="material.get_unit_display", read_only=True)
     operation_name = serializers.CharField(source="operation.name", read_only=True, default=None)
@@ -226,7 +227,15 @@ class TechCardMaterialSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TechCardMaterial
-        fields = ["id", "material", "material_name", "code", "unit", "qty", "operation", "operation_name", "unit_cost", "currency"]
+        fields = ["id", "material", "material_name", "code", "unit", "qty", "operation", "operation_name", "unit_cost", "currency",
+                  "pack", "pack_qty", "pack_name", "pack_factor", "packs"]
+        extra_kwargs = {"qty": {"required": False}}
+
+    def validate(self, attrs):
+        attrs = self.validate_unit_pack(attrs)
+        if "qty" not in attrs:
+            raise serializers.ValidationError({"qty": "Miqdor kiritilmagan"})
+        return attrs
 
     def get_unit_cost(self, obj):
         return price_str(services.material_unit_cost(obj.material))
@@ -322,7 +331,7 @@ class TechCardViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = TechCard.objects.select_related("product", "process", "group").prefetch_related(
-            "materials__material__stocks", "materials__operation", "process__stages__operation")
+            "materials__material__stocks", "materials__material__packs", "materials__pack", "materials__operation", "process__stages__operation")
         g = self.request.query_params.get("group")
         if g == "none":
             qs = qs.filter(group__isnull=True)

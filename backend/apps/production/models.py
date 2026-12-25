@@ -17,7 +17,7 @@ from django.db import models
 from django.db.models import Max
 from django.utils import timezone
 
-from apps.core.models import Currency, TimeStamped, currency_field, money_field, now_time, qty_field
+from apps.core.models import Currency, TimeStamped, UnitPackLine, currency_field, money_field, now_time, qty_field
 from apps.core.numbering import numbered
 from apps.core.tenancy import TenantModel
 
@@ -142,7 +142,7 @@ class TechCard(TenantModel, TimeStamped):
         return self.name
 
 
-class TechCardMaterial(TenantModel):
+class TechCardMaterial(TenantModel, UnitPackLine):
     techcard = models.ForeignKey(TechCard, on_delete=models.CASCADE, related_name="materials")
     material = models.ForeignKey("warehouse.Material", on_delete=models.PROTECT, related_name="+")
     qty = qty_field(help_text="Texkartaning chiqish miqdori uchun")
@@ -151,6 +151,10 @@ class TechCardMaterial(TenantModel):
 
     class Meta:
         ordering = ["id"]
+
+    def save(self, *args, **kwargs):
+        self.apply_unit_pack(self.material_id)
+        super().save(*args, **kwargs)
 
 
 def _next_number(model, start=1):

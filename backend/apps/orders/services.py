@@ -10,6 +10,7 @@ foydani qanday hisoblash noaniq edi. Qoida:
   * foyda = buyurtma summasi − tannarx (buyurtma valyutasida);
   * rentabellik (marja) = foyda / buyurtma summasi.
 """
+from apps.warehouse.packs import pack_list
 from decimal import Decimal
 
 from django.db import transaction
@@ -65,6 +66,9 @@ def order_costing(order: Order, data: CostingData | None = None) -> dict:
                 "price_basis": m.price_basis, "cost_price": price_str(material_unit_cost(m.material)),
                 "id": m.id, "material": m.material_id, "material_name": m.material.name,
                 "unit": m.material.get_unit_display(), "qty": str(m.qty), "waste_pct": str(m.waste_pct),
+                "pack": m.pack_id, "pack_qty": None if m.pack_qty is None else str(m.pack_qty),
+                "pack_name": m.pack.name if m.pack_id else None, "pack_factor": str(m.pack.factor) if m.pack_id else None,
+                "packs": pack_list(m.material),
                 "qty_with_waste": str(q2(m.qty_with_waste)), "price": price_str(m.price),
                 "stock": str(sum((st.qty for st in m.material.stocks.all()), ZERO).normalize()),
                 "currency": m.currency, "amount": str(q2(amt)),

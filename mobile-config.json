@@ -1,7 +1,7 @@
 {
   "api": "https://testapp12345.pythonanywhere.com",
   "min_version": "1.0.0",
-  "latest_version": "2.2.2",
+  "latest_version": "2.2.3",
   "apk_url": "https://testapp12345.pythonanywhere.com/download/akfa-erp.apk",
-  "notes": "Upakovkalar: hujjat qatorida quti, pachka kabi upakovka tanlanadi (miqdor va narx upakovkada), upakovka shtrix-kodi skanerlanadi; tovar kartasida upakovkalar va o'lchov birliklari; Sozlamalarda «O'lchov birliklari». Oldingi: Tariflar ekrani, «Oyna ustalari»"
+  "notes": "Birlikni almashtirish: smetada va material berish/qaytarishda miqdor upakovkada (quti, pachka) kiritiladi; tovar turi faqat «Tovar» va «Xizmat». Oldingi: hujjat qatorida upakovka, upakovka shtrix-kodi, O'lchov birliklari"
 }

@@ -11,6 +11,7 @@ import Icon from '../../components/Icon'
 import { IconBtn } from '../../components/Icon'
 import { curLabel } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
+import { UnitPick, factorOf } from '../../components/Units'
 
 /* A blok: qidiruv va ma'lumotnoma orqali material qo'shish; narx — Sozlamalar → tannarx yoki sotuv narxi (backend) */
 function MaterialAdder({ onAdd }) {
@@ -18,7 +19,7 @@ function MaterialAdder({ onAdd }) {
   // qoralamaga qo'shiladi — "Saqlash" bosilganda yoziladi
   const add = (p, n = 1) => onAdd({
     kind: 'materials', material: p.id, label: p.name, unit: p.unit_display || p.unit, stock: p.stock_qty ?? p.stock,
-    qty: String(Number(n) || 1), waste_pct: '0', price: '',
+    qty: String(Number(n) || 1), waste_pct: '0', price: '', pack: p._pack || '', packs: p.packs || [],
   })
   return (
     <div className="positions-add est-add">
@@ -82,6 +83,17 @@ const cur = curLabel
 export const emptyEstDraft = () => ({ estimate: null, edits: {}, added: [], removed: [] })
 // eslint-disable-next-line react-refresh/only-export-components
 export const estDirty = (d) => !!d && (Object.keys(d.edits).length > 0 || d.added.length > 0 || d.removed.length > 0)
+/* Smeta materiali: miqdor va narx tanlangan birlikda kiritiladi; serverga — pack/pack_qty, narx asosiy birlikda.
+   _row — qatorning server holati (birlik, upakovkalar) */
+const matBody = ({ _row: r, ...b }) => {
+  const pack = 'pack' in b ? b.pack : (r.pack || '')
+  const f = factorOf(r.packs, pack)
+  const q = 'qty' in b ? (b.qty === '' ? 0 : b.qty) : (r.pack ? r.pack_qty : r.qty)
+  const out = { ...('waste_pct' in b ? { waste_pct: b.waste_pct === '' ? 0 : b.waste_pct } : {}) }
+  if ('pack' in b || 'qty' in b) Object.assign(out, pack ? { pack, pack_qty: q } : { pack: null, qty: q })
+  if ('price' in b) out.price = (b.price === '' ? 0 : Number(b.price)) / f
+  return out
+}
 const clean = (body) => Object.fromEntries(Object.entries(body).map(([f, v]) => [f, v === '' ? (f === 'employee' ? null : 0) : v]))
 
 /** Qoralamani serverga yozadi; xato bo'lsa yozilmay qolgan qismi qoralamada qoladi va xato qaytadi */
@@ -97,14 +109,15 @@ export async function saveEstimateDraft(d, setDraft) {
     }
     for (const [k, body] of Object.entries(rest.edits)) {
       const [kind, id] = k.split(':')
-      await api.patch(`/orders/estimate-${kind}/${id}/`, clean(body))
+      await api.patch(`/orders/estimate-${kind}/${id}/`, kind === 'materials' ? matBody(body) : clean(body))
       const { [k]: _done, ...edits } = rest.edits
       rest = { ...rest, edits }
     }
     while (rest.added.length) {
       const a = rest.added[0]
       const body = a.kind === 'materials'
-        ? { material: a.material, qty: a.qty || 1, waste_pct: a.waste_pct || 0, ...(a.price !== '' ? { price: a.price } : {}) }
+        ? { material: a.material, waste_pct: a.waste_pct || 0, ...(a.pack ? { pack: a.pack, pack_qty: a.qty || 1 } : { qty: a.qty || 1 }),
+            ...(a.price !== '' ? { price: Number(a.price) / factorOf(a.packs, a.pack) } : {}) }
         : { operation: a.operation, qty: a.qty, ...(a.employee ? { employee: a.employee } : {}), ...(a.rate !== '' ? { rate: a.rate } : {}) }
       await api.post(`/orders/estimate-${a.kind}/`, { estimate: rest.estimate, ...body })
       rest = { ...rest, added: rest.added.slice(1) }
@@ -135,14 +148,20 @@ export default function Estimate({ order, draft: outer, setDraft: setOuter }) {
   const sm = data.summary || {}
 
   const dv = (kind, id, f) => draft.edits[`${kind}:${id}`]?.[f]
-  const setD = (kind, id, f, v) => setDraft((d) => {
+  const setD = (kind, id, f, v, meta) => setDraft((d) => {
     const k = `${kind}:${id}`
     const row = { ...(d.edits[k] || {}) }
     if (v === undefined) delete row[f]; else row[f] = v
+    if (meta) row._row = meta
     const edits = { ...d.edits }
-    if (Object.keys(row).length) edits[k] = row; else delete edits[k]
+    if (Object.keys(row).some((x) => x !== '_row')) edits[k] = row; else delete edits[k]
     return { ...d, edits }
   })
+  // material qatori: joriy birlik (qoralama yoki server), koeffitsiyent, ko'rsatiladigan miqdor/narx
+  const mPack = (r) => dv('materials', r.id, 'pack') ?? (r.pack ? String(r.pack) : '')
+  const mFac = (r) => factorOf(r.packs, mPack(r))
+  const mMeta = (r) => ({ pack: r.pack ? String(r.pack) : '', pack_qty: r.pack_qty, qty: r.qty, packs: r.packs || [] })
+  const setM = (r, f, v) => setD('materials', r.id, f, v, mMeta(r))
   const addRow = (row) => setDraft((d) => ({ ...d, estimate: est.id, added: [...d.added, { ...row, tmp: `${Date.now()}-${Math.random()}` }] }))
   const updAdded = (tmp, f, v) => setDraft((d) => ({ ...d, added: d.added.map((a) => (a.tmp === tmp ? { ...a, [f]: v } : a)) }))
   const dropAdded = (tmp) => setDraft((d) => ({ ...d, added: d.added.filter((a) => a.tmp !== tmp) }))
@@ -209,9 +228,13 @@ export default function Estimate({ order, draft: outer, setDraft: setOuter }) {
               <tr key={r.id} className={isRemoved('materials', r.id) ? 'est-removed' : ''}>
                 <td>{r.material_name}</td>
                 <td className={'num ' + (Number(r.stock) < Number(r.qty_with_waste) ? 'red' : 'muted')} title={t('Ombordagi qoldiq')}>{qty(r.stock || 0)} {t(r.unit)}</td>
-                <td className="num">{editing ? <><CellNum value={r.qty} width={90} draft={dv('materials', r.id, 'qty')} onChange={(x) => setD('materials', r.id, 'qty', x)} /> {t(r.unit)}</> : <>{qty(r.qty)} {t(r.unit)}</>}</td>
-                <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setD('materials', r.id, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
-                <td className="num">{editing ? <CellNum value={r.price} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setD('materials', r.id, 'price', x)} /> : price(r.price, r.currency)}
+                <td className="num"><div className="est-qty">{editing
+                  ? <CellNum value={r.pack ? r.pack_qty : r.qty} width={90} draft={dv('materials', r.id, 'qty')} onChange={(x) => setM(r, 'qty', x)} />
+                  : qty(r.pack ? r.pack_qty : r.qty)}
+                  <UnitPick unit={r.unit} packs={r.packs} value={mPack(r)} disabled={!editing} label={`${r.material_name}: ${t('Birlik')}`}
+                    onChange={(pk) => setM(r, 'pack', pk === (r.pack ? String(r.pack) : '') ? undefined : pk)} /></div></td>
+                <td className="num">{editing ? <CellNum value={r.waste_pct} width={70} draft={dv('materials', r.id, 'waste_pct')} onChange={(x) => setM(r, 'waste_pct', x)} /> : `${qty(r.waste_pct)}%`}</td>
+                <td className="num">{editing ? <CellNum value={Number(r.price) * mFac(r)} width={120} draft={dv('materials', r.id, 'price')} onChange={(x) => setM(r, 'price', x)} /> : price(Number(r.price) * mFac(r), r.currency)}
                   {!Number(r.price) ? <div className="small amber">{t('narx 0')}</div>
                     : r.price_basis === 'sale' ? full && <div className={'small ' + (Number(r.cost_price) ? 'muted' : 'amber')}>{Number(r.cost_price) ? `${t('tannarx')}: ${price(r.cost_price, r.currency)}` : t('tannarxi kiritilmagan')}</div>
                       : saleMode && <div className="small amber" title={t("Tovarga sotuv narxini kiriting va «Narxlarni yangilash»ni bosing")}>{t('hozircha tannarxda')}</div>}</td>
@@ -224,7 +247,8 @@ export default function Estimate({ order, draft: outer, setDraft: setOuter }) {
               <tr key={a.tmp} className="est-new">
                 <td>{a.label} <span className="extra-tag">{t('yangi')}</span></td>
                 <td className="num muted">{a.stock != null ? `${qty(a.stock)} ${t(a.unit || '')}` : ''}</td>
-                <td className="num"><NumInput className="cell num" style={{ width: 90 }} value={a.qty} onChange={(e) => updAdded(a.tmp, 'qty', e.target.value)} /> {t(a.unit || '')}</td>
+                <td className="num"><div className="est-qty"><NumInput className="cell num" style={{ width: 90 }} value={a.qty} onChange={(e) => updAdded(a.tmp, 'qty', e.target.value)} />
+                  <UnitPick unit={a.unit} packs={a.packs} value={a.pack} label={`${a.label}: ${t('Birlik')}`} onChange={(pk) => updAdded(a.tmp, 'pack', pk)} /></div></td>
                 <td className="num"><NumInput className="cell num" style={{ width: 70 }} value={a.waste_pct} onChange={(e) => updAdded(a.tmp, 'waste_pct', e.target.value)} /></td>
                 <td className="num"><NumInput className="cell num" style={{ width: 120 }} placeholder={t('avtomatik')} title={t("Bo'sh qolsa — narx sozlama bo'yicha saqlanganda qo'yiladi")} value={a.price} onChange={(e) => updAdded(a.tmp, 'price', e.target.value)} /></td>
                 <td className="muted">{a.price !== '' ? cur(data.currency) : ''}</td>

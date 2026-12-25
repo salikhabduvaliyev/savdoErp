@@ -21,6 +21,39 @@ def pack_copy(it, qty=None):
     return {"pack_id": it.pack_id, "pack_qty": it.pack_qty, "pack_price": it.pack_price}
 
 
+class UnitPackMixin(serializers.Serializer):
+    """Faqat miqdorli qator (smeta/texkarta materiali): pack + pack_qty; qty asosiy birlikda hisoblanadi.
+    Eski mijoz faqat qty yuborsa — asosiy birlikka o'tadi."""
+
+    product_field = "material"
+    pack_name = serializers.CharField(source="pack.name", read_only=True, default=None)
+    pack_factor = serializers.DecimalField(source="pack.factor", max_digits=14, decimal_places=4, read_only=True, default=None)
+    packs = serializers.SerializerMethodField()
+
+    def get_packs(self, obj):
+        return pack_list(getattr(obj, self.product_field, None))
+
+    def validate_unit_pack(self, attrs):
+        inst = getattr(self, "instance", None)
+        if "pack" not in attrs and "pack_qty" not in attrs:
+            if "qty" in attrs:
+                attrs["pack"], attrs["pack_qty"] = None, None
+            return attrs
+        pack = attrs.get("pack", getattr(inst, "pack", None) if inst is not None and not isinstance(inst, list) else None)
+        if not pack:
+            attrs["pack"], attrs["pack_qty"] = None, None
+            return attrs
+        product = attrs.get(self.product_field) or (getattr(inst, self.product_field, None) if inst is not None and not isinstance(inst, list) else None)
+        if product is None or pack.product_id != product.id:
+            raise serializers.ValidationError({"pack": "Upakovka shu tovarniki emas"})
+        pq = attrs.get("pack_qty", getattr(inst, "pack_qty", None) if inst is not None and not isinstance(inst, list) else None)
+        if pq is None or pq <= 0:
+            raise serializers.ValidationError({"pack_qty": "Miqdor musbat bo'lishi kerak"})
+        attrs["pack"], attrs["pack_qty"] = pack, pq
+        attrs["qty"] = (pq * pack.factor).quantize(Decimal("0.001"))
+        return attrs
+
+
 class PackLineMixin(serializers.Serializer):
     """`product_field` — qatordagi tovar maydoni nomi (product yoki material)."""
 

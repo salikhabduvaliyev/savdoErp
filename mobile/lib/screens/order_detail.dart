@@ -389,10 +389,11 @@ class _EstimateState extends State<_Estimate> {
   Future<void> addMaterial(int estimate) async {
     final p = await pickProduct(context);
     if (p == null || !mounted) return;
-    final q = await _askQty(context, '${p['name']}', 1, '${p['unit_display'] ?? ''}');
-    if (q == null) return;
+    final res = await _askQty(context, '${p['name']}', 1, '${p['unit_display'] ?? ''}', packs: p['packs'] as List?, pack: p['_pack'] as int?);
+    if (res == null) return;
+    final (q, pk) = res;
     try {
-      await Api.post('/orders/estimate-materials/', {'estimate': estimate, 'material': p['id'], 'qty': q, 'waste_pct': 0});
+      await Api.post('/orders/estimate-materials/', {'estimate': estimate, 'material': p['id'], 'waste_pct': 0, ...(pk != null ? {'pack': pk, 'pack_qty': q} : {'qty': q})});
       setState(() => stamp++);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
@@ -400,13 +401,15 @@ class _EstimateState extends State<_Estimate> {
   }
 
   Future<void> editRow(Map r) async {
-    final q = await _askQty(context, '${r['material_name']}', toNum(r['qty']), '${r['unit'] ?? ''}', canDelete: true);
-    if (q == null) return;
+    final res = await _askQty(context, '${r['material_name']}', toNum(r['pack'] != null ? r['pack_qty'] : r['qty']), '${r['unit'] ?? ''}',
+        canDelete: true, packs: r['packs'] as List?, pack: r['pack'] as int?);
+    if (res == null) return;
+    final (q, pk) = res;
     try {
       if (q < 0) {
         await Api.delete('/orders/estimate-materials/${r['id']}/');
       } else {
-        await Api.patch('/orders/estimate-materials/${r['id']}/', {'qty': q});
+        await Api.patch('/orders/estimate-materials/${r['id']}/', pk != null ? {'pack': pk, 'pack_qty': q} : {'pack': null, 'qty': q});
       }
       setState(() => stamp++);
     } on ApiError catch (e) {
@@ -448,7 +451,7 @@ class _EstimateState extends State<_Estimate> {
                   onTap: canEdit ? () => editRow(r) : null,
                   title: Text('${r['material_name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text([
-                    '${qty(r['qty'])} ${r['unit'] ?? ''}',
+                    r['pack'] != null ? '${qty(r['pack_qty'])} ${r['pack_name'] ?? ''} (${qty(r['qty'])} ${r['unit'] ?? ''})' : '${qty(r['qty'])} ${r['unit'] ?? ''}',
                     if (toNum(r['waste_pct']) > 0) t('chiqindi {p}%', {'p': qty(r['waste_pct'])}),
                     t('omborda {n}', {'n': qty(r['stock'])}),
                   ].join(' · ')),
@@ -509,13 +512,19 @@ class _EstimateState extends State<_Estimate> {
 }
 
 /// Miqdor so'rash: null — bekor; manfiy (-1) — o'chirish
-Future<double?> _askQty(BuildContext context, String title, double initial, String unit, {bool canDelete = false, String? hint}) {
+/// Miqdor so'rash; upakovkalar bo'lsa birlikni almashtirish (asosiy birlik yoki upakovka).
+/// Qaytaradi: (miqdor tanlangan birlikda, upakovka id yoki null); o'chirish — miqdor -1.
+Future<(double, int?)?> _askQty(BuildContext context, String title, double initial, String unit,
+    {bool canDelete = false, String? hint, List? packs, int? pack}) {
   final c = TextEditingController(text: qty(initial).replaceAll(' ', ''));
-  return showModalBottomSheet<double>(
+  final ps = (packs ?? const []).cast<Map>();
+  int? sel = ps.any((p) => p['id'] == pack) ? pack : null;
+  String unitOf(int? id) => id == null ? unit : '${ps.firstWhere((p) => p['id'] == id)['name']}';
+  return showModalBottomSheet<(double, int?)>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (ctx) => Padding(
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) => Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
@@ -526,15 +535,27 @@ Future<double?> _askQty(BuildContext context, String title, double initial, Stri
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: tabular),
-          decoration: InputDecoration(labelText: t('Miqdor'), suffixText: unit),
+          decoration: InputDecoration(labelText: t('Miqdor'), suffixText: unitOf(sel)),
         ),
+        if (ps.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            ChoiceChip(label: Text(t(unit)), selected: sel == null, onSelected: (_) => setSt(() => sel = null)),
+            for (final p in ps)
+              ChoiceChip(
+                label: Text('${p['name']} (${qty(toNum(p['factor']))} ${t(unit)})'),
+                selected: sel == p['id'],
+                onSelected: (_) => setSt(() => sel = p['id'] as int),
+              ),
+          ]),
+        ],
         const SizedBox(height: 12),
         Row(children: [
           if (canDelete) ...[
             Expanded(
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(foregroundColor: C.red),
-                onPressed: () => Navigator.pop(ctx, -1.0),
+                onPressed: () => Navigator.pop(ctx, (-1.0, null)),
                 child: Text(t("O'chirish")),
               ),
             ),
@@ -545,14 +566,14 @@ Future<double?> _askQty(BuildContext context, String title, double initial, Stri
             child: FilledButton(
               onPressed: () {
                 final v = parseAmount(c.text);
-                if (v > 0) Navigator.pop(ctx, v);
+                if (v > 0) Navigator.pop(ctx, (v, sel));
               },
               child: Text(t('Saqlash')),
             ),
           ),
         ]),
       ]),
-    ),
+    )),
   );
 }
 
@@ -631,9 +652,13 @@ class _MaterialsState extends State<_Materials> {
     mat ??= await pickProduct(context);
     if (mat == null || !mounted) return;
     final left = row == null ? 1.0 : (give ? toNum(row['left']) : toNum(row['issued']));
-    final q = await _askQty(context, '${mat['name']}', left > 0 ? left : 1, '${mat['unit_display'] ?? ''}',
-        hint: give ? t("Ombordan buyurtmaga beriladi") : t('Omborga qaytariladi'));
-    if (q == null || q <= 0) return;
+    final packs = (mat['packs'] as List?) ?? const [];
+    final res = await _askQty(context, '${mat['name']}', left > 0 ? left : 1, '${mat['unit_display'] ?? ''}',
+        hint: give ? t("Ombordan buyurtmaga beriladi") : t('Omborga qaytariladi'), packs: packs, pack: mat['_pack'] as int?);
+    if (res == null || res.$1 <= 0) return;
+    // tanlangan birlikdagi miqdor — serverga asosiy birlikda
+    final f = res.$2 == null ? 1.0 : toNum(packs.firstWhere((x) => x['id'] == res.$2, orElse: () => {'factor': 1})['factor']);
+    final q = double.parse((res.$1 * f).toStringAsFixed(3));
     try {
       await Api.post('/orders/${widget.o['id']}/material_adjust/', {'material': mat['id'], 'qty': give ? q : -q});
       if (!mounted) return;

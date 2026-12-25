@@ -4,7 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.core.money import q2
-from apps.warehouse.packs import PackLineMixin
+from apps.warehouse.packs import PackLineMixin, UnitPackMixin
 
 from .models import Estimate, EstimateMaterial, EstimateService, Order, OrderItem
 
@@ -312,14 +312,18 @@ class OrderSerializer(serializers.ModelSerializer):
         return value
 
 
-class EstimateMaterialSerializer(serializers.ModelSerializer):
+class EstimateMaterialSerializer(UnitPackMixin, serializers.ModelSerializer):
     class Meta:
         model = EstimateMaterial
-        fields = ["id", "estimate", "material", "qty", "waste_pct", "price", "price_basis", "currency"]
+        fields = ["id", "estimate", "material", "qty", "waste_pct", "price", "price_basis", "currency",
+                  "pack", "pack_qty", "pack_name", "pack_factor", "packs"]
         read_only_fields = ["currency", "price_basis"]
-        extra_kwargs = {"price": {"required": False}}
+        extra_kwargs = {"price": {"required": False}, "qty": {"required": False}}
 
     def validate(self, attrs):
+        attrs = self.validate_unit_pack(attrs)
+        if self.instance is None and "qty" not in attrs:
+            raise serializers.ValidationError({"qty": "Miqdor kiritilmagan"})
         from apps.core.models import SystemSettings
         from apps.warehouse.services import production_price
 

@@ -90,3 +90,22 @@ export const packLine = (i) => (i.pack
 /** Ko'rsatish uchun (jadval, pechat): upakovkadagi qatorda miqdor/narx/birlik upakovkada */
 // eslint-disable-next-line react-refresh/only-export-components
 export const packShown = (i) => (i.pack ? { ...i, qty: i.pack_qty, price: i.pack_price, unit: i.pack_name } : i)
+
+/** Birlikni almashtirish (asosiy birlik yoki upakovka) — smeta, texkarta, material berish va h.k.
+ *  value — upakovka id ('' — asosiy birlik). Upakovkasi bo'lmasa oddiy matn. */
+export function UnitPick({ unit, packs, value, onChange, disabled, label }) {
+  if (!packs?.length || disabled) {
+    const p = value && (packs || []).find((x) => String(x.id) === String(value))
+    return <span className="muted">{p ? p.name : t(unit || '')}</span>
+  }
+  return (
+    <select className="cell pack-select" value={value || ''} aria-label={label || t('Birlik')} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t(unit || '')}</option>
+      {packs.map((p) => <option key={p.id} value={p.id}>{p.name} ({Number(p.factor)} {t(unit || '')})</option>)}
+    </select>
+  )
+}
+
+/** Tanlangan upakovka koeffitsiyenti (asosiy birlik — 1) */
+// eslint-disable-next-line react-refresh/only-export-components
+export const factorOf = (packs, pack) => Number((pack && (packs || []).find((x) => String(x.id) === String(pack)))?.factor) || 1

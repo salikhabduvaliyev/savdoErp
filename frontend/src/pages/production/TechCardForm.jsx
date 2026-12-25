@@ -13,6 +13,7 @@ import Icon, { IconBtn } from '../../components/Icon'
 import { esc, openPrint } from '../../components/Print'
 import { Modal, toast, useFetch } from '../../components/ui'
 import { convertPrice, useCurrencies } from '../../currency'
+import { UnitPick, factorOf } from '../../components/Units'
 import { money, price as unitPrice, qty } from '../../format'
 import { t } from '../../i18n'
 import { NumInput } from '../../components/Inputs'
@@ -20,7 +21,10 @@ import { NumInput } from '../../components/Inputs'
 let seq = 0
 const key = () => `n${++seq}`
 const toRow = (m) => ({ key: m.id ? `m${m.id}` : key(), material: m.material, name: m.material_name || m.name, code: m.code || '',
-  unit: m.unit || '', qty: String(Number(m.qty)), operation: m.operation || '', unit_cost: m.unit_cost ?? '0', currency: m.currency || 'UZS' })
+  unit: m.unit || '', qty: String(Number(m.pack ? m.pack_qty : m.qty)), pack: m.pack || '', packs: m.packs || [],
+  operation: m.operation || '', unit_cost: m.unit_cost ?? '0', currency: m.currency || 'UZS' })
+/** Qator narxi tanlangan birlikda (upakovka bo'lsa × koeffitsiyent) */
+const rowCost = (r) => Number(r.unit_cost || 0) * factorOf(r.packs, r.pack)
 
 export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = '', onClose, onSaved }) {
   const { user } = useAuth()
@@ -58,13 +62,13 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
   const view = useMemo(() => [...rows].map((r, i) => ({ ...r, _i: i })).sort((a, b) => stageIdx(a.operation) - stageIdx(b.operation) || a._i - b._i),
     [rows, stages]) // eslint-disable-line react-hooks/exhaustive-deps
   const stageName = (op) => (op ? (stages.find((s) => String(s.operation) === String(op))?.operation_name || t('Boshqa bosqich')) : (stages[0] ? stages[0].operation_name : t('Asosiy bosqich')))
-  const matSum = rows.reduce((a, r) => a + convertPrice(Number(r.qty || 0) * Number(r.unit_cost || 0), r.currency, pcur), 0)
+  const matSum = rows.reduce((a, r) => a + convertPrice(Number(r.qty || 0) * rowCost(r), r.currency, pcur), 0)
 
   const addMaterial = (p) => {
     setRows((rs) => {
       const same = rs.find((r) => String(r.material) === String(p.id))
       if (same) return rs.map((r) => (r === same ? { ...r, qty: String(Number(r.qty || 0) + 1) } : r))
-      return [...rs, { key: key(), material: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1',
+      return [...rs, { key: key(), material: p.id, name: p.name, code: p.code || '', unit: p.unit_display || '', qty: '1', pack: p._pack || '', packs: p.packs || [],
         operation: stages[0]?.operation || '', unit_cost: p.purchase_price || '0', currency: p.currency || 'UZS' }]
     })
     setDirty(true)
@@ -96,7 +100,8 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
   const save = async (close) => {
     setBusy(true)
     const payload = { ...v, process: v.process || null, group: v.group || null, name: v.name || prod?.name || '', extra_cost: v.extra_cost || '0', area: v.area || '0',
-      materials: rows.filter((r) => r.material && Number(r.qty) > 0).map((r) => ({ material: r.material, qty: r.qty, operation: r.operation || null })) }
+      materials: rows.filter((r) => r.material && Number(r.qty) > 0).map((r) => ({ material: r.material, operation: r.operation || null,
+        ...(r.pack ? { pack: r.pack, pack_qty: r.qty } : { pack: null, qty: r.qty }) })) }
     try {
       const { data } = id ? await api.patch(`/production/techcards/${id}/`, payload) : await api.post('/production/techcards/', payload)
       setDirty(false)
@@ -126,7 +131,7 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
       <div class="muted">${esc(t('Mahsulot'))}: ${esc(prod?.name || item?.product_name || '')} — ${esc(qty(out))} ${esc(t(prod?.unit_display || item?.product_unit || ''))}
       ${proc ? ` · ${esc(t('Texjarayon'))}: ${esc(proc.name)}` : ''}</div>
       <table><thead><tr><th>№</th><th>${esc(t('Bosqich'))}</th><th>${esc(t('Kod'))}</th><th>${esc(t('Material'))}</th><th class="num">${esc(t("Me'yor"))}</th><th>${esc(t('Birlik'))}</th></tr></thead><tbody>
-      ${view.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(stageName(r.operation))}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td class="num">${esc(qty(r.qty))}</td><td>${esc(t(r.unit))}</td></tr>`).join('')}
+      ${view.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(stageName(r.operation))}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td class="num">${esc(qty(r.qty))}</td><td>${esc((r.pack && (r.packs || []).find((x) => String(x.id) === String(r.pack))?.name) || t(r.unit))}</td></tr>`).join('')}
       </tbody></table>
       ${v.instructions ? `<h3>${esc(t("Ko'rsatma"))}</h3><div style="white-space:pre-wrap">${esc(v.instructions)}</div>` : ''}`
     openPrint(`${t('Texkarta')} ${v.name}`, body)
@@ -225,9 +230,10 @@ export function TechCardForm({ item, presetProduct, groups = [], defaultGroup = 
                     </td>
                     <td>{r.code && <b className="pos-code">{r.code}</b>} {r.name}</td>
                     <td className="num"><NumInput className="cell num" step="any" min="0" value={r.qty} disabled={!editable} onChange={(e) => setRow(r.key, { qty: e.target.value })} /></td>
-                    <td className="muted">{t(r.unit)}</td>
-                    <td className="num small">{unitPrice(r.unit_cost, r.currency)}</td>
-                    <td className="num">{money(Number(r.qty || 0) * Number(r.unit_cost || 0), r.currency)}</td>
+                    <td className="muted"><UnitPick unit={r.unit} packs={r.packs} value={r.pack} disabled={!editable} label={`${r.name}: ${t('Birlik')}`}
+                      onChange={(pk) => setRow(r.key, { pack: pk })} /></td>
+                    <td className="num small">{unitPrice(rowCost(r), r.currency)}</td>
+                    <td className="num">{money(Number(r.qty || 0) * rowCost(r), r.currency)}</td>
                     <td className="num">{editable && <IconBtn icon="delete" danger title="O'chirish" onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true) }} />}</td>
                   </tr>
                 )

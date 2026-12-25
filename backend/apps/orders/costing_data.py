@@ -11,7 +11,7 @@ ZERO = Decimal("0")
 CHUNK = 300  # bir martada shuncha buyurtma yuklanadi (xotira va so'rov hajmi uchun)
 
 PREFETCH = (
-    "estimates__materials__material__stocks", "estimates__services__operation__department", "estimates__services__employee",
+    "estimates__materials__material__stocks", "estimates__materials__material__packs", "estimates__materials__pack", "estimates__services__operation__department", "estimates__services__employee",
     "transactions__category", "tasks__operation", "tasks__job__po_item", "tasks__job__techcard",
     "production_orders__items__process", "production_orders__items__techcard",
     "items__product__stocks", "sale_items__sale", "sales__items__product", "client__price_type",

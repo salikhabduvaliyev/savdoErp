@@ -9,7 +9,6 @@ export const STANDARD_FIELDS = {
   order: [
     { key: 'manager', label: 'Sotuvchi', type: "Foydalanuvchi (sotuvchi / menejer)" },
     { key: 'operator', label: 'Operator', type: "Foydalanuvchi" },
-    { key: 'volume', label: 'Hajm, m²', type: "Son (m²) — kalendar yuklamasi" },
   ],
   sale: [],
   counterparty: [],

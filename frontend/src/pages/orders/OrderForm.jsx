@@ -201,7 +201,8 @@ export default function OrderForm({ refs, order: initial, fields: fieldsProp, on
         <div>
           <DocField label="Topshirish muddati" required><DateInput value={v.plan_date || ''} onChange={set('plan_date')} /></DocField>
           {!fc.hidden('production_date') && <DocField label={fc.label('production_date', 'Ishlab chiqarish kuni')}><DateInput value={v.production_date || ''} onChange={set('production_date')} /></DocField>}
-          {!fc.hidden('volume') && !kvFields.length && <DocField label={fc.label('volume', 'Hajm, m²')}>
+          {/* m² maydonlari bo'lmasa — kalendar yuklamasi uchun qo'lda hajm */}
+          {!kvFields.length && <DocField label={t('Hajm, m²')}>
             <NumInput step="0.001" min="0" value={v.volume ?? ''} onChange={set('volume')} />
           </DocField>}
           {mainFields.map((f) => (

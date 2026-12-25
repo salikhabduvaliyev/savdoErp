@@ -9,7 +9,7 @@ class ProductionRulesNoTechcard(Base):
         from apps.core.models import CustomField
         from apps.orders.models import OrderItem
 
-        prod = Material.objects.create(name="Eshik (o'lchamli)", type="product", currency="USD")
+        prod = Material.objects.create(name="Eshik (o'lchamli)", type="goods", currency="USD")
         OrderItem.objects.create(order=self.order, product=prod, name=prod.name, qty=7, price=600)
         CustomField.objects.create(entity="order", key="pvx", name="ПВХ", type="number", production=True)
         self.order.extra = {"pvx": "3"}

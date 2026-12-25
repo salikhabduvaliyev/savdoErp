@@ -18,13 +18,12 @@ import { NumInput } from '../../components/Inputs'
 import { PacksEditor, UnitSelect, useUnits } from '../../components/Units'
 
 // eslint-disable-next-line react-refresh/only-export-components
+// faqat tovar va xizmat: tovar hamma joyda (xarid, sotuv, smeta, texkarta) ishlaydi
 export const PRODUCT_TYPES = [
-  ['goods', t("Tovar (qayta sotish)")],
-  ['product', t("Tayyor mahsulot")],
-  ['raw', t("Xomashyo / material")],
+  ['goods', t("Tovar")],
   ['service', t("Xizmat")],
 ]
-const TYPE_BADGE = { raw: 'neutral', product: 'confirmed', goods: 'in_production', service: 'ready' }
+const TYPE_BADGE = { service: 'ready' }
 
 /* ------------------------------------------------------------ guruh formasi */
 function GroupForm({ item, groups, parent, onClose, onSaved }) {

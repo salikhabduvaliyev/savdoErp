@@ -10,7 +10,7 @@ import { NumInput } from './Inputs'
 import Icon from './Icon'
 import { UnitSelect } from './Units'
 
-const TYPES = [['goods', 'Tovar (qayta sotish)'], ['product', 'Tayyor mahsulot'], ['raw', 'Xomashyo / material'], ['service', 'Xizmat']]
+const TYPES = [['goods', 'Tovar'], ['service', 'Xizmat']]
 
 function Dialog({ initial, done }) {
   const base = baseCurrency()

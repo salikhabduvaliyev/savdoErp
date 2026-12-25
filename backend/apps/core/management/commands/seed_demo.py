@@ -327,9 +327,9 @@ class Command(BaseCommand):
         pt = {p.name: p for p in PriceType.objects.all()}
         g_ready = MaterialGroup.objects.create(name="Tayyor mahsulot")
         prods = {
-            "deraza": Material.objects.create(name="Deraza 1200×1500 (2 tabaqali)", sku="DR-1215", type="product", group=g_ready,
+            "deraza": Material.objects.create(name="Deraza 1200×1500 (2 tabaqali)", sku="DR-1215", type="goods", group=g_ready,
                                               unit="pcs", currency="UZS", purchase_price=1_150_000, min_qty=5),
-            "eshik": Material.objects.create(name="Eshik bloki 900×2100", sku="ES-0921", type="product", group=g_ready,
+            "eshik": Material.objects.create(name="Eshik bloki 900×2100", sku="ES-0921", type="goods", group=g_ready,
                                              unit="pcs", currency="UZS", purchase_price=2_300_000, min_qty=3),
             "moskit": Material.objects.create(name="Moskit to'r", sku="MS-01", type="goods", group=g_acc,
                                               unit="pcs", currency="UZS", purchase_price=95_000, min_qty=20),

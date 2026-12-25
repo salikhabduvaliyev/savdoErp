@@ -8,7 +8,7 @@ import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
 const units = [('pcs', 'dona'), ('m', 'metr'), ('m2', 'm²'), ('kg', 'kg'), ('set', "to'plam")];
-const productTypes = [('goods', 'Tovar'), ('raw', 'Xomashyo'), ('product', 'Tayyor mahsulot'), ('service', 'Xizmat')];
+const productTypes = [('goods', 'Tovar'), ('service', 'Xizmat')];
 const paySystems = [('piece', 'Ishbay'), ('salary', 'Oklad'), ('salary_plan', 'Oklad + reja')];
 const orderKinds = [('new', 'Yangi'), ('confirmed', 'Tasdiqlandi'), ('in_production', 'Ishlab chiqarishda'), ('ready', 'Tayyor'), ('delivered', 'Topshirildi'), ('cancelled', 'Bekor qilingan')];
 

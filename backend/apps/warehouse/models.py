@@ -129,13 +129,12 @@ class Material(TenantModel, TimeStamped):
     """
 
     class Type(models.TextChoices):
-        RAW = "raw", "Xomashyo / material"
-        PRODUCT = "product", "Tayyor mahsulot"
-        GOODS = "goods", "Tovar (qayta sotish)"
+        # 2026-12: faqat tovar va xizmat — tovar hamma joyda (xarid, sotuv, smeta, texkarta) ishlaydi
+        GOODS = "goods", "Tovar"
         SERVICE = "service", "Xizmat"
 
     name = models.CharField(max_length=200)
-    type = models.CharField(max_length=10, choices=Type.choices, default=Type.RAW)
+    type = models.CharField(max_length=10, choices=Type.choices, default=Type.GOODS)
     code = models.CharField("Kod", max_length=30, blank=True, db_index=True, help_text="Avtomatik: 00001, 00002…")
     sku = models.CharField("Artikul", max_length=50, blank=True)
     barcode = models.CharField("Shtrix-kod", max_length=64, blank=True)

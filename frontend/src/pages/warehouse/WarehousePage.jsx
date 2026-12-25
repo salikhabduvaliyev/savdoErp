@@ -17,7 +17,6 @@ import { usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
 
 const STOCK_MODES = [['all', 'Hammasi'], ['positive', 'Musbat'], ['nonzero', 'Noldan farqli'], ['zero', 'Nol'], ['negative', 'Manfiy']]
-const MAT_TYPES = [['raw', 'Xomashyo / material'], ['product', 'Tayyor mahsulot'], ['goods', 'Tovar (qayta sotish)']]
 const EMPTY_F = { date: '', warehouse: '', group: '', type: '', stock: 'all', below_min: '', search: '' }
 
 /* Qoldiqlarni yuklab olish (MoySklad "Печать / Экспорт": brauzerda, Excel, PDF, CSV) */
@@ -86,12 +85,6 @@ function Stocks({ stamp }) {
                 <option value="">{t('hammasi')}</option>
                 <option value="none">{t('Guruhsiz')}</option>
                 {groupOptions(groups.data || []).map(([id, n]) => <option key={id} value={id}>{n}</option>)}
-              </select>
-            </label>
-            <label>{t('Tovar turi')}
-              <select value={f.type} onChange={(e) => set('type', e.target.value)}>
-                <option value="">{t('hammasi')}</option>
-                {MAT_TYPES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
               </select>
             </label>
             <label>{t('Qoldiq')}

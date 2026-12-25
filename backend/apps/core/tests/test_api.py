@@ -81,7 +81,7 @@ class ApiTests(TestCase):
 
         with tenant_context(self.c1):
             cp = Counterparty.objects.get()
-            prod = Material.objects.create(name="Rom 1200x1400", type="product", unit="pcs")
+            prod = Material.objects.create(name="Rom 1200x1400", type="goods", unit="pcs")
         set_context(None, None)
         self.api.force_authenticate(self.owner1)
         payload = {"client": cp.id, "currency": "UZS", "plan_date": "2026-12-01", "items": [
@@ -207,7 +207,7 @@ class StockDocTests(TestCase):
 
             self.sup = Counterparty.objects.create(name="Yetkazuvchi")
             self.cli = Counterparty.objects.create(name="Mijoz")
-            self.m = Material.objects.create(name="Profil", type="raw", unit="m", currency="UZS")
+            self.m = Material.objects.create(name="Profil", type="goods", unit="m", currency="UZS")
             self.w1 = Warehouse.objects.order_by("id").first()
             self.w2 = Warehouse.objects.create(name="Ikkinchi")
             CurrencyDef.objects.create(code="EUR", name="Evro", auto_update=False)
@@ -448,7 +448,7 @@ class StockDocTests(TestCase):
     def test_order_positions_shipment_and_pnl(self):
         """Pozitsiyali buyurtma → buyurtmadan sotuv: tovar ombordan chiqadi, tannarx va P&L to'g'ri."""
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Deraza", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Deraza", type="goods", unit="pcs", currency="UZS")
         set_context(None, None)
         self.doc("enter", [{"material": prod.id, "qty": "5", "price": "1000000"}])
         r = self.api.post("/api/orders/", {"client": self.cli.id, "currency": "UZS", "plan_date": str(T), "date": str(T),
@@ -477,7 +477,7 @@ class StockDocTests(TestCase):
         from apps.production.models import TechCard
 
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Eshik-G", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Eshik-G", type="goods", unit="pcs", currency="UZS")
             tc1 = TechCard.objects.create(name="TK-1", product=prod)
             tc2 = TechCard.objects.create(name="TK-2", product=prod)
         set_context(None, None)
@@ -500,7 +500,7 @@ class StockDocTests(TestCase):
         from apps.warehouse.models import Stock
 
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Deraza-R", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Deraza-R", type="goods", unit="pcs", currency="UZS")
         set_context(None, None)
         self.doc("enter", [{"material": prod.id, "qty": "5", "price": "1000000"}])
         body = {"client": self.cli.id, "currency": "UZS", "plan_date": str(T), "date": str(T),
@@ -534,7 +534,7 @@ class StockDocTests(TestCase):
     def test_sale_from_order_form_posts_immediately(self):
         """Buyurtmadan sotuv formasi: qiymatlar o'zgartiriladi, saqlanganda qoralamasiz o'tkaziladi."""
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Deraza2", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Deraza2", type="goods", unit="pcs", currency="UZS")
         set_context(None, None)
         self.doc("enter", [{"material": prod.id, "qty": "5", "price": "1000000"}])
         order = self.api.post("/api/orders/", {"client": self.cli.id, "currency": "UZS", "plan_date": str(T), "date": str(T),
@@ -611,7 +611,7 @@ class StockDocTests(TestCase):
         from apps.production.models import Department, Operation, TechCard, TechCardMaterial, TechProcess, TechProcessStage
 
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Rom", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Rom", type="goods", unit="pcs", currency="UZS")
             d1 = Department.objects.create(name="Kesish", sequence=1)
             d2 = Department.objects.create(name="Yig'ish", sequence=2)
             o1 = Operation.objects.create(name="Kesish", department=d1, unit="pcs")
@@ -778,7 +778,7 @@ class StockDocTests(TestCase):
         from apps.production.models import TechCard, TechCardMaterial
 
         with tenant_context(self.c):
-            prod = Material.objects.create(name="Deraza", type="product", unit="pcs", currency="UZS")
+            prod = Material.objects.create(name="Deraza", type="goods", unit="pcs", currency="UZS")
             tc = TechCard.objects.create(name="Deraza", product=prod, output_qty=D("2"), extra_cost=D("50"))
             TechCardMaterial.objects.create(techcard=tc, material=self.m, qty=D("5"))
             o = Order.objects.create(client=self.cli, currency="UZS", plan_date=T)

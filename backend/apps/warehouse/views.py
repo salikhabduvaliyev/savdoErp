@@ -345,7 +345,7 @@ class PriceTypeViewSet(viewsets.ModelViewSet):
 
 
 class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
-    """Tovarlar (nomenklatura). ?type=raw,product  ?for_sale=1 (xomashyosiz)"""
+    """Tovarlar (nomenklatura). ?type=goods|service"""
 
     table_class = ProductTable
     action_perms = {"import_file": "import", "import_inspect": "import", "import_template": "import", "export_file": "export"}
@@ -366,8 +366,7 @@ class ProductViewSet(ImportExportMixin, viewsets.ModelViewSet):
         t = self.request.query_params.get("type")
         if t:
             qs = qs.filter(type__in=t.split(","))
-        if self.request.query_params.get("for_sale") in ("1", "true"):
-            qs = qs.exclude(type=Material.Type.RAW)
+        # for_sale=1 — eski parametr: endi barcha tovar va xizmat sotiladi
         return qs
 
     def perform_destroy(self, instance):

@@ -76,14 +76,14 @@ class Command(BaseCommand):
         m = {}
         for name, grp, unit, cur, price, sup in mats_spec:
             m[name] = self.get_or_create("warehouse/products/", "name", name, {
-                "name": name, "type": "raw", "group": g[grp], "unit": unit, "currency": cur, "purchase_price": price,
+                "name": name, "type": "goods", "group": g[grp], "unit": unit, "currency": cur, "purchase_price": price,
                 "supplier": sup["id"], "min_qty": "0"})["id"]
         pts = self.rows("warehouse/price-types/")
         retail = next((p for p in pts if p["is_default"]), pts[0])
         products = {}
         for name, price in [("Deraza 1200×1500 (2 stvorkali, oq)", "2450000"), ("Balkon eshigi 800×2100 (oq)", "2900000")]:
             products[name] = self.get_or_create("warehouse/products/", "name", name, {
-                "name": name, "type": "product", "group": g["Tayyor mahsulot"], "unit": "pcs", "currency": "UZS",
+                "name": name, "type": "goods", "group": g["Tayyor mahsulot"], "unit": "pcs", "currency": "UZS",
                 "purchase_price": "0", "prices": {str(retail["id"]): price}})["id"]
         self.ok(f"Materiallar: {len(m)} ta (1 tasi USD'da), tayyor mahsulot: {len(products)} ta")
 

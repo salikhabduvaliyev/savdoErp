@@ -10,7 +10,7 @@ class NewFeatureRules(Base):
         from apps.production.models import TechCard, TechCardMaterial, TechProcess, TechProcessStage
         from apps.production.services import complete_stage, create_job_from_techcard
 
-        deraza = Material.objects.create(name="Deraza", type="product", currency="UZS")
+        deraza = Material.objects.create(name="Deraza", type="goods", currency="UZS")
         post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=1000))
         post_move(StockMove(type="in", material=self.profil, warehouse=self.wh, qty=50, price=2))
         usta = Employee.objects.create(full_name="Usta")
@@ -153,7 +153,7 @@ class ProductionRules(Base):
         from apps.production.models import TechCard, TechCardMaterial, TechProcess, TechProcessStage
         from apps.production.services import complete_stage, create_job_from_techcard
 
-        deraza = Material.objects.create(name="Deraza", type="product", currency="UZS")
+        deraza = Material.objects.create(name="Deraza", type="goods", currency="UZS")
         post_move(StockMove(type="in", material=self.oyna, warehouse=self.wh, qty=100, price=200000))
         op2 = Operation.objects.create(name="Yig'ish", department=self.dep, unit="pcs", piece_rate=20000)
         self.op_cut.piece_rate = 10000
@@ -232,7 +232,7 @@ class WarehouseRules(Base):
 
 class SalesRules(Base):
     def test_goods_sale_moves_stock_and_debt(self):
-        deraza = Material.objects.create(name="Deraza", type="product", currency="UZS")
+        deraza = Material.objects.create(name="Deraza", type="goods", currency="UZS")
         post_move(StockMove(type="in", material=deraza, warehouse=self.wh, qty=10, price=1_000_000))
         s = Sale.objects.create(client=self.client_obj, warehouse=self.wh, currency="UZS")
         SaleItem.objects.create(sale=s, product=deraza, qty=3, price=1_500_000)

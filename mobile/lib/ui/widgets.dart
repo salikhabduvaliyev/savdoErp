@@ -319,3 +319,29 @@ class SegText extends StatelessWidget {
         child: Text(text, maxLines: 1, softWrap: false),
       );
 }
+
+/// FutureBuilder, lekin so'rov faqat [deps] o'zgarganda qayta yuboriladi — forma har harfda qayta chizilsa ham
+/// serverga takror so'rov ketmaydi (oldin summa yozilayotganda har bosishda balans so'ralardi).
+class MemoFuture<T> extends StatefulWidget {
+  const MemoFuture({super.key, required this.deps, required this.load, required this.builder});
+
+  final Object? deps;
+  final Future<T> Function() load;
+  final AsyncWidgetBuilder<T> builder;
+
+  @override
+  State<MemoFuture<T>> createState() => _MemoFutureState<T>();
+}
+
+class _MemoFutureState<T> extends State<MemoFuture<T>> {
+  late Future<T> _f = widget.load();
+
+  @override
+  void didUpdateWidget(MemoFuture<T> old) {
+    super.didUpdateWidget(old);
+    if (old.deps != widget.deps) _f = widget.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(future: _f, builder: widget.builder);
+}

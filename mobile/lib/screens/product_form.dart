@@ -157,6 +157,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               style: TextStyle(color: C.muted, fontSize: 12)),
         for (final (i, r) in packs.indexed)
           Padding(
+            key: ObjectKey(r),
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(flex: 3, child: TextField(controller: r.name, decoration: InputDecoration(labelText: t('Upakovka'), hintText: t('quti'), isDense: true), onChanged: (_) => dirty = true)),

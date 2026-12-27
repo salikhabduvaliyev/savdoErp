@@ -368,6 +368,7 @@ class _TechcardPoScreenState extends State<TechcardPoScreen> {
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           for (final (i, (c, q)) in lines.indexed)
             Padding(
+              key: ObjectKey(q),
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
                 child: Padding(
@@ -1177,6 +1178,7 @@ class _TechcardFormScreenState extends State<TechcardFormScreen> {
           SectionTitle(t('Materiallar (1 dona mahsulot uchun me\'yor) · {n}', {'n': mats.length})),
           for (final (i, (m, q, op)) in mats.indexed)
             Padding(
+              key: ObjectKey(q),
               padding: const EdgeInsets.only(bottom: 6),
               child: Card(
                 child: Padding(

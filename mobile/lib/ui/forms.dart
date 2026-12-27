@@ -19,6 +19,16 @@ class AmountFormatter extends TextInputFormatter {
 
   @override
   TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue value) {
+    // Ming ajratuvchi (bo'shliq) o'chirilsa — uning yonidagi raqam o'chiriladi (aks holda ⌫ "qotib" qoladi)
+    final at = value.selection.end;
+    if (old.selection.isCollapsed && value.selection.isCollapsed && value.text.length == old.text.length - 1 && at >= 0 && at < old.text.length &&
+        RegExp(r'[\s  ]').hasMatch(old.text[at]) && value.text == old.text.substring(0, at) + old.text.substring(at + 1)) {
+      final back = old.selection.end == at + 1; // ⌫ — chapdagi raqam, Delete — o'ngdagi
+      final i = back ? at - 1 : at;
+      if (i >= 0 && i < value.text.length) {
+        value = TextEditingValue(text: value.text.substring(0, i) + value.text.substring(i + 1), selection: TextSelection.collapsed(offset: back ? i : at));
+      }
+    }
     var raw = value.text.replaceAll(RegExp(r'[\s  ]'), '').replaceAll('.', ',');
     if (decimals == 0) raw = raw.split(',').first;
     raw = raw.replaceAll(RegExp(r'[^0-9,]'), '');

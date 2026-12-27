@@ -552,6 +552,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final over = it.have != null && it.qty * it.factor > it.have! + 1e-9;
     final have = it.have == null ? null : it.have! / it.factor; // upakovkada
     return Padding(
+      key: ObjectKey(it), // qator o'chirilsa fokus/klaviatura boshqa qatorga o'tmasin
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: over && draft ? C.red : C.border, width: over && draft ? 1.5 : 1)),
@@ -624,6 +625,11 @@ Future<bool?> paySale(BuildContext context, Map<String, dynamic> sale) {
   final amount = TextEditingController(text: cur == 'UZS' ? toNum(sale['debt']).round().toString() : toNum(sale['debt']).toStringAsFixed(2));
   int? account;
   var busy = false;
+  // so'rov bir marta: klaviatura ochilayotganda varaq har kadrda qayta chiziladi
+  final accounts = Api.get('/finance/accounts/').then((r) => ((r is Map ? r['results'] : r) as List)
+      .map((e) => (e as Map).cast<String, dynamic>())
+      .where((a) => a['currency'] == cur && a['is_active'] != false)
+      .toList());
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -631,10 +637,7 @@ Future<bool?> paySale(BuildContext context, Map<String, dynamic> sale) {
     builder: (ctx) => Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
       child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: Api.get('/finance/accounts/').then((r) => ((r is Map ? r['results'] : r) as List)
-            .map((e) => (e as Map).cast<String, dynamic>())
-            .where((a) => a['currency'] == cur && a['is_active'] != false)
-            .toList()),
+        future: accounts,
         builder: (ctx, snap) {
           if (!snap.hasData) {
             return Padding(

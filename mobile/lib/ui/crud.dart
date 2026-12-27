@@ -271,7 +271,7 @@ class _CrudFormScreenState extends State<CrudFormScreen> {
         ]),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           for (final f in spec.fields)
-            if (_visible(f)) Padding(padding: const EdgeInsets.only(bottom: 14), child: _field(f)),
+            if (_visible(f)) Padding(key: ValueKey(f.key), padding: const EdgeInsets.only(bottom: 14), child: _field(f)),
         ]),
         bottomNavigationBar: SubmitBar(
           label: isNew ? t("Qo'shish") : t('Saqlash'),

@@ -545,6 +545,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
     final over = outgoing && l.have != null && l.qty * l.factor > l.have! + 1e-9;
     final have = l.have == null ? null : l.have! / l.factor; // upakovkada
     return Padding(
+      key: ObjectKey(l),
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: over ? C.red : C.border, width: over ? 1.5 : 1)),

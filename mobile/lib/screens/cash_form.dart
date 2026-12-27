@@ -70,6 +70,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   List<Map<String, dynamic>>? docs; // to'lanmagan hujjatlar
   Map<String, dynamic>? _presetDoc; // buyurtmadan ochilganda — shu hujjat tanlanadi
   final alloc = <String, TextEditingController>{}; // "type:id" → summa (kassa valyutasidagi hujjatlar)
+  bool allocTouched = false; // hujjat summasi qo'lda yozilgan — umumiy summa o'zgarsa qayta taqsimlanmaydi
   Map<String, dynamic>? linked; // bitta hujjat (boshqa valyuta yoki tahrirlash)
 
   List<Account> accounts = [];
@@ -192,11 +193,30 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
   }
 
   void _clearAlloc() {
-    for (final c in alloc.values) {
-      c.dispose();
-    }
+    _disposeLater(alloc.values.toList());
     alloc.clear();
+    allocTouched = false;
     if (item == null && widget.order == null) linked = null;
+  }
+
+  // maydon hali ekranda (shu kadrda) — controller keyingi kadrdan keyin yopiladi
+  void _disposeLater(List<TextEditingController> cs) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final c in cs) {
+          c.dispose();
+        }
+      });
+
+  /// Umumiy summa o'zgardi: tanlangan hujjatlarga tanlangan tartibda qayta taqsimlanadi (har biri qarzigacha)
+  void _refitAlloc() {
+    if (alloc.isEmpty || allocTouched) return;
+    var left = total;
+    for (final e in alloc.entries) {
+      final d = (docs ?? []).where((x) => _key(x) == e.key).firstOrNull;
+      final debt = d == null ? parseAmount(e.value.text) : toNum(d['debt']);
+      final part = left <= 0 ? 0.0 : (debt < left ? debt : left);
+      e.value.text = amountText(part, cur);
+      left -= part;
+    }
   }
 
   String _key(Map d) => '${d['type']}:${d['id']}';
@@ -212,7 +232,7 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
     if (_multiOk(d)) {
       linked = null;
       if (alloc.containsKey(k)) {
-        alloc.remove(k)!.dispose();
+        _disposeLater([alloc.remove(k)!]);
       } else {
         final free = total - allocated;
         final debt = toNum(d['debt']);
@@ -496,7 +516,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
         currency: cur,
         error: err && total <= 0 ? t('Summani kiriting') : null,
         helper: _amountHelper(),
-        onChanged: (_) => setState(() => dirty = true),
+        onChanged: (_) => setState(() {
+          dirty = true;
+          _refitAlloc();
+        }),
       ),
       const SizedBox(height: 14),
       PickerField(
@@ -703,7 +726,10 @@ class _MoneyFormScreenState extends State<MoneyFormScreen> {
             if (alloc != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: AmountField(controller: alloc, currency: cur, big: false, label: t("Shu to'lovdan"), onChanged: (_) => setState(() => dirty = true)),
+                child: AmountField(controller: alloc, currency: cur, big: false, label: t("Shu to'lovdan"), onChanged: (_) => setState(() {
+                  dirty = true;
+                  allocTouched = true;
+                })),
               ),
           ]),
         ),
@@ -721,8 +747,9 @@ class PartyBalance extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Session.I;
     if (!(s.can('counterparties.balance') || s.can('finance.settlements') || s.can('finance.adjustments'))) return const SizedBox.shrink();
-    return FutureBuilder<dynamic>(
-      future: Api.get('/finance/settlements/balance/', query: {'counterparty': counterparty, if (currency != null) 'currency': currency, 'display': s.display}),
+    return MemoFuture<dynamic>(
+      deps: '$counterparty|$currency|${s.display}',
+      load: () => Api.get('/finance/settlements/balance/', query: {'counterparty': counterparty, if (currency != null) 'currency': currency, 'display': s.display}),
       builder: (context, snap) {
         if (snap.hasError) return const SizedBox.shrink();
         if (!snap.hasData)
@@ -779,8 +806,9 @@ class _EmployeeBalance extends StatelessWidget {
       child: Text(t("Ish haqi to'lovi — oylik vedomostda «To'langan» ustuniga tushadi"), style: TextStyle(color: C.muted, fontSize: 12)),
     );
     if (!(Session.I.can('hr.payroll') || Session.I.can('finance.payments'))) return hint;
-    return FutureBuilder<dynamic>(
-      future: Api.get('/hr/payroll/balance/', query: {'employee': employee, 'date': day}),
+    return MemoFuture<dynamic>(
+      deps: '$employee|$day',
+      load: () => Api.get('/hr/payroll/balance/', query: {'employee': employee, 'date': day}),
       builder: (context, snap) {
         if (snap.hasError) return hint;
         if (!snap.hasData)

@@ -25,6 +25,29 @@ void main() {
     expect(parseAmount(_type(usd, '12,5').text), 12.5);
   });
 
+  test("bo'shliq oldida ⌫ / Delete raqamni o'chiradi", () {
+    final f = AmountFormatter();
+    TextEditingValue v(String s, int c) => TextEditingValue(text: s, selection: TextSelection.collapsed(offset: c));
+    // "8 |400 000" da ⌫: bo'shliq emas, 8 o'chadi
+    var r = f.formatEditUpdate(v('8 400 000', 2), v('8400 000', 1));
+    expect(r.text, '400 000');
+    expect(r.selection.baseOffset, 0);
+    // "1 234 |567" da ⌫ → 4 o'chadi
+    r = f.formatEditUpdate(v('1 234 567', 6), v('1 234567', 5));
+    expect(r.text, '123 567');
+    // "8| 400 000" da Delete → 4 o'chadi
+    r = f.formatEditUpdate(v('8 400 000', 1), v('8400 000', 1));
+    expect(r.text, '800 000');
+    // oddiy ⌫ oxirida
+    r = f.formatEditUpdate(v('1 234', 5), v('1 23', 4));
+    expect(r.text, '123');
+    expect(r.selection.baseOffset, 3);
+    // o'rtaga yozish — kursor raqam ortida qoladi
+    r = f.formatEditUpdate(v('8 400 000', 3), v('8 4500 000', 4));
+    expect(r.text, '84 500 000');
+    expect(r.selection.baseOffset, 4);
+  });
+
   test('raqamni maydonga yozish', () {
     expect(amountText(8400000, 'UZS'), '8 400 000');
     expect(amountText(12.5, 'USD'), '12,50');

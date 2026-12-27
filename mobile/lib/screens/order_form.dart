@@ -630,6 +630,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   }
 
   Widget _lineCard(int i, _Line l) => Padding(
+        key: ObjectKey(l),
         padding: const EdgeInsets.only(bottom: 8),
         child: Card(
           child: Padding(

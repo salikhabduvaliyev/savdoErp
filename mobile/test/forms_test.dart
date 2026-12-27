@@ -48,6 +48,18 @@ void main() {
     expect(r.selection.baseOffset, 4);
   });
 
+  test("valyuta almashganda maydon matni yangi xonalarga keladi", () {
+    expect(fitAmountText('12,50', 0), '13'); // $ → so'm: yaxlitlanadi, kasr qolmaydi
+    expect(fitAmountText('1 234,4', 0), '1 234');
+    expect(fitAmountText('8 400 000', 2), '8 400 000');
+    expect(fitAmountText('12,5', 2), '12,50');
+    expect(fitAmountText('', 0), '');
+    // keyin yozish — raqam yo'qolmaydi
+    final f = AmountFormatter();
+    final t0 = fitAmountText('12,50', 0);
+    expect(_type(f, '${t0}4').text, '134');
+  });
+
   test('raqamni maydonga yozish', () {
     expect(amountText(8400000, 'UZS'), '8 400 000');
     expect(amountText(12.5, 'USD'), '12,50');

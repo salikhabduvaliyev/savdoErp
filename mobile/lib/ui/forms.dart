@@ -62,7 +62,7 @@ String amountText(num v, String? cur) {
   return s.length > 1 && int.parse(s[1]) != 0 ? '$i,${s[1]}' : i;
 }
 
-class AmountField extends StatelessWidget {
+class AmountField extends StatefulWidget {
   const AmountField({super.key, required this.controller, this.currency, this.label, this.helper, this.error, this.onChanged, this.autofocus = false, this.big = true, this.hint});
 
   final TextEditingController controller;
@@ -76,8 +76,41 @@ class AmountField extends StatelessWidget {
   final bool big;
 
   @override
+  State<AmountField> createState() => _AmountFieldState();
+}
+
+/// Maydondagi matn yangi valyuta xonalariga keltiriladi: $ 12,50 → so'm 13 (yaxlitlab), so'm 12 → $ 12.
+/// Oldin kasr qismi maydonda qolib, keyingi yozishda raqamlar yo'qolardi.
+String fitAmountText(String text, int decimals) {
+  if (text.trim().isEmpty) return text;
+  final v = parseAmount(text);
+  return v == 0 ? '' : amountText(v, decimals == 0 ? 'UZS' : 'USD');
+}
+
+class _AmountFieldState extends State<AmountField> {
+  static int _dec(String? c) => (c ?? 'UZS') == 'UZS' ? 0 : 2;
+
+  @override
+  void didUpdateWidget(AmountField old) {
+    super.didUpdateWidget(old);
+    final d = _dec(widget.currency);
+    if (_dec(old.currency) != d || old.controller != widget.controller) {
+      // build vaqtida controller o'zgartirilmaydi — kadrdan keyin
+      final c = widget.controller;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.controller != c) return;
+        final fixed = fitAmountText(c.text, d);
+        if (fixed != c.text) c.value = TextEditingValue(text: fixed, selection: TextSelection.collapsed(offset: fixed.length));
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final dec = (currency ?? 'UZS') == 'UZS' ? 0 : 2;
+    final w = widget;
+    final controller = w.controller, currency = w.currency, autofocus = w.autofocus, big = w.big;
+    final label = w.label, hint = w.hint, helper = w.helper, error = w.error, onChanged = w.onChanged;
+    final dec = _dec(currency);
     return TextField(
       controller: controller,
       autofocus: autofocus,

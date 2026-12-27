@@ -147,7 +147,10 @@ Future<Map<String, dynamic>?> pickProduct(BuildContext context) => showModalBott
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SizedBox(height: MediaQuery.of(ctx).size.height * .85, child: const _ProductPicker()),
+      // klaviatura ochilsa varaq qisqaradi — pastki natijalar klaviatura ortida qolmaydi
+      builder: (ctx) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: SizedBox(height: MediaQuery.of(ctx).size.height * .85, child: const _ProductPicker())),
     );
 
 class _ProductPicker extends StatefulWidget {

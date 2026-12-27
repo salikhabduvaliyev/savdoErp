@@ -36,6 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await Session.I.login(user.text, pass.text, remember);
     } on ApiError catch (e) {
+      if (!mounted) return;
       setState(() => error = e.status == 401 || e.status == 400
           ? t("Login yoki parol noto'g'ri. Parolni unutgan bo'lsangiz, rahbaringizga murojaat qiling.")
           : e.message);

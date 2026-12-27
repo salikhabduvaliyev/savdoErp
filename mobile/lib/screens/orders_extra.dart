@@ -30,7 +30,7 @@ class _OrdersCalendarState extends State<OrdersCalendar> {
 
   static DateTime _monday(DateTime d) => DateTime(d.year, d.month, d.day).subtract(Duration(days: d.weekday - 1));
 
-  Future<void> move(Map o) async {
+  Future<void> move(Map o) => runOnce('orders_extra.dart:move:${o['id']}', () async {
     final cur = DateTime.tryParse('${o[by == 'plan' ? 'plan_date' : 'production_date'] ?? ''}') ?? DateTime.now();
     final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 730)),
         helpText: by == 'plan' ? t('Topshirish muddati') : t('Ishlab chiqarish kuni'));
@@ -43,7 +43,7 @@ class _OrdersCalendarState extends State<OrdersCalendar> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

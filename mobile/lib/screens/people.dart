@@ -255,7 +255,7 @@ class _KpiScreenState extends State<KpiScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${r['template_name']} · ${r['subject']}'),
-        content: TextField(controller: c, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        content: TextField(controller: c, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
             decoration: InputDecoration(labelText: t('Fakt'), helperText: t('Reja: {p} {u}', {'p': qty(r['plan']), 'u': r['unit'] ?? ''}))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('Bekor qilish'))),
@@ -266,7 +266,7 @@ class _KpiScreenState extends State<KpiScreen> {
     if (v == null) return;
     try {
       await Api.patch('/hr/kpi-results/${r['id']}/', {'fact': parseAmount(v).toString()});
-      setState(() => stamp++);
+      if (mounted) setState(() => stamp++);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }

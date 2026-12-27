@@ -8,6 +8,7 @@ import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/scanner.dart';
+import '../ui/forms.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'stock_docs.dart';
@@ -68,6 +69,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (!mounted) return;
     final res = await _askQty(c);
     if (res == null) return;
+    if (!mounted) return;
     setState(() {
       c!.actual = res.$1;
       if (!counts.contains(c)) counts.insert(0, c);
@@ -105,7 +107,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   controller: ctl,
                   autofocus: true,
                   textAlign: TextAlign.center,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                   style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, fontFeatures: tabular),
                   decoration: InputDecoration(labelText: t('Haqiqiy miqdor'), suffixText: c.unit),
                   onChanged: (_) => set(() {}),
@@ -222,7 +224,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         onTap: () async {
                           final res = await _askQty(c);
                           if (res != null) {
-                            setState(() => c.actual = res.$1);
+                            if (mounted) setState(() => c.actual = res.$1);
                             if (res.$2) _scan();
                           }
                         },

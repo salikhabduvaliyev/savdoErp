@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../ui/forms.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
@@ -40,6 +41,7 @@ Future<bool> editDays(BuildContext context, Map r, DateTime month) async {
                 autofocus: true,
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
+                inputFormatters: intFmt,
                 style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, fontFeatures: tabular),
                 decoration: InputDecoration(labelText: t('Ishlagan kunlar'), suffixText: '/ $norm'),
                 onChanged: (_) => set(() {}),
@@ -102,7 +104,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     return {...res[0] as Map<String, dynamic>, if (res.length > 1) 'close': res[1]};
   }
 
-  Future<void> close(Map c) async {
+  Future<void> close(Map c) => runOnce('hr.dart:close:${c['id']}', () async {
     final checks = ((c['checks'] as List?) ?? []).cast<Map>();
     final ok = await showDialog<bool>(
       context: context,
@@ -137,7 +139,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   void details(Map r, String cur, {bool editable = false}) {
     final rows = [

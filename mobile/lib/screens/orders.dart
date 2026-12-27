@@ -69,6 +69,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     });
     try {
       final r = await Api.get('/orders/', query: {...filters[filter]!, 'search': search, 'page': page, 'page_size': 30}) as Map;
+      if (!mounted) return;
       setState(() {
         items.addAll(r['results'] as List);
         count = r['count'] as int;

@@ -53,6 +53,35 @@ class AmountFormatter extends TextInputFormatter {
   }
 }
 
+/// Miqdor/narx maydoni: faqat raqam va bitta kasr belgisi (vergul yoki nuqta). Klaviaturadan "-", bo'shliq
+/// yoki ikkinchi vergul kirsa olib tashlanadi — oldin "1.2.3" yozilsa jimgina 0 bo'lib saqlanardi.
+class DecimalFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue value) {
+    final src = value.text;
+    final out = StringBuffer();
+    var sep = false;
+    var cursor = value.selection.end;
+    for (var i = 0; i < src.length; i++) {
+      final ch = src[i];
+      final digit = ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57;
+      final isSep = ch == ',' || ch == '.';
+      if (digit || (isSep && !sep)) {
+        if (isSep) sep = true;
+        out.write(ch);
+      } else if (i < value.selection.end) {
+        cursor--;
+      }
+    }
+    final text = out.toString();
+    if (text == src) return value;
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: cursor.clamp(0, text.length)));
+  }
+}
+
+final numFmt = <TextInputFormatter>[DecimalFormatter()];
+final intFmt = <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly];
+
 /// Raqamni maydonga yozish uchun: 8400000 → "8 400 000", 12.5 (USD) → "12,50"
 String amountText(num v, String? cur) {
   if (v == 0) return '';

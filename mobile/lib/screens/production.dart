@@ -302,7 +302,7 @@ class _ManualPoScreenState extends State<ManualPoScreen> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: TextField(
                       controller: ctl[f['key']],
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                       decoration: InputDecoration(labelText: '${f['name']}, m²', helperText: f['process_name'] == null ? null : t('texjarayon: {p}', {'p': f['process_name']})),
                       onChanged: (_) => setState(() {}),
@@ -377,7 +377,7 @@ class _TechcardPoScreenState extends State<TechcardPoScreen> {
                     Expanded(child: Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
                     SizedBox(
                       width: 110,
-                      child: TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      child: TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                           decoration: InputDecoration(labelText: t('Miqdor'), suffixText: '${c['product_unit'] ?? ''}', isDense: true)),
                     ),
                     IconButton(onPressed: () => setState(() => lines.removeAt(i)), icon: Icon(Icons.close, color: C.muted)),
@@ -429,7 +429,7 @@ class _ProdOrderScreenState extends State<ProdOrderScreen> {
                   if (!await confirmDelete(context, t('Topshiriq bekor qilinsinmi?'))) return;
                   try {
                     await Api.post('/production/orders/${widget.id}/cancel/');
-                    setState(() => stamp++);
+                    if (mounted) setState(() => stamp++);
                   } on ApiError catch (e) {
                     if (context.mounted) toast(context, e.message, error: true);
                   }
@@ -675,7 +675,7 @@ class _StartWorkScreenState extends State<StartWorkScreen> {
                   width: 96,
                   child: TextField(
                     controller: r.qty,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                     decoration: InputDecoration(labelText: t('Hozir'), suffixText: '${r.item['unit'] ?? ''}', isDense: true),
                     onChanged: (x) => setState(() {
                       for (final (_, q) in r.stages) {
@@ -715,7 +715,7 @@ class _StartWorkScreenState extends State<StartWorkScreen> {
                       ),
                       SizedBox(
                         width: 90,
-                        child: TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true)),
+                        child: TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt, decoration: const InputDecoration(isDense: true)),
                       ),
                     ]),
                   ),
@@ -1160,7 +1160,7 @@ class _TechcardFormScreenState extends State<TechcardFormScreen> {
           ),
           const SizedBox(height: 12),
           Row(children: [
-            SizedBox(width: 120, child: TextField(controller: out, enabled: canEdit, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: t('Chiqadigan miqdor')))),
+            SizedBox(width: 120, child: TextField(controller: out, enabled: canEdit, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt, decoration: InputDecoration(labelText: t('Chiqadigan miqdor')))),
             const SizedBox(width: 10),
             Expanded(
               child: PickerField(
@@ -1188,7 +1188,7 @@ class _TechcardFormScreenState extends State<TechcardFormScreen> {
                       Expanded(child: Text('${m['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
                       SizedBox(
                         width: 100,
-                        child: TextField(controller: q, enabled: canEdit, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        child: TextField(controller: q, enabled: canEdit, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                             decoration: InputDecoration(isDense: true, suffixText: '${m['unit_display'] ?? ''}'), onChanged: (_) => dirty = true),
                       ),
                       if (canEdit) IconButton(icon: Icon(Icons.close, color: C.muted), onPressed: () => setState(() { mats.removeAt(i); dirty = true; })),

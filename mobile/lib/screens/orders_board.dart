@@ -67,7 +67,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
     }
   }
 
-  Future<void> move(Map o, String to) async {
+  Future<void> move(Map o, String to) => runOnce('orders_board.dart:move:${o['id']}', () async {
     final from = o['status'] as String;
     if (from == to) return;
     try {
@@ -78,7 +78,7 @@ class _OrdersBoardState extends State<OrdersBoard> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

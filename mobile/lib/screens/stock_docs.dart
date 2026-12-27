@@ -569,7 +569,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
                 child: TextField(
                   controller: l.qtyC,
                   enabled: !locked,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
                   decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unitOf(l.unit), isDense: true),
                   onChanged: (_) => setState(() {}),
@@ -581,7 +581,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
                   child: TextField(
                     controller: l.priceC,
                     enabled: !locked,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                     style: const TextStyle(fontFeatures: tabular),
                     decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), hintText: t('avtomatik'), isDense: true),
                     onChanged: (_) => setState(l.manualPrice),

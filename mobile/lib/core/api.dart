@@ -103,7 +103,11 @@ class Api {
     throw ApiError(_errorText(data, r.statusCode), status: r.statusCode);
   }
 
-  static Future<bool> _refresh() async {
+  // Bir vaqtda bir nechta so'rov 401 olsa (ekran ochilganda parallel so'rovlar) token bir marta yangilanadi
+  static Future<bool>? _refreshing;
+  static Future<bool> _refresh() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+
+  static Future<bool> _doRefresh() async {
     try {
       final r = await http
           .post(_uri('/auth/refresh/'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'refresh': refresh}))

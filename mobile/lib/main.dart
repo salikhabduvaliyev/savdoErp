@@ -65,6 +65,12 @@ class _AkfaAppState extends State<AkfaApp> with WidgetsBindingObserver {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('uz'), Locale('ru')],
       locale: Locale(lang == 'ru' ? 'ru' : 'uz'),
+      // bo'sh joyga bosilsa klaviatura yopiladi (tugma va maydonlar o'z bosilishini oladi — ichkisi yutadi)
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: child,
+      ),
       home: const Boot(),
     );
   }

@@ -442,7 +442,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               width: (MediaQuery.of(context).size.width - 42) / 2,
               child: TextField(
                 controller: extraC[f['key']] ??= TextEditingController(),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                 style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
                 decoration: InputDecoration(
                     labelText: '${f['name']}, m²',
@@ -547,7 +547,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         }
         return TextField(
           controller: extraC[k] ??= TextEditingController(),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
           decoration: InputDecoration(labelText: label, errorText: err),
           onChanged: (_) => setState(() => dirty = true),
         );
@@ -650,7 +650,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   width: 96,
                   child: TextField(
                     controller: l.qtyC,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                     style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
                     decoration: InputDecoration(labelText: t('Miqdor'), suffixText: l.unitOf(l.unit), isDense: true),
                     onChanged: (_) => setState(() => dirty = true),
@@ -660,7 +660,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 Expanded(
                   child: TextField(
                     controller: l.priceC,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                     style: const TextStyle(fontFeatures: tabular),
                     decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), isDense: true),
                     onChanged: (_) => setState(() { dirty = true; l.manualPrice(); }),
@@ -671,7 +671,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   width: 92,
                   child: TextField(
                     controller: l.discC,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                     decoration: InputDecoration(labelText: t('Chegirma'), suffixText: '%', isDense: true),
                     onChanged: (_) => setState(() => dirty = true),
                   ),

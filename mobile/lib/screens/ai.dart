@@ -11,6 +11,7 @@ import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../ui/forms.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'cash_form.dart' show confirmDelete;
@@ -359,6 +360,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       id ??= ((await Api.post('/ai/conversations/', {})) as Map)['id'] as int;
       final r = ((await Api.post('/ai/conversations/$id/messages/', {'text': body})) as Map).cast<String, dynamic>();
       text.clear();
+      if (!mounted) return;
       setState(() {
         conv = {
           ...(conv ?? {'id': id, 'title': body}),
@@ -830,6 +832,7 @@ class _ActionEditFormState extends State<_ActionEditForm> {
                   : TextField(
                       controller: ctl['${f['name']}'],
                       keyboardType: f['type'] == 'number' ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                      inputFormatters: f['type'] == 'number' ? numFmt : null,
                       decoration: InputDecoration(labelText: t('${f['label']}'), hintText: f['type'] == 'date' ? 'YYYY-MM-DD' : null, isDense: true),
                       onChanged: (_) => setState(() => err = ''),
                     ),

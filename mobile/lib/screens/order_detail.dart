@@ -75,21 +75,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
-  Future<void> pickState() async {
+  Future<void> pickState() => runOnce('order_detail.dart:pickState', () async {
     final states = await Refs.orderStates();
     if (!mounted) return;
     final id = await pickOne<int>(context, title: t('Holat'), selected: o!['state'] as int?, items: [
       for (final s in states) PickItem(s['id'] as int, t('${s['name']}'), icon: Icons.circle, sub: null),
     ]);
     if (id != null && id != o!['state']) await _run(() => Api.post('/orders/${widget.id}/set_status/', {'state': id}), t('Holat yangilandi'));
-  }
+  });
 
   Future<void> edit() async {
     final r = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => OrderFormScreen(id: widget.id)));
     if (r != null) refresh();
   }
 
-  Future<void> toProduction() async {
+  Future<void> toProduction() => runOnce('order_detail.dart:toProduction', () async {
     try {
       final d = await Api.post('/orders/${widget.id}/send_to_production/') as Map;
       if (!mounted) return;
@@ -98,9 +98,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
-  Future<void> toSale() async {
+  Future<void> toSale() => runOnce('order_detail.dart:toSale', () async {
     try {
       final r = await Api.get('/sales/', query: {'order': widget.id});
       final list = ((r is Map ? r['results'] : r) as List).cast<Map>();
@@ -127,7 +127,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   Future<void> remove() async {
     if (!await confirmDelete(context, t("Buyurtma №{n} o'chirilsinmi?", {'n': o!['number']}), t("Boshlanmagan zayavka, rezerv va fayllari ham o'chadi."))) return;
@@ -386,7 +386,7 @@ class _EstimateState extends State<_Estimate> {
 
   bool get canEdit => Session.I.can('orders.estimate', 'edit') && !Session.I.readOnly;
 
-  Future<void> addMaterial(int estimate) async {
+  Future<void> addMaterial(int estimate) => runOnce('order_detail.dart:addMaterial', () async {
     final p = await pickProduct(context);
     if (p == null || !mounted) return;
     final res = await _askQty(context, '${p['name']}', 1, '${p['unit_display'] ?? ''}', packs: p['packs'] as List?, pack: p['_pack'] as int?);
@@ -394,11 +394,11 @@ class _EstimateState extends State<_Estimate> {
     final (q, pk) = res;
     try {
       await Api.post('/orders/estimate-materials/', {'estimate': estimate, 'material': p['id'], 'waste_pct': 0, ...(pk != null ? {'pack': pk, 'pack_qty': q} : {'qty': q})});
-      setState(() => stamp++);
+      if (mounted) setState(() => stamp++);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   Future<void> editRow(Map r) async {
     final res = await _askQty(context, '${r['material_name']}', toNum(r['pack'] != null ? r['pack_qty'] : r['qty']), '${r['unit'] ?? ''}',
@@ -533,7 +533,7 @@ Future<(double, int?)?> _askQty(BuildContext context, String title, double initi
         TextField(
           controller: c,
           autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: tabular),
           decoration: InputDecoration(labelText: t('Miqdor'), suffixText: unitOf(sel)),
         ),
@@ -647,7 +647,7 @@ class _MaterialsState extends State<_Materials> {
 
   bool get canEdit => Session.I.can('orders.materials', 'edit') && !Session.I.readOnly;
 
-  Future<void> adjust({Map? row, required bool give}) async {
+  Future<void> adjust({Map? row, required bool give}) => runOnce('order_detail.dart:adjust', () async {
     var mat = row == null ? null : {'id': row['material'], 'name': row['name'], 'unit_display': row['unit']};
     mat ??= await pickProduct(context);
     if (mat == null || !mounted) return;
@@ -667,7 +667,7 @@ class _MaterialsState extends State<_Materials> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -823,7 +823,7 @@ class _FilesState extends State<_Files> {
                             if (!await confirmDelete(context, t('«{n}» o\'chirilsinmi?', {'n': f['name']}))) return;
                             try {
                               await Api.delete('/orders/${widget.o['id']}/files/${f['id']}/');
-                              setState(() => stamp++);
+                              if (mounted) setState(() => stamp++);
                             } on ApiError catch (e) {
                               if (context.mounted) toast(context, e.message, error: true);
                             }

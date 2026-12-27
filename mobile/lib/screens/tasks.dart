@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../ui/forms.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
@@ -178,7 +179,7 @@ class TaskCard extends StatelessWidget {
     await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _act(BuildContext context, String action, [Map<String, dynamic>? body]) async {
+  Future<void> _act(BuildContext context, String action, [Map<String, dynamic>? body]) => runOnce('tasks.dart:_act:${task['id']}', () async {
     try {
       final r = await Api.post('/production/tasks/${task['id']}/$action/', body ?? {});
       if (context.mounted) toast(context, '№${task['job_number'] ?? task['order_number']}: ${t('${(r as Map)['status_display']}')}');
@@ -188,7 +189,7 @@ class TaskCard extends StatelessWidget {
       }
     }
     onChanged();
-  }
+  });
 
   Future<void> _complete(BuildContext context) async {
     final res = await showModalBottomSheet<Map<String, dynamic>>(
@@ -294,7 +295,7 @@ class _CompleteSheetState extends State<CompleteSheet> {
             child: TextField(
               controller: amount,
               textAlign: TextAlign.center,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
               decoration: InputDecoration(suffixText: unit, border: InputBorder.none, filled: false),
               onChanged: (_) => setState(() {}),

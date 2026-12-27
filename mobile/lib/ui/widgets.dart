@@ -345,3 +345,16 @@ class _MemoFutureState<T> extends State<MemoFuture<T>> {
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(future: _f, builder: widget.builder);
 }
+
+final _running = <Object>{};
+
+/// Ikki marta bosishdan himoya: [key] bo'yicha amal tugamaguncha qayta bosish e'tiborsiz qoladi
+/// (sekin internetda tugma ikki marta bosilsa ikkita sotuv/topshiriq yaratilmasin).
+Future<void> runOnce(Object key, Future<void> Function() f) async {
+  if (!_running.add(key)) return;
+  try {
+    await f();
+  } finally {
+    _running.remove(key);
+  }
+}

@@ -27,7 +27,10 @@ Future<Map<String, dynamic>?> pickCounterparty(BuildContext context, {String? ro
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SizedBox(height: MediaQuery.of(ctx).size.height * .85, child: _CounterpartyList(role: role, pick: true)),
+      // klaviatura ochilsa varaq qisqaradi — pastki natijalar klaviatura ortida qolmaydi
+      builder: (ctx) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: SizedBox(height: MediaQuery.of(ctx).size.height * .85, child: _CounterpartyList(role: role, pick: true))),
     );
 
 /// Kontragentlar ro'yxati (Ko'proq → Kontragentlar)
@@ -277,7 +280,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), padding: const EdgeInsets.symmetric(horizontal: 8)),
                 onPressed: () async {
-                  if (await writeNote(context, widget.id) == true)
+                  if ((await writeNote(context, widget.id) == true) && mounted)
                     setState(() {
                       tab = 'events';
                       stamp++;

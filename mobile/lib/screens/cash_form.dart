@@ -960,7 +960,7 @@ class _TransferScreenState extends State<TransferScreen> {
                 error: err && from == null ? t('Tanlang') : null,
                 onTap: () async {
                   final a = await _pick(list, t('Qaysi kassadan'), from);
-                  if (a != null)
+                  if ((a != null) && mounted)
                     setState(() {
                       from = a;
                       if (to?.id == a.id) to = null;
@@ -977,7 +977,7 @@ class _TransferScreenState extends State<TransferScreen> {
                 error: err && to == null ? t('Tanlang') : null,
                 onTap: () async {
                   final a = await _pick(list.where((x) => x.id != from?.id).toList(), t('Qaysi kassaga'), to);
-                  if (a != null)
+                  if ((a != null) && mounted)
                     setState(() {
                       to = a;
                       dirty = true;

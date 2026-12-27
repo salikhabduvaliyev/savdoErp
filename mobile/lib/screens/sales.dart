@@ -11,6 +11,7 @@ import '../core/fmt.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/scanner.dart';
+import '../ui/forms.dart';
 import '../ui/theme.dart';
 import '../ui/packs.dart';
 import '../ui/widgets.dart';
@@ -442,7 +443,7 @@ class _SaleScreenState extends State<SaleScreen> {
     return PopupMenuButton<String>(itemBuilder: (_) => items, onSelected: _action);
   }
 
-  Future<void> _action(String a) async {
+  Future<void> _action(String a) => runOnce('sales.dart:_action', () async {
     final id = sale!['id'];
     try {
       if (a == 'return') {
@@ -471,7 +472,7 @@ class _SaleScreenState extends State<SaleScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
-  }
+  });
 
   Widget _payments() => FutureBuilder<dynamic>(
         future: Api.get('/sales/${sale!['id']}/payments/'),
@@ -576,7 +577,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 child: TextField(
                   controller: it.qtyC,
                   enabled: !locked,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular),
                   decoration: InputDecoration(labelText: t('Miqdor'), suffixText: it.unitOf(it.unit), isDense: true),
                   onChanged: (_) => setState(() {}),
@@ -587,7 +588,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 child: TextField(
                   controller: it.priceC,
                   enabled: !locked,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                   style: const TextStyle(fontFeatures: tabular),
                   decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), isDense: true),
                   onChanged: (_) => setState(it.manualPrice),

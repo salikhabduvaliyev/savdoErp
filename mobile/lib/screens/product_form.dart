@@ -166,7 +166,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 flex: 2,
                 child: TextField(
                   controller: r.factor,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                   decoration: InputDecoration(labelText: t('Nechta'), suffixText: t(_unitName), isDense: true),
                   onChanged: (_) => dirty = true,
                 ),
@@ -252,7 +252,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 ),
                 if (v['type'] != 'service') ...[
                   const SizedBox(height: 14),
-                  TextField(controller: minQty, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  TextField(controller: minQty, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: numFmt,
                       decoration: InputDecoration(labelText: t('Minimal qoldiq'), helperText: t("Qoldiq shundan kam bo'lsa — ogohlantiriladi")), onChanged: (_) => dirty = true),
                 ],
                 if (v['type'] != 'service') ..._packsSection(),

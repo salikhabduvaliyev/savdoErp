@@ -60,6 +60,19 @@ void main() {
     expect(_type(f, '${t0}4').text, '134');
   });
 
+  test('miqdor/narx maydoni: raqam va bitta kasr belgisi', () {
+    final f = DecimalFormatter();
+    TextEditingValue v(String s) => TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length));
+    expect(f.formatEditUpdate(v('1.2'), v('1.2.')).text, '1.2');
+    expect(f.formatEditUpdate(v('12'), v('12,')).text, '12,');
+    expect(f.formatEditUpdate(v(''), v('-5')).text, '5');
+    expect(f.formatEditUpdate(v('1 23'), v('1 234')).text, '1234');
+    final r = f.formatEditUpdate(v('8,5'), v('8,5x'));
+    expect(r.text, '8,5');
+    expect(r.selection.baseOffset, 3);
+    expect(parseAmount(f.formatEditUpdate(v(''), v('2,75')).text), 2.75);
+  });
+
   test('raqamni maydonga yozish', () {
     expect(amountText(8400000, 'UZS'), '8 400 000');
     expect(amountText(12.5, 'USD'), '12,50');

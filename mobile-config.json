@@ -1,7 +1,7 @@
 {
   "api": "https://testapp12345.pythonanywhere.com",
   "min_version": "1.0.0",
-  "latest_version": "2.2.6",
+  "latest_version": "2.2.7",
   "apk_url": "https://testapp12345.pythonanywhere.com/download/akfa-erp.apk",
-  "notes": "Valyuta almashganda summa maydoni yangi valyutaga moslashadi ($ 12,50 → 13 so'm), kasr qismi qolib ketib raqamlar yo'qolmaydi. Oldingi: klaviaturada o'chirish va qatorlar tuzatildi, kassada taqsimlash summa bilan moslashadi"
+  "notes": "Bo'sh joyga bosilsa klaviatura yopiladi; tovar va kontragent qidiruvida natijalar klaviatura ortida qolmaydi; miqdor va narx maydoniga faqat raqam va bitta vergul yoziladi; tugma ikki marta bosilsa amal ikki marta bajarilmaydi; sessiya yangilanishi barqarorroq. Oldingi: valyuta almashganda summa maydoni moslashadi"
 }

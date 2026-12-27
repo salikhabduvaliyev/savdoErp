@@ -373,6 +373,7 @@ class _CrudFormScreenState extends State<CrudFormScreen> {
           minLines: f.type == 'area' ? 2 : 1,
           maxLines: f.type == 'area' ? 5 : 1,
           keyboardType: switch (f.type) { 'int' => TextInputType.number, 'dec' => const TextInputType.numberWithOptions(decimal: true), _ => null },
+          inputFormatters: switch (f.type) { 'int' => intFmt, 'dec' => numFmt, _ => null },
           decoration: InputDecoration(
             labelText: label,
             errorText: err,

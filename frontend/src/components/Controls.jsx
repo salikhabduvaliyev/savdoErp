@@ -394,9 +394,11 @@ export function PeriodField({ from = '', to = '', onChange, label = t('Davr'), c
 
 /** Ustun sarlavhasi (MoySklad kabi): ▲▼ saralash va ⏷ filtr.
  * ordering — '-date' / 'date' / ''; onOrder(next).
- * filter — { type: 'text' | 'number' | 'select' | 'date', value, onChange, options? }:
- *   text/select: value — satr; number: { min, max }; date: { from, to }. */
-export function ColHead({ label, sortKey, ordering = '', onOrder, filter, className = '', style, rowSpan }) {
+ * filter — { type: 'number' | 'select' | 'date', value, onChange, options? } ('text' — ko'rsatilmaydi):
+ *   select: value — satr; number: { min, max }; date: { from, to }. */
+export function ColHead({ label, sortKey, ordering = '', onOrder, filter: filter0, className = '', style, rowSpan }) {
+  // matn bo'yicha qidirish sarlavhada ko'rsatilmaydi (foydalanuvchi talabi): faqat saralash va ro'yxat/oraliq/sana filtrlari
+  const filter = filter0?.type === 'text' ? null : filter0
   const [open, setOpen] = useState(null) // ochiq bo'lsa — joylashuvi {left, top, right}
   const ref = useRef(null)
   const pop = useRef(null)

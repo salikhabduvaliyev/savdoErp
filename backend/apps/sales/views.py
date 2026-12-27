@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django_filters import rest_framework as filters
 from rest_framework import serializers, viewsets
@@ -23,6 +23,16 @@ class SaleFilter(filters.FilterSet):
     date_from = filters.DateFilter(field_name="date", lookup_expr="gte")
     date_to = filters.DateFilter(field_name="date", lookup_expr="lte")
     status = filters.BaseInFilter(field_name="status")
+    # ustun sarlavhasidagi filtrlar (MoySklad kabi): matn — qismi bo'yicha, summa — oraliq
+    number = filters.CharFilter(field_name="number", lookup_expr="icontains")
+    client_name = filters.CharFilter(field_name="client__name", lookup_expr="icontains")
+    order_number = filters.CharFilter(field_name="order__number", lookup_expr="icontains")
+    total_min = filters.NumberFilter(field_name="_total", lookup_expr="gte")
+    total_max = filters.NumberFilter(field_name="_total", lookup_expr="lte")
+    paid_min = filters.NumberFilter(field_name="_paid", lookup_expr="gte")
+    paid_max = filters.NumberFilter(field_name="_paid", lookup_expr="lte")
+    debt_min = filters.NumberFilter(field_name="_debt", lookup_expr="gte")
+    debt_max = filters.NumberFilter(field_name="_debt", lookup_expr="lte")
 
     class Meta:
         model = Sale
@@ -38,15 +48,16 @@ def with_totals(qs):
     paid = (Transaction.objects.filter(Q(sale=OuterRef("pk")) | Q(order=OuterRef("order_id"), sale__isnull=True, order__isnull=False),
                                        kind=Transaction.Kind.CLIENT_PAYMENT)
             .order_by().values("kind").annotate(s=Sum("order_amount")).values("s"))
-    return qs.annotate(_subtotal=Coalesce(Subquery(sub, output_field=DecimalField()), Value(Decimal("0"))),
-                       _paid=Coalesce(Subquery(paid, output_field=DecimalField()), Value(Decimal("0"))))
+    return (qs.annotate(_subtotal=Coalesce(Subquery(sub, output_field=DecimalField()), Value(Decimal("0"))),
+                        _paid=Coalesce(Subquery(paid, output_field=DecimalField()), Value(Decimal("0"))))
+            .annotate(_total=F("_subtotal") - F("discount")).annotate(_debt=F("_total") - F("_paid")))
 
 
 class SaleViewSet(viewsets.ModelViewSet):
     module = "sales"
     filterset_class = SaleFilter
     search_fields = ["=number", "client__name", "note"]
-    ordering_fields = ["number", "date"]
+    ordering_fields = ["number", "date", "client__name", "order__number", "_total", "_paid", "_debt", "status", "seller__employee__full_name"]
     action_perms = {"from_order": "create", "complete": "post", "cancel": "post", "unpost": "post", "bulk": "view",
                     "pay": "sales.payments:create", "payments": "sales.payments:view", "profitability": "sales.profit:view"}
 

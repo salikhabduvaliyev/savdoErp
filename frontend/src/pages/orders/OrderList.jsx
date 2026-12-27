@@ -6,8 +6,8 @@ import { CustomFieldFilter, formatExtra } from '../../components/CustomFields'
 import { Badge, Loading, ReportMoney, toast, useFetch } from '../../components/ui'
 import { date, money, dateTime } from '../../format'
 import { t } from '../../i18n'
-import { curLabel, CurrencyOptions } from '../../currency'
-import { BulkMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { curLabel, CurrencyOptions, currencyOptions } from '../../currency'
+import { BulkMenu, ColHead, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { StateBadge, useOrderStates } from './OrderStates'
 import { DateInput } from '../../components/Inputs'
@@ -44,8 +44,6 @@ export const ORDER_COLUMNS = [
   { key: 'note', label: t("Izoh"), hidden: true },
 ]
 
-/** Rolda "Summa, to'langan va qarz" yopiq bo'lsa bu ustunlar bo'lmaydi (serverdan ham kelmaydi) */
-// eslint-disable-next-line react-refresh/only-export-components
 // Filtrlar paneli (⚙ → Filtrlar): kam ishlatiladiganlari standart holatda yashirin
 export const ORDER_FILTERS = [
   { key: 'search', label: 'Qidirish' }, { key: 'date', label: 'Sana (davr)' }, { key: 'client', label: 'Mijoz' },
@@ -53,6 +51,8 @@ export const ORDER_FILTERS = [
   { key: 'currency', label: 'Valyuta', hidden: true }, { key: 'operator', label: 'Operator', hidden: true },
   { key: 'overdue', label: 'Kechikkan' }, { key: 'has_debt', label: 'Qarzi bor' }, { key: 'negative_profit', label: 'Foyda: manfiy' },
 ]
+/** Rolda "Summa, to'langan va qarz" yopiq bo'lsa bu ustunlar bo'lmaydi (serverdan ham kelmaydi) */
+// eslint-disable-next-line react-refresh/only-export-components
 export const MONEY_COLUMNS = ['amount', 'currency', 'paid', 'debt', 'debt_uzs', 'debt_usd']
 
 export default function OrderList({ refs, stamp, view, fields = [], onChanged }) {
@@ -100,6 +100,22 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
   const active = Object.values(f).some(Boolean) || Object.values(xf).some(Boolean)
   // filtr ⚙ sozlamada yoqilgan bo'lsa yoki qiymati tanlangan bo'lsa ko'rinadi (yashirin filtr jim ishlab qolmasin)
   const fOn = (k, ...vals) => view.showFilter(k) || vals.some(Boolean)
+  // ustun sarlavhasi: ▲▼ saralash (serverda) va filtr
+  const setK = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
+  const range = (k) => ({ type: 'number', value: { min: f[`${k}_min`], max: f[`${k}_max`] }, onChange: (r) => setF((x) => ({ ...x, [`${k}_min`]: r.min || '', [`${k}_max`]: r.max || '' })) })
+  const dates = (a, b) => ({ type: 'date', value: { from: f[a], to: f[b] }, onChange: (r) => setF((x) => ({ ...x, [a]: r.from || '', [b]: r.to || '' })) })
+  const userSel = (k) => ({ type: 'select', value: String(f[k] || ''), onChange: setK(k), options: userOptions.map((u) => ({ value: String(u.value), label: u.label })) })
+  const head = (key, label, sortKey, filter, className) => show(key) && (
+    <ColHead key={key} label={label} sortKey={sortKey} ordering={f.ordering || ''} onOrder={setK('ordering')} filter={filter} className={className} />
+  )
+  const xFilter = (x) => {
+    if (!x.filterable) return undefined
+    const base = { value: xf[x.key], onChange: (v) => setXf((s0) => ({ ...s0, [x.key]: v })) }
+    if (x.type === 'select') return { ...base, type: 'select', options: (x.options || []).map((o) => ({ value: o, label: o })) }
+    if (x.type === 'user') return { ...base, type: 'select', options: userOptions.map((u) => ({ value: String(u.value), label: u.label })) }
+    if (x.type === 'bool') return { ...base, type: 'select', options: [{ value: 'true', label: t('Ha') }, { value: 'false', label: t("Yo'q") }] }
+    return { ...base, type: 'text' }
+  }
 
   // ustunlar soni (tfoot uchun)
   const lead = 1 + ['number', 'date', 'client'].filter(show).length
@@ -167,24 +183,24 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
                 <th style={{ width: 30 }}>
                   <SelectPage rows={data.results} selected={selected} setSelected={setSelected} />
                 </th>
-                {show('number') && <th>{t('Raqam')}</th>}
-                {show('date') && <th>{t('Sana')}</th>}
-                {show('client') && <th>{t('Mijoz')}</th>}
-                {show('amount') && <th className="num">{t('Summa')}</th>}
-                {show('currency') && <th>{t('Valyuta')}</th>}
-                {show('paid') && <th className="num">{t("To'langan")}</th>}
+                {head('number', t('Raqam'), 'number', { type: 'text', value: f.number, onChange: setK('number') })}
+                {head('date', t('Sana'), 'date', dates('date_from', 'date_to'))}
+                {head('client', t('Mijoz'), 'client__name', { type: 'text', value: f.client_name, onChange: setK('client_name') })}
+                {head('amount', t('Summa'), 'amount', range('amount'), 'num')}
+                {head('currency', t('Valyuta'), 'currency', { type: 'select', value: f.currency, onChange: setK('currency'), options: currencyOptions().map(([value, label]) => ({ value, label })) })}
+                {head('paid', t("To'langan"), '_paid', range('paid'), 'num')}
                 {show('debt') && <th className="num">{t('Qarz')}</th>}
                 {show('debt_uzs') && <th className="num">{t("Qarz (so'm)")}</th>}
                 {show('debt_usd') && <th className="num">{t('Qarz (USD)')}</th>}
-                {show('plan_date') && <th>{t('Reja sana')}</th>}
+                {head('plan_date', t('Reja sana'), 'plan_date', dates('plan_from', 'plan_to'))}
                 {show('production_date') && <th>{t('Ishlab chiqarish kuni')}</th>}
-                {show('status') && <th>{t('Status')}</th>}
+                {head('status', t('Status'), 'state__position', { type: 'select', value: String(f.state || ''), onChange: setK('state'), options: states.map((s0) => ({ value: String(s0.id), label: t(s0.name) })) })}
                 {show('stage') && <th>{t("Bo'lim")}</th>}
-                {show('manager') && <th>{t('Menejer')}</th>}
-                {show('operator') && <th>{t('Operator')}</th>}
+                {head('manager', t('Menejer'), 'manager__employee__full_name', userSel('manager'))}
+                {head('operator', t('Operator'), null, userSel('operator'))}
                 {show('branch') && <th>{t('Filial')}</th>}
                 {show('note') && <th>{t('Izoh')}</th>}
-                {listFields.map((x) => <th key={x.id}>{x.name}</th>)}
+                {listFields.map((x) => <ColHead key={x.id} label={x.name} filter={xFilter(x)} />)}
               </tr>
             </thead>
             <tbody>

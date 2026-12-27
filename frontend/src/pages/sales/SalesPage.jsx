@@ -10,13 +10,14 @@ import SaleForm from './SaleForm'
 import Profitability from './Profitability'
 import { PaymentDoc } from '../finance/Payments'
 import { printReceipt, printWaybill } from '../../components/Print'
-import { BulkMenu, DropMenu, MoreFilters, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, ColHead, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions, ReportCurrencySwitch } from '../../currency'
 import { confirmDialog } from '../../components/Confirm'
 import { NumInput, DateTimeInput } from '../../components/Inputs'
 import { packShown } from '../../components/Units'
+import PageSettings, { usePageSettings } from '../../components/PageSettings'
 
 const STATUSES = [['draft', tr("Qoralama")], ['completed', tr("Yakunlangan")], ['cancelled', tr("Bekor qilingan")]]
 const cur = curLabel
@@ -221,12 +222,35 @@ function SaleCard({ id, onClose, onChanged }) {
 }
 
 /* ------------------------------------------------------------ sahifa */
+// ⚙ sozlamalar: ustunlar, bo'limlar va filtrlar paneli (kam ishlatiladigan filtrlar standartda yashirin)
+const SALE_COLUMNS = [
+  { key: 'number', label: '№', fixed: true }, { key: 'date', label: 'Sana' }, { key: 'client', label: 'Mijoz', fixed: true },
+  { key: 'order', label: 'Asos' }, { key: 'total', label: 'Summa' }, { key: 'paid', label: "To'langan" }, { key: 'debt', label: 'Qarz' },
+  { key: 'status', label: 'Status' }, { key: 'seller', label: 'Sotuvchi' },
+]
+const SALE_SECTIONS = [{ key: 'stats', label: 'Jami kartochkalari' }]
+const SALE_FILTERS = [
+  { key: 'date', label: 'Davr' }, { key: 'client', label: 'Mijoz' }, { key: 'status', label: 'Status' },
+  { key: 'currency', label: 'Valyuta', hidden: true }, { key: 'seller', label: 'Sotuvchi', hidden: true }, { key: 'warehouse', label: 'Ombor', hidden: true },
+]
+// ustun sarlavhasidagi filtrlar: oraliq summalar {min, max} → total_min/total_max ...
+const RANGES = ['total', 'paid', 'debt']
+
 function SalesList() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const [stamp, setStamp] = useState(0)
-  const empty = { search: '', status: '', currency: '', date_from: '', date_to: '', client: '', seller: '', warehouse: '' }
+  const empty = { search: '', status: '', currency: '', date_from: '', date_to: '', client: '', seller: '', warehouse: '',
+    number: '', client_name: '', order_number: '', total_min: '', total_max: '', paid_min: '', paid_max: '', debt_min: '', debt_max: '', ordering: '' }
   const [f, setF] = useState(empty)
+  const view = usePageSettings('sales', { columns: SALE_COLUMNS, sections: SALE_SECTIONS, filters: SALE_FILTERS })
+  const col = view.show
+  const fOn = (k, ...vals) => view.showFilter(k) || vals.some(Boolean) // yashirin filtrda qiymat bo'lsa — ko'rinadi
+  const setK = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
+  const range = (k) => ({ type: 'number', value: { min: f[`${k}_min`], max: f[`${k}_max`] }, onChange: (r) => setF((x) => ({ ...x, [`${k}_min`]: r.min || '', [`${k}_max`]: r.max || '' })) })
+  const head = (key, label, sortKey, filter, className) => col(key) && (
+    <ColHead key={key} label={label} sortKey={sortKey} ordering={f.ordering} onOrder={setK('ordering')} filter={filter} className={className} />
+  )
   const [showFilter, setShowFilter] = useState(false)
   const [form, setForm] = useState(false)
   const [selected, setSelected] = useState([])
@@ -238,7 +262,7 @@ function SalesList() {
   const pg = useServerPager(JSON.stringify(q))
   const { data, error, loading } = useFetch('/sales/', { ...q, stamp, ...pg.params })
   const clients = useFetch(showFilter ? '/crm/counterparties/' : null, { is_active: true })
-  const users = useFetch(showFilter ? '/auth/users-lookup/' : null)
+  const users = useFetch('/auth/users-lookup/') // sotuvchi filtri (panel va ustun sarlavhasi)
   const warehouses = useFetch(showFilter ? '/warehouse/warehouses/' : null)
   const refresh = () => setStamp((s) => s + 1)
   const toggleRow = (id) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
@@ -265,43 +289,42 @@ function SalesList() {
           <Icon name="search" size={16} className="psearch-ic" />
           <input placeholder={tr("Raqam, mijoz yoki izoh")} value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} />
         </div>
+        <PageSettings view={view} />
       </div>
       {showFilter && (
         <div className="filter-panel card">
           <div className="filter-grid">
-            <label>{tr('Davr')}
+            {fOn('date', f.date_from, f.date_to) && <label>{tr('Davr')}
               <PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF({ ...f, ...p })} clearable />
-            </label>
-            <label>{tr('Mijoz')}
+            </label>}
+            {fOn('client', f.client) && <label>{tr('Mijoz')}
               <SearchSelect value={f.client} onChange={(v) => setF({ ...f, client: v })} empty={tr('hammasi')}
                 options={(clients.data || []).map((c) => ({ value: c.id, label: c.name, sub: c.phone }))} />
-            </label>
-            <label>{tr('Status')}
+            </label>}
+            {fOn('status', f.status) && <label>{tr('Status')}
               <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
                 <option value="">{tr('hammasi')}</option>
                 {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
-            </label>
-            <MoreFilters id="sales" active={!!(f.currency || f.seller || f.warehouse)}>
-              <label>{tr('Valyuta')}
-                <select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option value="">{tr('hammasi')}</option><CurrencyOptions /></select>
-              </label>
-              <label>{tr('Sotuvchi')}
-                <SearchSelect value={f.seller} onChange={(v) => setF({ ...f, seller: v })} empty={tr('hammasi')}
-                  options={(users.data || []).map((u) => ({ value: u.id, label: u.full_name }))} />
-              </label>
-              <label>{tr('Ombor')}
-                <select value={f.warehouse} onChange={(e) => setF({ ...f, warehouse: e.target.value })}>
-                  <option value="">{tr('hammasi')}</option>
-                  {(warehouses.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
-              </label>
-            </MoreFilters>
+            </label>}
+            {fOn('currency', f.currency) && <label>{tr('Valyuta')}
+              <select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option value="">{tr('hammasi')}</option><CurrencyOptions /></select>
+            </label>}
+            {fOn('seller', f.seller) && <label>{tr('Sotuvchi')}
+              <SearchSelect value={f.seller} onChange={(v) => setF({ ...f, seller: v })} empty={tr('hammasi')}
+                options={(users.data || []).map((u) => ({ value: u.id, label: u.full_name }))} />
+            </label>}
+            {fOn('warehouse', f.warehouse) && <label>{tr('Ombor')}
+              <select value={f.warehouse} onChange={(e) => setF({ ...f, warehouse: e.target.value })}>
+                <option value="">{tr('hammasi')}</option>
+                {(warehouses.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+            </label>}
           </div>
           <div className="filter-actions"><span className="grow" /><button className="btn small" onClick={() => setF(empty)}>{tr('Tozalash')}</button></div>
         </div>
       )}
-      {data && (
+      {data && col('stats') && (
         <div className="stats">
           <Stat label={tr("Sotuvlar (yakunlangan)")} bag={data.totals.total} />
           <Stat label={tr("To'langan")} bag={data.totals.paid} />
@@ -320,30 +343,43 @@ function SalesList() {
         </div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th><th>№</th><th>{tr("Sana")}</th><th>{tr("Mijoz")}</th><th>{tr("Asos")}</th><th className="num">{tr("Summa")}</th><th className="num">{tr("To'langan")}</th><th className="num">{tr("Qarz")}</th><th>{tr("Status")}</th><th>{tr("Sotuvchi")}</th></tr></thead>
+            <thead><tr><th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th>
+              {head('number', '№', 'number', { type: 'text', value: f.number, onChange: setK('number') })}
+              {head('date', tr('Sana'), 'date', { type: 'date', value: { from: f.date_from, to: f.date_to }, onChange: (r) => setF((x) => ({ ...x, date_from: r.from || '', date_to: r.to || '' })) })}
+              {head('client', tr('Mijoz'), 'client__name', { type: 'text', value: f.client_name, onChange: setK('client_name') })}
+              {head('order', tr('Asos'), 'order__number', { type: 'text', value: f.order_number, onChange: setK('order_number') })}
+              {head('total', tr('Summa'), '_total', range('total'), 'num')}
+              {head('paid', tr("To'langan"), '_paid', range('paid'), 'num')}
+              {head('debt', tr('Qarz'), '_debt', range('debt'), 'num')}
+              {head('status', tr('Status'), 'status', { type: 'select', value: f.status, onChange: setK('status'), options: STATUSES.map(([value, label]) => ({ value, label })) })}
+              {head('seller', tr('Sotuvchi'), 'seller__employee__full_name', { type: 'select', value: String(f.seller || ''), onChange: setK('seller'), options: (users.data || []).map((u) => ({ value: String(u.id), label: u.full_name })) })}
+            </tr></thead>
             <tbody>
               {data.results.map((s) => (
                 <tr key={s.id} className="clickable" onClick={() => setParams({ open: s.id })}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggleRow(s.id)} /></td>
-                  <td className="bold"><span className="link-like">{s.number}</span></td>
-                  <td className="dt-cell">{dateTime(s.date, s.time || s.created_at)}</td>
-                  <td>{s.client_name}</td>
-                  <td className="small nowrap">{s.order ? `${tr('Buyurtma')} №${s.order_number}` : <span className="muted">—</span>}</td>
-                  <td className="num">{money(s.total, s.currency)}</td>
-                  <td className="num">{Number(s.paid) ? money(s.paid, s.currency) : <span className="muted">—</span>}</td>
-                  <td className={'num ' + (Number(s.debt) > 0 ? 'red bold' : 'muted')}>{Number(s.debt) ? money(s.debt, s.currency) : '—'}</td>
-                  <td><Badge kind={s.status}>{s.status_display}</Badge></td>
-                  <td className="small">{s.seller_name || '—'}</td>
+                  {col('number') && <td className="bold"><span className="link-like">{s.number}</span></td>}
+                  {col('date') && <td className="dt-cell">{dateTime(s.date, s.time || s.created_at)}</td>}
+                  {col('client') && <td>{s.client_name}</td>}
+                  {col('order') && <td className="small nowrap">{s.order ? `${tr('Buyurtma')} №${s.order_number}` : <span className="muted">—</span>}</td>}
+                  {col('total') && <td className="num">{money(s.total, s.currency)}</td>}
+                  {col('paid') && <td className="num">{Number(s.paid) ? money(s.paid, s.currency) : <span className="muted">—</span>}</td>}
+                  {col('debt') && <td className={'num ' + (Number(s.debt) > 0 ? 'red bold' : 'muted')}>{Number(s.debt) ? money(s.debt, s.currency) : '—'}</td>}
+                  {col('status') && <td><Badge kind={s.status}>{s.status_display}</Badge></td>}
+                  {col('seller') && <td className="small">{s.seller_name || '—'}</td>}
                 </tr>
               ))}
-              {!data.results.length && <tr><td colSpan={10} className="empty">{tr("Sotuvlar yo'q")}</td></tr>}
+              {!data.results.length && <tr><td colSpan={1 + SALE_COLUMNS.filter((c) => col(c.key)).length} className="empty">{tr("Sotuvlar yo'q")}</td></tr>}
             </tbody>
-            <tfoot>
-              <tr><td colSpan={5}>{tr("Jami (yakunlanganlar, valyuta bo'yicha)")}</td>
-                <td className="num"><ReportMoney bag={data.totals.total} /></td>
-                <td className="num"><ReportMoney bag={data.totals.paid} /></td>
-                <td className="num"><ReportMoney bag={data.totals.debt} /></td><td colSpan={2} /></tr>
-            </tfoot>
+            {RANGES.some(col) && (
+              <tfoot>
+                <tr><td colSpan={1 + ['number', 'date', 'client', 'order'].filter(col).length}>{tr("Jami (yakunlanganlar, valyuta bo'yicha)")}</td>
+                  {col('total') && <td className="num"><ReportMoney bag={data.totals.total} /></td>}
+                  {col('paid') && <td className="num"><ReportMoney bag={data.totals.paid} /></td>}
+                  {col('debt') && <td className="num"><ReportMoney bag={data.totals.debt} /></td>}
+                  {['status', 'seller'].some(col) && <td colSpan={['status', 'seller'].filter(col).length} />}</tr>
+              </tfoot>
+            )}
           </table>
         )}
         {pg.bar(data?.count)}

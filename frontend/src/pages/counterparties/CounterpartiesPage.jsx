@@ -11,7 +11,7 @@ import { money } from '../../format'
 import { ReportCurrencySwitch, useReportCurrency } from '../../currency'
 import { t } from '../../i18n'
 import { IconBtn } from '../../components/Icon'
-import { usePager } from '../../components/Controls'
+import { useLocalTable, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import Icon from '../../components/Icon'
 
@@ -109,7 +109,16 @@ export default function CounterpartiesPage() {
 
   const nz = (bag) => bag && Object.values(bag).some((v) => Number(v) !== 0)
   const rows = (data || []).filter((r) => !f.debt || nz(r.receivable) || nz(r.payable))
-  const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f))
+  // ustun sarlavhasida saralash va filtr (qarz — valyutalar yig'indisi bo'yicha taxminiy tartib)
+  const bagSum = (b) => Object.values(b || {}).reduce((a, v) => a + Number(v || 0), 0)
+  const cols = useMemo(() => ({
+    name: { get: (r) => `${r.name} ${r.code || ''}` }, status: { get: (r) => r.status_name }, groups: { get: (r) => r.group_list.map((g) => g.name).join(', ') },
+    phone: { get: (r) => r.phone }, email: { get: (r) => r.email }, contact: { get: (r) => r.contact_person }, inn: { get: (r) => r.inn },
+    address: { get: (r) => r.address }, owner: { get: (r) => r.owner_name }, orders: { get: (r) => r.orders_count, type: 'number' },
+    receivable: { get: (r) => bagSum(r.receivable), type: 'number' }, payable: { get: (r) => bagSum(r.payable), type: 'number' },
+  }), [])
+  const tb = useLocalTable(rows, cols)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, JSON.stringify(f) + tb.rows.length)
   const sum = (key) => rows.reduce((a, r) => {
     for (const [c, v] of Object.entries(r[key] || {})) a[c] = (a[c] || 0) + Number(v || 0)
     return a
@@ -187,19 +196,19 @@ export default function CounterpartiesPage() {
           <table className={view.tableClass}>
             <thead>
               <tr>
-                <th>{t('Nomi')}</th>
-                {show('status') && <th>{t('Holat')}</th>}
-                {show('groups') && <th>{t('Guruhlar')}</th>}
-                {show('phone') && <th>{t('Telefon')}</th>}
-                {show('email') && <th>{t("Email")}</th>}
-                {show('contact') && <th>{t("Mas'ul shaxs")}</th>}
-                {show('inn') && <th>{t('STIR')}</th>}
-                {show('address') && <th>{t('Manzil')}</th>}
-                {show('owner') && <th>{t("Mas'ul xodim")}</th>}
+                {tb.head('name', t('Nomi'))}
+                {show('status') && tb.head('status', t('Holat'))}
+                {show('groups') && tb.head('groups', t('Guruhlar'))}
+                {show('phone') && tb.head('phone', t('Telefon'))}
+                {show('email') && tb.head('email', t('Email'))}
+                {show('contact') && tb.head('contact', t("Mas'ul shaxs"))}
+                {show('inn') && tb.head('inn', t('STIR'))}
+                {show('address') && tb.head('address', t('Manzil'))}
+                {show('owner') && tb.head('owner', t("Mas'ul xodim"))}
                 {listFields.filter((x) => show(`x_${x.key}`)).map((x) => <th key={x.id}>{x.name}</th>)}
-                {show('orders') && <th className="num">{t('Buyurtmalar')}</th>}
-                {show('receivable') && <th className="num">{t('Bizga qarzi')}</th>}
-                {show('payable') && <th className="num">{t('Bizning qarzimiz')}</th>}
+                {show('orders') && tb.head('orders', t('Buyurtmalar'), 'num')}
+                {show('receivable') && tb.head('receivable', t('Bizga qarzi'), 'num')}
+                {show('payable') && tb.head('payable', t('Bizning qarzimiz'), 'num')}
                 <th />
               </tr>
             </thead>
@@ -224,7 +233,7 @@ export default function CounterpartiesPage() {
                   </td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={20} className="empty">{t('Topilmadi')}</td></tr>}
+              {!tb.rows.length && <tr><td colSpan={20} className="empty">{t('Topilmadi')}</td></tr>}
             </tbody>
           </table>
         )}

@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, useAuth, canDo } from '../../auth'
 import { cleanNum, DocPage } from '../../components/DocEditor'
-import { usePager } from '../../components/Controls'
+import { useLocalTable, usePager } from '../../components/Controls'
 import { ExportMenu, ImportMenu } from '../../components/Export'
 import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
@@ -265,7 +265,14 @@ function Products({ user }) {
   const priceTypes = pts.data || []
   const defPt = priceTypes.find((p) => p.is_default) || priceTypes[0]
   const rows = data || []
-  const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(q))
+  // ustun sarlavhasida saralash va filtr
+  const cols = useMemo(() => ({
+    name: { get: (p) => p.name }, code: { get: (p) => p.code }, sku: { get: (p) => p.sku }, unit: { get: (p) => t(p.unit_display || '') },
+    supplier: { get: (p) => p.supplier_name }, purchase: { get: (p) => p.purchase_price, type: 'number' },
+    sale: { get: (p) => (defPt ? p.prices?.[defPt.id] : null), type: 'number' }, stock: { get: (p) => p.stock_qty, type: 'number' },
+  }), [defPt])
+  const tb = useLocalTable(rows, cols)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, JSON.stringify(q) + tb.rows.length)
   const open = params.get('open')
   const setOpen = (val) => { const p = new URLSearchParams(params); if (val) p.set('open', val); else p.delete('open'); setParams(p) }
   const reload = () => setStamp((s) => s + 1)
@@ -328,10 +335,10 @@ function Products({ user }) {
               <table className="t">
                 <thead>
                   <tr>
-                    <th>{t('Nomi')}</th><th>{t('Kod')}</th><th>{t('Artikul')}</th><th>{t('Birlik')}</th><th>{t('Yetkazuvchi')}</th>
-                    <th className="num">{t('Xarid narxi')}</th>
-                    <th className="num">{t('Sotuv narxi')}{defPt && <span className="muted small"> · {defPt.name}</span>}</th>
-                    <th className="num">{t('Qoldiq')}</th>
+                    {tb.head('name', t('Nomi'))}{tb.head('code', t('Kod'))}{tb.head('sku', t('Artikul'))}{tb.head('unit', t('Birlik'))}{tb.head('supplier', t('Yetkazuvchi'))}
+                    {tb.head('purchase', t('Xarid narxi'), 'num')}
+                    {tb.head('sale', defPt ? `${t('Sotuv narxi')} · ${defPt.name}` : t('Sotuv narxi'), 'num')}
+                    {tb.head('stock', t('Qoldiq'), 'num')}
                   </tr>
                 </thead>
                 <tbody>
@@ -350,7 +357,7 @@ function Products({ user }) {
                       <td className="num">{p.stock_qty === null ? <span className="muted">—</span> : qty(p.stock_qty)}</td>
                     </tr>
                   ))}
-                  {!rows.length && <tr><td colSpan={8} className="empty">{t('Tovarlar topilmadi')}</td></tr>}
+                  {!tb.rows.length && <tr><td colSpan={8} className="empty">{t('Tovarlar topilmadi')}</td></tr>}
                 </tbody>
               </table>
               {pager}

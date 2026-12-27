@@ -1148,6 +1148,28 @@ class PricePrecisionTests(Base):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(D(r.json()["items"][0]["price"]), D("4.1565"))
 
+    def test_list_column_filters_and_ordering(self):
+        """Ustun sarlavhasidan: summa oralig'i, matn bo'yicha qidiruv va saralash (sotuv va buyurtma)."""
+        for price in ("10", "30"):
+            r = self.api.post("/api/sales/", {"client": self.client_obj.id, "currency": "USD", "date": str(T), "warehouse": self.wh.id,
+                                              "items": [{"product": self.p.id, "qty": "1", "price": price}]}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+            r = self.api.post("/api/orders/", {"client": self.client_obj.id, "currency": "USD", "date": str(T), "plan_date": str(T),
+                                               "amount": price, "items": []}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+        totals = lambda q: [D(x["total"]) for x in self.api.get("/api/sales/", q).json()["results"]]  # noqa: E731
+        self.assertEqual(totals({"total_min": "20"}), [D("30")])
+        self.assertEqual(totals({"total_max": "20", "debt_min": "5"}), [D("10")])
+        self.assertEqual(totals({"ordering": "_total"}), [D("10"), D("30")])
+        self.assertEqual(totals({"ordering": "-_total"}), [D("30"), D("10")])
+        self.assertEqual(len(totals({"client_name": self.client_obj.name[:3]})), 2)
+        self.assertEqual(totals({"client_name": "yo'q-bunday"}), [])
+        amounts = lambda q: [D(x["amount"]) for x in self.api.get("/api/orders/", q).json()["results"]]  # noqa: E731
+        self.assertEqual(amounts({"amount_min": "20", "amount_max": "100"}), [D("30")])
+        self.assertEqual(amounts({"amount_max": "100", "ordering": "amount"}), [D("10"), D("30")])
+        self.assertEqual(amounts({"amount_max": "100", "ordering": "-amount"}), [D("30"), D("10")])
+        self.assertEqual(self.api.get("/api/orders/", {"ordering": "client__name"}).status_code, 200)
+
     def test_price_helpers(self):
         from apps.core.money import price_q, price_str
 

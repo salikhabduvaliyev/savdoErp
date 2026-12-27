@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { can, canDo, rightsOf, useAuth } from '../../auth'
 import { Warehouses } from '../company/CompanyPage'
@@ -13,7 +13,7 @@ import { esc, openPrint } from '../../components/Print'
 import { curLabel } from '../../currency'
 import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
-import { usePager, useServerPager } from '../../components/Controls'
+import { useLocalTable, usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
 
 const STOCK_MODES = [['all', 'Hammasi'], ['positive', 'Musbat'], ['nonzero', 'Noldan farqli'], ['zero', 'Nol'], ['negative', 'Manfiy']]
@@ -48,7 +48,17 @@ function Stocks({ stamp }) {
   const groups = useFetch('/warehouse/groups/')
   const params = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '' && v !== 'all'))
   const { data, error } = useFetch('/warehouse/stock/', { ...params, stamp })
-  const { rows: pageRows, pager } = usePager(data?.results, 50, JSON.stringify(f))
+  // ustun sarlavhasida saralash va filtr (brauzerda — qoldiqlar bir yo'la keladi)
+  const stateOpts = useMemo(() => [...new Map((data?.results || []).map((s) => [s.state, t(s.state_display)])).entries()].map(([value, label]) => ({ value, label })), [data])
+  const cols = useMemo(() => ({
+    code: { get: (s) => s.code }, name: { get: (s) => `${s.material_name} ${s.group_name || ''}` }, unit: { get: (s) => s.unit },
+    warehouse: { get: (s) => s.warehouse_name, type: 'select', options: (warehouses.data || []).map((w) => ({ value: w.name, label: w.name })) },
+    qty: { get: (s) => s.qty, type: 'number' }, reserved: { get: (s) => s.reserved, type: 'number' }, available: { get: (s) => s.available, type: 'number' },
+    min_qty: { get: (s) => s.min_qty, type: 'number' }, avg_cost: { get: (s) => s.avg_cost, type: 'number' }, value: { get: (s) => s.value, type: 'number' },
+    state: { get: (s) => s.state, type: 'select', options: stateOpts },
+  }), [warehouses.data, stateOpts])
+  const tb = useLocalTable(data?.results, cols)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, JSON.stringify(f) + tb.rows.length)
   const historic = !!f.date && f.date < todayISO()
   const active = Object.keys(params).filter((k) => k !== 'search').length
   const whName = (warehouses.data || []).find((w) => String(w.id) === String(f.warehouse))?.name
@@ -110,9 +120,9 @@ function Stocks({ stamp }) {
         <div className="table-toolbar"><b>{t('Hammasi')} {data?.count ?? ''}</b></div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th>{t("Kod")}</th><th>{t("Material")}</th><th>{t("Birlik")}</th><th>{t("Ombor")}</th><th className="num">{t("Qoldiq")}</th>
-              {!historic && <><th className="num">{t("Rezerv")}</th><th className="num">{t("Mavjud")}</th></>}
-              <th className="num">{t("Minimal")}</th><th className="num">{t("O'rtacha narx")}</th><th className="num">{t("Qiymati")}</th><th>{t("Holat")}</th></tr></thead>
+            <thead><tr>{tb.head('code', t('Kod'))}{tb.head('name', t('Material'))}{tb.head('unit', t('Birlik'))}{tb.head('warehouse', t('Ombor'))}{tb.head('qty', t('Qoldiq'), 'num')}
+              {!historic && <>{tb.head('reserved', t('Rezerv'), 'num')}{tb.head('available', t('Mavjud'), 'num')}</>}
+              {tb.head('min_qty', t('Minimal'), 'num')}{tb.head('avg_cost', t("O'rtacha narx"), 'num')}{tb.head('value', t('Qiymati'), 'num')}{tb.head('state', t('Holat'))}</tr></thead>
             <tbody>
               {pageRows.map((s) => (
                 <tr key={s.id}>
@@ -128,7 +138,7 @@ function Stocks({ stamp }) {
                   <td><Badge kind={s.state}>{t(s.state_display)}</Badge></td>
                 </tr>
               ))}
-              {!data.results.length && <tr><td colSpan={11} className="empty">{t("Filtr bo'yicha qoldiq topilmadi")}</td></tr>}
+              {!tb.rows.length && <tr><td colSpan={11} className="empty">{t("Filtr bo'yicha qoldiq topilmadi")}</td></tr>}
             </tbody>
             <tfoot>
               <tr><td colSpan={historic ? 7 : 9}>{t('Qoldiq qiymati')}</td><td className="num"><ReportMoney bag={data.total_value} /></td><td /></tr>

@@ -39,6 +39,13 @@ class OrderFilter(filters.FilterSet):
     overdue = filters.BooleanFilter(method="filter_overdue")
     has_debt = filters.BooleanFilter(method="filter_debt")
     department = filters.NumberFilter(field_name="tasks__department", distinct=True)
+    # ustun sarlavhasidagi filtrlar: matn — qismi bo'yicha, summa — oraliq
+    number = filters.CharFilter(field_name="number", lookup_expr="icontains")
+    client_name = filters.CharFilter(field_name="client__name", lookup_expr="icontains")
+    amount_min = filters.NumberFilter(field_name="amount", lookup_expr="gte")
+    amount_max = filters.NumberFilter(field_name="amount", lookup_expr="lte")
+    paid_min = filters.NumberFilter(field_name="_paid", lookup_expr="gte")
+    paid_max = filters.NumberFilter(field_name="_paid", lookup_expr="lte")
 
     class Meta:
         model = Order
@@ -112,7 +119,8 @@ class OrderViewSet(viewsets.ModelViewSet):
     serializer_class = OrderSerializer
     filterset_class = OrderFilter
     search_fields = ["=number", "client__name", "note"]
-    ordering_fields = ["number", "date", "plan_date", "amount"]
+    ordering_fields = ["number", "date", "plan_date", "amount", "_paid", "client__name", "state__position", "currency",
+                       "manager__employee__full_name"]
     module = "orders"
     action_perms = {
         "bulk": "view", "set_status": "orders.status:edit", "bulk_status": "orders.status:edit", "reserve": "orders.reserve:edit",
@@ -147,7 +155,9 @@ class OrderViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         if request.query_params.get("negative_profit") in ("1", "true"):
             require_profit(request)
-        if not sees(request, "orders.amount") and {"has_debt", "ordering"} & set(request.query_params):
+        money_q = {"has_debt", "amount_min", "amount_max", "paid_min", "paid_max"} & set(request.query_params) \
+            or request.query_params.get("ordering", "").lstrip("-") in ("amount", "_paid")
+        if not sees(request, "orders.amount") and money_q:
             need(request, "orders.amount", "Buyurtma summasi va qarzini ko'rish huquqingiz yo'q")
         qs = self.filter_queryset(self.get_queryset())
         if request.query_params.get("negative_profit") in ("1", "true"):

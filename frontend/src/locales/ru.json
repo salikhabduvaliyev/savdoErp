@@ -2613,7 +2613,11 @@
   "Upakovka yo'q": "Упаковок нет",
   "{c} kursi kiritilmagan — narx o'girilmadi": "Курс {c} не введён — цена не пересчитана",
   "Narx turi valyutasi o'zgartirilsa, shu turdagi barcha narxlar joriy kurs bo'yicha o'giriladi. Oldingi valyutaga qaytarilsa, asl narxlar aynan tiklanadi.": "При смене валюты типа цен все цены этого типа пересчитываются по текущему курсу. При возврате к прежней валюте исходные цены восстанавливаются точно.",
-  "Kamroq filtr": "Меньше фильтров",
-  "Yana filtrlar ({n})": "Ещё фильтры ({n})",
-  "Filtrlar": "Фильтры"
+  "Filtrlar": "Фильтры",
+  "o'sish bo'yicha": "по возрастанию",
+  "kamayish bo'yicha": "по убыванию",
+  "saralanmagan": "без сортировки",
+  "{c} bo'yicha filtr": "Фильтр по «{c}»",
+  "Jami kartochkalari": "Карточки итогов",
+  "qidirish": "поиск"
 }

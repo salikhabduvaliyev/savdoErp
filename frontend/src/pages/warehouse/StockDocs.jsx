@@ -7,11 +7,11 @@ import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey, Positions, us
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, toast, useFetch, ReportMoney } from '../../components/ui'
 import { downloadFile } from '../../components/Download'
-import { CurrencyOptions, curLabel, baseCurrency, missingRate, priced, toCurrency, useDocRates } from '../../currency'
+import { CurrencyOptions, curLabel, currencyOptions, baseCurrency, missingRate, priced, toCurrency, useDocRates } from '../../currency'
 import { date, dateTime, money, qty, todayISO } from '../../format'
 import { printStockDoc } from '../../components/Print'
 import { t } from '../../i18n'
-import { ChipPicker, DropMenu, PeriodField, SearchSelect, usePager } from '../../components/Controls'
+import { ChipPicker, DropMenu, PeriodField, SearchSelect, useLocalTable, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import { DateInput } from '../../components/Inputs'
 import { newCounterpartyDialog } from '../../components/NewCounterparty'
@@ -385,7 +385,16 @@ export function DocList({ type }) {
   useEffect(() => { const h = setTimeout(() => setApplied(f), 250); return () => clearTimeout(h) }, [f])
   const q = useMemo(() => Object.fromEntries(Object.entries({ ...applied, type, stamp }).filter(([, x]) => x !== '')), [applied, type, stamp])
   const { data, error } = useFetch('/warehouse/docs/', q)
-  const { rows: pageRows, pager } = usePager(data?.results, 50, JSON.stringify(q))
+  // ustun sarlavhasida saralash va filtr
+  const cols = useMemo(() => ({
+    number: { get: (d) => d.number }, date: { get: (d) => d.date, type: 'date' }, wh: { get: (d) => d.warehouse_name }, to_wh: { get: (d) => d.to_warehouse_name },
+    party: { get: (d) => d.counterparty_name }, total: { get: (d) => d.total, type: 'number' }, items: { get: (d) => d.items_count, type: 'number' },
+    currency: { get: (d) => d.currency, type: 'select', options: currencyOptions().map(([value, label]) => ({ value, label })) },
+    posted: { get: (d) => (d.posted ? '1' : '0'), type: 'select', options: [{ value: '1', label: t('ha') }, { value: '0', label: t('qoralama') }] },
+    plan: { get: (d) => d.plan_date, type: 'date' }, note: { get: (d) => d.note },
+  }), [])
+  const tb = useLocalTable(data?.results, cols)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, JSON.stringify(q) + tb.rows.length)
   const warehouses = useFetch('/warehouse/warehouses/')
   const parties = useFetch(cfg.party ? '/crm/counterparties/' : null, { is_active: true })
   const open = params.get('open')
@@ -450,15 +459,15 @@ export function DocList({ type }) {
           <table className="t">
             <thead>
               <tr>
-                <th>№</th><th>{t('Sana')}</th>
-                <th>{t(cfg.toWh ? 'Qaysi ombordan' : cfg.wh)}</th>
-                {cfg.toWh && <th>{t('Qaysi omborga')}</th>}
-                {cfg.party && <th>{t(cfg.party)}</th>}
-                {cfg.price ? <th className="num">{t('Summa')}</th> : <th className="num">{t('Pozitsiyalar')}</th>}
-                {cfg.price && <th>{t('Valyuta')}</th>}
-                <th>{t(cfg.postedLabel || "O'tkazilgan")}</th>
-                {cfg.planDate && <th>{t('Kutilgan sana')}</th>}
-                <th>{t('Izoh')}</th>
+                {tb.head('number', '№')}{tb.head('date', t('Sana'))}
+                {tb.head('wh', t(cfg.toWh ? 'Qaysi ombordan' : cfg.wh))}
+                {cfg.toWh && tb.head('to_wh', t('Qaysi omborga'))}
+                {cfg.party && tb.head('party', t(cfg.party))}
+                {cfg.price ? tb.head('total', t('Summa'), 'num') : tb.head('items', t('Pozitsiyalar'), 'num')}
+                {cfg.price && tb.head('currency', t('Valyuta'))}
+                {tb.head('posted', t(cfg.postedLabel || "O'tkazilgan"))}
+                {cfg.planDate && tb.head('plan', t('Kutilgan sana'))}
+                {tb.head('note', t('Izoh'))}
               </tr>
             </thead>
             <tbody>
@@ -476,7 +485,7 @@ export function DocList({ type }) {
                   <td className="small muted ellipsis">{d.note}</td>
                 </tr>
               ))}
-              {!data.results.length && <tr><td colSpan={10} className="empty">{t("Hujjatlar yo'q")}</td></tr>}
+              {!tb.rows.length && <tr><td colSpan={10} className="empty">{t("Hujjatlar yo'q")}</td></tr>}
             </tbody>
             {cfg.price && data.results.length > 0 && (
               <tfoot><tr><td colSpan={cfg.party ? 4 : 3}>{t('Jami')}</td><td className="num"><ReportMoney bag={data.totals} /></td><td colSpan={5} /></tr></tfoot>

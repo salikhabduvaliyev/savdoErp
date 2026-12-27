@@ -1,5 +1,5 @@
 // Umumiy boshqaruv elementlari: qidiruvli tanlash, sahifalash, ommaviy amallar menyusi
-import { Children, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import Icon from './Icon'
@@ -392,26 +392,137 @@ export function PeriodField({ from = '', to = '', onChange, label = t('Davr'), c
   )
 }
 
-/** Filtr panelida qo'shimcha filtrlar: asosiylari doim ko'rinadi, qolganlari «Yana filtrlar (n)» ortida.
- * Ulardan biri tanlangan bo'lsa (active) — yashirilmaydi. Ochiq/yopiq holati eslab qolinadi (id bo'yicha). */
-export function MoreFilters({ id, active, children }) {
-  const key = `more-filters:${id}`
-  const [open, setOpen] = useState(() => localStorage.getItem(key) === '1')
-  const items = Children.toArray(children)
-  if (!items.length) return null
-  const toggle = () => { localStorage.setItem(key, open ? '0' : '1'); setOpen(!open) }
-  const shown = open || active
+/** Ustun sarlavhasi (MoySklad kabi): ▲▼ saralash va ⏷ filtr.
+ * ordering — '-date' / 'date' / ''; onOrder(next).
+ * filter — { type: 'text' | 'number' | 'select' | 'date', value, onChange, options? }:
+ *   text/select: value — satr; number: { min, max }; date: { from, to }. */
+export function ColHead({ label, sortKey, ordering = '', onOrder, filter, className = '', style }) {
+  const [open, setOpen] = useState(null) // ochiq bo'lsa — joylashuvi {left, top, right}
+  const ref = useRef(null)
+  const pop = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    // jadval gorizontal aylanadi (overflow) — popover portalda; sana kalendari ham portalda (.dpop)
+    const h = (e) => !ref.current?.contains(e.target) && !pop.current?.contains(e.target) && !e.target.closest?.('.dpop') && setOpen(null)
+    const close = () => setOpen(null)
+    const onScroll = (e) => !pop.current?.contains(e.target) && setOpen(null)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', onScroll, true)
+    const k = (e) => e.key === 'Escape' && setOpen(null)
+    document.addEventListener('mousedown', h)
+    document.addEventListener('keydown', k)
+    return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); window.removeEventListener('resize', close); window.removeEventListener('scroll', onScroll, true) }
+  }, [open])
+  const toggleOpen = (e) => {
+    if (open) return setOpen(null)
+    const r = e.currentTarget.getBoundingClientRect()
+    const left = Math.max(8, Math.min(r.left - 8, window.innerWidth - 228))
+    setOpen({ left, top: r.bottom + 6 })
+  }
+  const dir = ordering === sortKey ? 1 : ordering === `-${sortKey}` ? -1 : 0
+  const cycle = () => onOrder(dir === 0 ? sortKey : dir === 1 ? `-${sortKey}` : '')
+  const v = filter?.value
+  const on = filter && (filter.type === 'number' ? !!(v?.min || v?.max) : filter.type === 'date' ? !!(v?.from || v?.to) : !!v)
+  const sortLabel = dir === 1 ? t("o'sish bo'yicha") : dir === -1 ? t("kamayish bo'yicha") : t('saralanmagan')
   return (
-    <>
-      {shown && items}
-      {!active && (
-        <div className="filter-more">
-          <button type="button" className="btn small" aria-expanded={shown} onClick={toggle}>
-            <Icon name={shown ? 'chevron-up' : 'chevron-down'} size={14} />
-            {shown ? t('Kamroq filtr') : t('Yana filtrlar ({n})', { n: items.length })}
+    <th className={className} style={style} aria-sort={dir === 1 ? 'ascending' : dir === -1 ? 'descending' : undefined}>
+      <span className="colhead" ref={ref}>
+        {sortKey ? (
+          <button type="button" className="colhead-sort" onClick={cycle} title={`${label}: ${sortLabel}`}>
+            {label}
+            <span className={'colhead-arrows' + (dir ? ' on' : '')} aria-hidden="true"><i className={dir === 1 ? 'on' : ''}>▲</i><i className={dir === -1 ? 'on' : ''}>▼</i></span>
           </button>
-        </div>
-      )}
-    </>
+        ) : <span>{label}</span>}
+        {filter && (
+          <button type="button" className={'colhead-filter' + (on ? ' on' : '')} onClick={toggleOpen}
+            aria-label={t('{c} bo\'yicha filtr', { c: label })} aria-expanded={!!open} title={t('Filtr')}>
+            <Icon name="filter" size={12} />
+          </button>
+        )}
+        {open && filter && createPortal(
+          // ixcham: jadvalning kamroq qismini to'sadi; natija darhol (yozilganda) ko'rinadi, Enter yoki tashqariga bosish — yopadi
+          <div className="colhead-pop" ref={pop} style={{ left: open.left, top: open.top }} onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.key === 'Enter' && setOpen(null)}>
+            {filter.type === 'text' && (
+              <input autoFocus placeholder={`${label}: ${t('qidirish')}`} value={v || ''} onChange={(e) => filter.onChange(e.target.value)} />
+            )}
+            {filter.type === 'select' && (
+              <select autoFocus value={v || ''} onChange={(e) => { filter.onChange(e.target.value); setOpen(null) }}>
+                <option value="">{t('hammasi')}</option>
+                {(filter.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            )}
+            {filter.type === 'number' && (
+              <div className="colhead-range">
+                <input autoFocus inputMode="decimal" placeholder={t('dan')} value={v?.min || ''} onChange={(e) => filter.onChange({ ...v, min: e.target.value })} />
+                <span>—</span>
+                <input inputMode="decimal" placeholder={t('gacha')} value={v?.max || ''} onChange={(e) => filter.onChange({ ...v, max: e.target.value })} />
+              </div>
+            )}
+            {filter.type === 'date' && (
+              <div className="colhead-range">
+                <DateInput value={v?.from || ''} onChange={(e) => filter.onChange({ ...v, from: e.target.value })} />
+                <span>—</span>
+                <DateInput value={v?.to || ''} onChange={(e) => filter.onChange({ ...v, to: e.target.value })} />
+              </div>
+            )}
+            {on && (
+              <div className="colhead-pop-actions">
+                <button type="button" className="link-btn small" onClick={() => { filter.onChange(filter.type === 'number' || filter.type === 'date' ? {} : ''); setOpen(null) }}>{t('Tozalash')}</button>
+              </div>
+            )}
+          </div>, document.body,
+        )}
+      </span>
+    </th>
   )
+}
+
+/** Brauzerda saralanadigan/filtrlanadigan jadval (hamma qator bir yo'la keladigan ro'yxatlar uchun).
+ * cols: { key: { get: (row) => qiymat, type: 'text' | 'number' | 'select' | 'date', options? } }
+ * const tb = useLocalTable(rows, cols); tb.rows — natija; tb.head('qty', t('Qoldiq'), 'num') — <th> sarlavha */
+export function useLocalTable(rows, cols) {
+  const [ordering, setOrdering] = useState('')
+  const [flt, setFlt] = useState({})
+  const out = useMemo(() => {
+    let r = rows || []
+    for (const [k, v] of Object.entries(flt)) {
+      const c = cols[k]
+      if (!c || v === '' || v === undefined) continue
+      if (c.type === 'number') {
+        const lo = v.min === '' || v.min === undefined ? null : Number(String(v.min).replace(',', '.'))
+        const hi = v.max === '' || v.max === undefined ? null : Number(String(v.max).replace(',', '.'))
+        if (lo === null && hi === null) continue
+        r = r.filter((x) => { const n = Number(c.get(x) || 0); return (lo === null || n >= lo) && (hi === null || n <= hi) })
+      } else if (c.type === 'date') {
+        if (!v.from && !v.to) continue
+        r = r.filter((x) => { const d = String(c.get(x) || '').slice(0, 10); return (!v.from || d >= v.from) && (!v.to || d <= v.to) })
+      } else if (c.type === 'select') {
+        r = r.filter((x) => String(c.get(x) ?? '') === String(v))
+      } else {
+        const q = String(v).toLowerCase()
+        r = r.filter((x) => String(c.get(x) ?? '').toLowerCase().includes(q))
+      }
+    }
+    const key = ordering.replace(/^-/, '')
+    if (key && cols[key]) {
+      const dir = ordering.startsWith('-') ? -1 : 1
+      const num = cols[key].type === 'number'
+      r = [...r].sort((a, b) => {
+        const x = cols[key].get(a), y = cols[key].get(b)
+        if (num) return (Number(x || 0) - Number(y || 0)) * dir
+        return String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true }) * dir
+      })
+    }
+    return r
+  }, [rows, cols, flt, ordering])
+  const active = Object.values(flt).some((v) => (v && typeof v === 'object' ? Object.values(v).some(Boolean) : !!v))
+  const head = (key, label, className) => {
+    const c = cols[key]
+    return (
+      <ColHead key={key} label={label} className={className} sortKey={c ? key : null} ordering={ordering} onOrder={setOrdering}
+        filter={c && { type: c.type || 'text', options: c.options, value: flt[key], onChange: (v) => setFlt((s) => ({ ...s, [key]: v })) }} />
+    )
+  }
+  return { rows: out, head, active, clear: () => setFlt({}) }
 }

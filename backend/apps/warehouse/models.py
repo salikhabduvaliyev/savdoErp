@@ -189,7 +189,11 @@ class Material(TenantModel, TimeStamped):
 class ProductPrice(TenantModel):
     product = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="prices")
     price_type = models.ForeignKey(PriceType, on_delete=models.CASCADE, related_name="prices")
-    price = money_field()
+    price = money_field(decimal_places=4)
+    # asl narx: narx turi valyutasi almashtirilganda narx shundan o'giriladi; asl valyutaga qaytilsa — aynan shu narx
+    # (necha marta almashtirilsa ham siljimaydi). Narx qo'lda o'zgartirilsa — tozalanadi (yangi narx asl bo'ladi).
+    src_price = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    src_currency = models.CharField(max_length=3, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["product", "price_type"], name="uniq_product_price")]

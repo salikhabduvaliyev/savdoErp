@@ -267,10 +267,19 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
   const setPack = (l, packId) => {
     const oldF = packFactor(l)
     const next = { ...l, pack: packId }
-    const f = packFactor(next) / oldF
-    const scale = (x) => (x === '' || x === null || x === undefined ? x : String(roundTo(Number(x) * f, 4)))
+    const newF = packFactor(next)
+    // narx asosiy birlik uchun yaxlitlanmagan qiymatdan hisoblanadi (_pb) — dona → quti → dona qaytganda narx aynan tiklanadi
+    const rescale = (x, pb) => {
+      if (x === '' || x === null || x === undefined) return [x, pb]
+      const base = pb && pb.for === String(x) ? pb.base : Number(x) / oldF
+      const out = String(roundTo(base * newF, 4))
+      return [out, { for: out, base }]
+    }
+    const [price, _pb] = rescale(l.price, l._pb)
+    let src = l.src
+    if (src) { const [sp, spb] = rescale(src.price, src._pb); src = { ...src, price: sp, _pb: spb } }
     const pk = (l.packs || []).find((x) => String(x.id) === String(packId))
-    set(l.key, { pack: packId, unit: pk ? pk.name : (l.baseUnit || l.unit), price: scale(l.price), src: l.src ? { ...l.src, price: scale(l.src.price) } : l.src })
+    set(l.key, { pack: packId, unit: pk ? pk.name : (l.baseUnit || l.unit), price, _pb, src })
   }
   // MoySklad: tovar tanlangach kursor miqdorga o'tadi (qiymati belgilangan — darhol yozish mumkin)
   useEffect(() => {

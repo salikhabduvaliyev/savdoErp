@@ -93,7 +93,9 @@ export function priced(amount, from, to, rates, pt) {
 export function toCurrency(line, from, to, rates) {
   if (!line.src && (line.price === '' || line.price === null || line.price === undefined)) return line
   const src = line.src || { price: line.price, cur: from }
-  return { ...line, ...priced(src.price, src.cur, to, rates, src.pt) }
+  const out = priced(src.price, src.cur, to, rates, src.pt)
+  if (out.src && src._pb) out.src._pb = src._pb // upakovka uchun yaxlitlanmagan asos saqlanadi
+  return { ...line, ...out }
 }
 
 /** Boshqa narx turi: qo'lda o'zgartirilmagan narxlar shu turdan olinadi, qolganlari faqat valyutaga o'tadi */

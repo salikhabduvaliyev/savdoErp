@@ -1,5 +1,5 @@
 // Tovarlar va xizmatlar — MoySklad uslubida: chapda guruhlar daraxti, o'ngda jadval, tovar — to'liq sahifada
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, useAuth, canDo } from '../../auth'
@@ -9,7 +9,7 @@ import { ExportMenu, ImportMenu } from '../../components/Export'
 import EntityForm from '../../components/EntityForm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Field, Loading, Modal, toast, useFetch } from '../../components/ui'
-import { curLabel, CurrencyOptions, currencyOptions, baseCurrency } from '../../currency'
+import { curLabel, CurrencyOptions, currencyOptions, baseCurrency, convertPrice } from '../../currency'
 import { money, price as unitPrice, qty, dateTime } from '../../format'
 import { t } from '../../i18n'
 import GroupTree, { flatTree } from '../../components/GroupTree'
@@ -72,6 +72,7 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [changed, setChanged] = useState(false)
+  const srcRef = useRef({}) // narx valyutasi almashganda asl narx (pastda setCur)
   const stocks = useFetch(id && tab === 'stock' ? '/warehouse/stock/' : null, { material: id })
   const moves = useFetch(id && tab === 'history' ? '/warehouse/moves/' : null, { material: id })
   const editable = id ? canEdit(user, 'products') : canCreate(user, 'products')
@@ -91,6 +92,17 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
   if (!v) return <DocPage onClose={onClose} toolbar={<button className="btn" onClick={onClose}>{t('Yopish')}</button>}><Loading error={loaded.error} /></DocPage>
 
   const set = (k) => (e) => { setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }); setDirty(true) }
+  // narx valyutasi almashsa narx joriy kurs bo'yicha o'giriladi — har doim asl narxdan (srcRef);
+  // asl valyutaga qaytilsa asl narx aynan tiklanadi. Narx qo'lda yozilsa — yangi narx asl bo'ladi.
+  const setPrice = (k) => (e) => { srcRef.current[k] = null; set(k)(e) }
+  const setCur = (priceKey, curKey) => (e) => {
+    const to = e.target.value, from = v[curKey]
+    const s = srcRef.current[priceKey] || { price: v[priceKey], cur: from }
+    srcRef.current[priceKey] = s
+    const p = s.cur === to ? s.price : convertPrice(s.price, s.cur, to)
+    if (p === null) toast(t('{c} kursi kiritilmagan — narx o\'girilmadi', { c: curLabel(to) }), true)
+    setV({ ...v, [curKey]: to, ...(p === null ? {} : { [priceKey]: String(p) }) }); setDirty(true)
+  }
   const save = async (close) => {
     setBusy(true)
     setError(null)
@@ -177,13 +189,13 @@ function ProductPage({ id: id0, newType, defaults, groups, priceTypes, onClose, 
             <div className="card price-card">
               <div className="price-row">
                 <label>{t('Minimal narx')}</label>
-                <NumInput step="any" min="0" value={cleanNum(v.min_price)} onChange={set('min_price')} disabled={!editable} />
-                <select value={v.min_price_currency} onChange={set('min_price_currency')} disabled={!editable}><CurrencyOptions withName value={v.min_price_currency} /></select>
+                <NumInput step="any" min="0" value={cleanNum(v.min_price)} onChange={setPrice('min_price')} disabled={!editable} />
+                <select value={v.min_price_currency} onChange={setCur('min_price', 'min_price_currency')} disabled={!editable}><CurrencyOptions withName value={v.min_price_currency} /></select>
               </div>
               <div className="price-row">
                 <label>{t('Xarid narxi')}</label>
-                <NumInput step="any" min="0" value={cleanNum(v.purchase_price)} onChange={set('purchase_price')} disabled={!editable} />
-                <select value={v.currency} onChange={set('currency')} disabled={!editable}><CurrencyOptions withName value={v.currency} /></select>
+                <NumInput step="any" min="0" value={cleanNum(v.purchase_price)} onChange={setPrice('purchase_price')} disabled={!editable} />
+                <select value={v.currency} onChange={setCur('purchase_price', 'currency')} disabled={!editable}><CurrencyOptions withName value={v.currency} /></select>
               </div>
               {v.avg_cost && <div className="hint" style={{ margin: '0 0 8px 170px' }}>{t("O'rtacha tannarx (ombor bo'yicha)")}: <b>{unitPrice(v.avg_cost, v.currency)}</b></div>}
               <h3 className="price-sub">{t('Sotuv narxlari')}</h3>
@@ -400,6 +412,7 @@ function PriceTypes({ user }) {
         </div>
       )}
       <p className="hint">{t("Narx turi — Chakana, Ulgurji, Diler… Mijozga narx turi biriktirilsa, sotuvda shu narx qo'yiladi.")}</p>
+      <p className="hint">{t("Narx turi valyutasi o'zgartirilsa, shu turdagi barcha narxlar joriy kurs bo'yicha o'giriladi. Oldingi valyutaga qaytarilsa, asl narxlar aynan tiklanadi.")}</p>
       {form && <EntityForm dialog deletable={canDelete(user, 'products.prices')} title={form.item ? form.item.name : t('Yangi narx turi')} url="/warehouse/price-types/" item={form.item}
         fields={[
           { name: 'name', label: t("Nomi (Chakana, Ulgurji, Diler…)"), required: true, full: true },

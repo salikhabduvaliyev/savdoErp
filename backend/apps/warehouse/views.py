@@ -57,6 +57,30 @@ class PriceTypeSerializer(serializers.ModelSerializer):
         model = PriceType
         fields = ["id", "name", "currency", "is_default"]
 
+    @transaction.atomic
+    def update(self, obj, data):
+        old, new = obj.currency, data.get("currency", obj.currency)
+        obj = super().update(obj, data)
+        if new != old:
+            convert_type_prices(obj, old, new)
+        return obj
+
+
+def convert_type_prices(pt, old, new):
+    """Narx turi valyutasi almashdi: narxlar bugungi kurs bo'yicha o'giriladi — har doim asl narxdan;
+    asl valyutaga qaytilsa asl narx aynan tiklanadi. Kurs bo'lmasa — xato (narxlar o'zgarmaydi)."""
+    from apps.core.money import RateNotFound, convert, price_q
+
+    rows = list(ProductPrice.objects.filter(price_type=pt))
+    for r in rows:
+        if r.src_price is None or not r.src_currency:
+            r.src_price, r.src_currency = r.price, old
+        try:
+            r.price = r.src_price if r.src_currency == new else price_q(convert(r.src_price, r.src_currency, new), new)
+        except RateNotFound as e:
+            raise ValidationError({"currency": str(e)})
+    ProductPrice.objects.bulk_update(rows, ["price", "src_price", "src_currency"], batch_size=500)
+
 
 class UnitDefSerializer(serializers.ModelSerializer):
     used = serializers.SerializerMethodField()
@@ -214,7 +238,12 @@ class ProductSerializer(serializers.ModelSerializer):
             if price in (None, ""):
                 ProductPrice.objects.filter(product=product, price_type_id=pt_id).delete()
             else:
-                ProductPrice.objects.update_or_create(product=product, price_type_id=pt_id, defaults={"price": price})
+                cur = ProductPrice.objects.filter(product=product, price_type_id=pt_id).first()
+                if cur is None:
+                    ProductPrice.objects.create(product=product, price_type_id=pt_id, price=price)
+                elif Decimal(str(price)) != cur.price:  # qo'lda o'zgartirildi — yangi narx asl bo'ladi
+                    cur.price, cur.src_price, cur.src_currency = price, None, ""
+                    cur.save(update_fields=["price", "src_price", "src_currency"])
 
     def create(self, validated):
         prices = validated.pop("prices", None)

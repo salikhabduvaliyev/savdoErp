@@ -7,7 +7,7 @@ import { Badge, Field, Loading, Modal, Progress, Stat, toast, useFetch } from '.
 import { date, dateTime, monthStartISO, money, num, qty, todayISO } from '../../format'
 import { t as tr } from '../../i18n'
 import Icon, { IconBtn } from '../../components/Icon'
-import { SearchSelect, useDebounced, usePager } from '../../components/Controls'
+import { SearchSelect, useDebounced, useLocalTable, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import ManualTaskForm from './ManualTask'
 import WageHint from './WageHint'
@@ -130,6 +130,22 @@ function JobEditModal({ job, tasks, onClose, onSaved }) {
 const cleanQty = (x) => String(Number(x || 0))
 
 /* Topshiriqlar ro'yxati qatori (buyurtma ichida — "child": ish nomi bilan) */
+// guruh (bitta buyurtmaning ishlari) holati — ro'yxatdagi kabi
+function groupStatus(jobs) {
+  const act = jobs.filter((j) => j.status !== 'cancelled')
+  const base = act.length ? act : jobs
+  return base.every((j) => j.status === 'done') ? 'done' : base.some((j) => ['in_progress', 'done'].includes(j.status)) ? 'in_progress' : base.every((j) => j.status === 'cancelled') ? 'cancelled' : 'new'
+}
+// ustun sarlavhasida saralash va filtr (guruhlar bo'yicha)
+const JOB_COLS = {
+  number: { get: (g) => g.code || g.jobs[0].number }, date: { get: (g) => g.jobs[0].date, type: 'date' },
+  title: { get: (g) => [g.title, g.client, ...g.jobs.map((j) => `${j.work_name || ''} ${j.title || ''}`)].join(' ') },
+  plan: { get: (g) => g.jobs.reduce((a, j) => a + Number(j.qty || 0), 0), type: 'number' },
+  progress: { get: (g) => g.jobs.reduce((a, j) => a + j.progress, 0) / g.jobs.length * 100, type: 'number' },
+  end: { get: (g) => g.jobs.map((j) => j.plan_end).filter(Boolean).sort().pop() || '', type: 'date' },
+  status: { get: (g) => groupStatus(g.jobs), type: 'select', options: JOB_STATUSES.map(([value, label]) => ({ value, label })) },
+}
+
 function JobRow({ j, onOpen, child }) {
   return (
     <tr className={'clickable' + (child ? ' job-child' : '')} onClick={() => onOpen(j.id)}>
@@ -277,7 +293,8 @@ export function JobsTab({ onManual }) {
     }
     byOrder[key].jobs.push(j)
   }
-  const { rows: pageGroups, pager } = usePager(groups, 50, f.status + f.kind + search)
+  const tb = useLocalTable(groups, JOB_COLS)
+  const { rows: pageGroups, pager } = usePager(tb.rows, 50, f.status + f.kind + search + tb.rows.length)
   return (
     <>
       <div className="stats">
@@ -302,7 +319,7 @@ export function JobsTab({ onManual }) {
         </div>
         {!data ? <Loading error={error} /> : (
           <table className="t">
-            <thead><tr><th>№</th><th>{tr("Sana")}</th><th>{tr("Mahsulot / buyurtma")}</th><th className="num">{tr("Reja")}</th><th>{tr("Bosqichlar")}</th><th>{tr("Muddat")}</th><th>{tr("Holat")}</th></tr></thead>
+            <thead><tr>{tb.head('number', '№')}{tb.head('date', tr('Sana'))}{tb.head('title', tr('Mahsulot / buyurtma'))}{tb.head('plan', tr('Reja'), 'num')}{tb.head('progress', tr('Bosqichlar'))}{tb.head('end', tr('Muddat'))}{tb.head('status', tr('Holat'))}</tr></thead>
             <tbody>
               {pageGroups.map((g) => {
                 if (!g.code || g.jobs.length === 1) return <JobRow key={g.jobs[0].id} j={g.jobs[0]} onOpen={setOpen} />
@@ -310,7 +327,7 @@ export function JobsTab({ onManual }) {
                 const act = g.jobs.filter((j) => j.status !== 'cancelled')
                 const base = act.length ? act : g.jobs
                 const prog = base.reduce((a, j) => a + j.progress, 0) / base.length
-                const st = base.every((j) => j.status === 'done') ? 'done' : base.some((j) => ['in_progress', 'done'].includes(j.status)) ? 'in_progress' : base.every((j) => j.status === 'cancelled') ? 'cancelled' : 'new'
+                const st = groupStatus(g.jobs)
                 const ends = base.map((j) => j.plan_end).filter(Boolean).sort()
                 const end = ends[ends.length - 1]
                 const late = end && end < todayISO() && !['done', 'cancelled'].includes(st)

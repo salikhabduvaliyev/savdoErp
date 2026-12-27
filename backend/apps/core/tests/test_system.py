@@ -1170,6 +1170,18 @@ class PricePrecisionTests(Base):
         self.assertEqual(amounts({"amount_max": "100", "ordering": "-amount"}), [D("30"), D("10")])
         self.assertEqual(self.api.get("/api/orders/", {"ordering": "client__name"}).status_code, 200)
 
+    def test_moves_and_payments_column_filters(self):
+        self._supply("4.16", qty="100")
+        self._supply("5", qty="3")
+        get = lambda q: self.api.get("/api/warehouse/moves/", {"page": 1, **q}).json()["results"]  # noqa: E731
+        self.assertEqual([D(m["qty"]) for m in get({"qty_min": "50"})], [D("100")])
+        self.assertEqual([D(m["qty"]) for m in get({"ordering": "qty"})], [D("3"), D("100")])
+        self.assertEqual(len(get({"material_name": self.p.name[:3], "date_from": str(T)})), 2)
+        self.assertEqual(get({"party": "yo'q-bunday"}), [])
+        for q in ({"number": "00001"}, {"number": "abc"}, {"cp_name": "x"}, {"basis": "1"}, {"purpose": "x"},
+                  {"in_min": "1", "out_max": "5"}, {"ordering": "-amount"}, {"ordering": "account__name"}):
+            self.assertEqual(self.api.get("/api/finance/transactions/", {"page": 1, **q}).status_code, 200, q)
+
     def test_price_helpers(self):
         from apps.core.money import price_q, price_str
 

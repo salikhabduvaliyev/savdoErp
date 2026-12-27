@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { DropMenu, PeriodField, usePager } from '../../components/Controls'
+import { DropMenu, PeriodField, useLocalTable, usePager } from '../../components/Controls'
 import { confirmDialog } from '../../components/Confirm'
 import Icon, { IconBtn } from '../../components/Icon'
 import { NumInput, DateTimeInput } from '../../components/Inputs'
@@ -29,7 +29,8 @@ export function Settlements() {
   const groups = useFetch('/crm/groups/')
   const params = Object.fromEntries(Object.entries({ ...f, display, show_zero: f.show_zero ? 1 : '' }).filter(([, v]) => v !== '' && v != null))
   const { data, error } = useFetch('/finance/settlements/', params)
-  const { rows, pager } = usePager(data?.rows, 50, JSON.stringify(params))
+  const tb = useLocalTable(data?.rows, SET_COLS)
+  const { rows, pager } = usePager(tb.rows, 50, JSON.stringify(params) + tb.rows.length)
   const cur = data?.display || display
   return (
     <>
@@ -52,7 +53,7 @@ export function Settlements() {
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>{t('Kontragent')}</th><th className="num">{t("Boshlang'ich qoldiq")}</th><th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th className="num">{t('Oxirgi qoldiq')}</th></tr></thead>
+            <thead><tr>{tb.head('name', t('Kontragent'))}{tb.head('opening', t("Boshlang'ich qoldiq"), 'num')}{tb.head('income', t('Kirim'), 'num')}{tb.head('outcome', t('Chiqim'), 'num')}{tb.head('closing', t('Oxirgi qoldiq'), 'num')}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.counterparty} className="clickable" onClick={() => setSel(r)}>
@@ -174,6 +175,16 @@ function AdjustmentForm({ item, kind, onClose, onSaved }) {
   )
 }
 
+// ustun sarlavhasida saralash va filtr (brauzerda)
+const SET_COLS = {
+  name: { get: (r) => r.name }, opening: { get: (r) => r.opening, type: 'number' }, income: { get: (r) => r.income, type: 'number' },
+  outcome: { get: (r) => r.outcome, type: 'number' }, closing: { get: (r) => r.closing, type: 'number' },
+}
+const ADJ_COLS = {
+  number: { get: (a) => a.number }, date: { get: (a) => a.date, type: 'date' }, kind: { get: (a) => t(a.kind_display || '') },
+  target: { get: (a) => a.account_name || a.counterparty_name }, amount: { get: (a) => a.amount, type: 'number' }, note: { get: (a) => a.note },
+}
+
 export function Adjustments() {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
@@ -181,7 +192,8 @@ export function Adjustments() {
   const [kind, setKind] = useState('')
   const { data, error } = useFetch('/finance/adjustments/', { stamp, kind: kind || undefined })
   const list = data?.results || data || []
-  const { rows, pager } = usePager(data ? list : null, 50, kind)
+  const tb = useLocalTable(data ? list : null, ADJ_COLS)
+  const { rows, pager } = usePager(data ? tb.rows : null, 50, kind + tb.rows.length)
   const remove = async (a) => {
     if (!(await confirmDialog(t("Korrektirovka №{n} o'chirilsinmi?", { n: a.number })))) return
     try { await api.delete(`/finance/adjustments/${a.id}/`); setStamp((x) => x + 1) } catch (e) { toast(errorText(e), true) }
@@ -204,7 +216,7 @@ export function Adjustments() {
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>№</th><th>{t('Sana')}</th><th>{t('Turi')}</th><th>{t('Hisob / kontragent')}</th><th className="num">{t('Summa')}</th><th>{t('Izoh')}</th><th /></tr></thead>
+            <thead><tr>{tb.head('number', '№')}{tb.head('date', t('Sana'))}{tb.head('kind', t('Turi'))}{tb.head('target', t('Hisob / kontragent'))}{tb.head('amount', t('Summa'), 'num')}{tb.head('note', t('Izoh'))}<th /></tr></thead>
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id} className={canEdit(user, 'finance.adjustments') ? 'clickable' : ''} onClick={() => canEdit(user, 'finance.adjustments') && setForm({ item: a })}>

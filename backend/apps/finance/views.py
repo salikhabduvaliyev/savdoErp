@@ -111,9 +111,37 @@ class TransactionFilter(filters.FilterSet):
     date_to = filters.DateFilter(field_name="date", lookup_expr="lte")
     unassigned = filters.BooleanFilter(field_name="order", lookup_expr="isnull")
     counterparty = filters.NumberFilter(method="filter_cp")
+    # ustun sarlavhasidagi filtrlar
+    number = filters.CharFilter(method="filter_number")
+    cp_name = filters.CharFilter(method="filter_cp_name")
+    account_name = filters.CharFilter(field_name="account__name", lookup_expr="icontains")
+    basis = filters.CharFilter(method="filter_basis")
+    purpose = filters.CharFilter(method="filter_purpose")
+    in_min = filters.NumberFilter(method="filter_amount")
+    in_max = filters.NumberFilter(method="filter_amount")
+    out_min = filters.NumberFilter(method="filter_amount")
+    out_max = filters.NumberFilter(method="filter_amount")
 
     def filter_cp(self, qs, name, value):
         return qs.filter(Q(client_id=value) | Q(supplier_id=value))
+
+    def filter_number(self, qs, name, value):
+        v = value.strip().lstrip("0")
+        return qs.filter(number=int(v)) if v.isdigit() else (qs.none() if value.strip() else qs)
+
+    def filter_cp_name(self, qs, name, value):
+        return qs.filter(Q(client__name__icontains=value) | Q(supplier__name__icontains=value) | Q(pair__account__name__icontains=value))
+
+    def filter_basis(self, qs, name, value):
+        return qs.filter(Q(order__number__icontains=value) | Q(sale__number__icontains=value) | Q(stock_doc__number__icontains=value))
+
+    def filter_purpose(self, qs, name, value):
+        return qs.filter(Q(description__icontains=value) | Q(category__name__icontains=value))
+
+    def filter_amount(self, qs, name, value):
+        # in_min/in_max — kirim summasi, out_min/out_max — chiqim summasi
+        direction, edge = name.split("_")
+        return qs.filter(direction=direction, **{f"amount__{'gte' if edge == 'min' else 'lte'}": value})
 
     class Meta:
         model = Transaction
@@ -147,6 +175,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
     serializer_class = TransactionSerializer
     filterset_class = TransactionFilter
     search_fields = ["description", "client__name", "supplier__name"]
+    ordering_fields = ["number", "date", "amount", "account__name", "client__name", "kind"]
     module = "finance.payments"
     action_perms = {"list": ("finance.payments:view", "orders.payments:view", "sales.payments:view"), "create": PAY,
                     "transfer": "finance.transfer:create", "allocate": ("finance.income:create", "finance.expense:create"),

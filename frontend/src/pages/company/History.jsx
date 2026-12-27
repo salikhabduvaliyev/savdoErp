@@ -1,6 +1,6 @@
 // Kompaniya tarixi: kim, qachon, nimani yaratdi / o'zgartirdi / o'chirdi
 import { useMemo, useState } from 'react'
-import { PeriodField, SearchSelect, usePager } from '../../components/Controls'
+import { PeriodField, SearchSelect, useLocalTable, usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
 import { Badge, Loading, useFetch } from '../../components/ui'
 import { t } from '../../i18n'
@@ -13,13 +13,19 @@ const ENTITIES = [
 const ACTIONS = [['create', t('Yaratildi')], ['update', t("O'zgartirildi")], ['delete', t("O'chirildi")], ['start', t('Ishga tushirildi')]]
 const KIND = { create: 'ok', update: 'confirmed', delete: 'cancelled', start: 'in_production', status: 'confirmed' }
 
+const HIST_COLS = {
+  time: { get: (h) => h.created_at, type: 'date' }, user: { get: (h) => h.user_name }, action: { get: (h) => t(h.action_display || '') },
+  title: { get: (h) => h.title }, changes: { get: (h) => JSON.stringify(h.changes || {}) },
+}
+
 export default function History() {
   const empty = { entity: '', action: '', user: '', date_from: '', date_to: '', search: '' }
   const [f, setF] = useState(empty)
   const q = useMemo(() => Object.fromEntries(Object.entries(f).filter(([, v]) => v)), [f])
   const { data, error } = useFetch('/core/audit/', q)
   const users = useFetch('/auth/users-lookup/')
-  const { rows, pager } = usePager(data, 50, JSON.stringify(q))
+  const tb = useLocalTable(data, HIST_COLS)
+  const { rows, pager } = usePager(data ? tb.rows : null, 50, JSON.stringify(q) + tb.rows.length)
   return (
     <>
       <div className="page-head"><div><h1>{t('Tarix')}</h1><div className="page-sub">{t("Hujjatlar va ma'lumotnomalardagi barcha o'zgarishlar: kim, qachon, nimani o'zgartirdi")}</div></div></div>
@@ -41,7 +47,7 @@ export default function History() {
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>{t('Vaqt')}</th><th>{t('Foydalanuvchi')}</th><th>{t('Amal')}</th><th>{t('Obyekt')}</th><th>{t("O'zgarishlar")}</th></tr></thead>
+            <thead><tr>{tb.head('time', t('Vaqt'))}{tb.head('user', t('Foydalanuvchi'))}{tb.head('action', t('Amal'))}{tb.head('title', t('Obyekt'))}{tb.head('changes', t("O'zgarishlar"))}</tr></thead>
             <tbody>
               {rows.map((h) => (
                 <tr key={h.id}>

@@ -13,7 +13,7 @@ import { esc, openPrint } from '../../components/Print'
 import { curLabel } from '../../currency'
 import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
-import { useLocalTable, usePager, useServerPager } from '../../components/Controls'
+import { ColHead, useLocalTable, usePager, useServerPager } from '../../components/Controls'
 import { DateInput } from '../../components/Inputs'
 
 const STOCK_MODES = [['all', 'Hammasi'], ['positive', 'Musbat'], ['nonzero', 'Noldan farqli'], ['zero', 'Nol'], ['negative', 'Manfiy']]
@@ -154,13 +154,28 @@ function Stocks({ stamp }) {
 }
 
 function Moves({ type, stamp }) {
-  const pg = useServerPager(type)
-  const { data, error, loading } = useFetch('/warehouse/moves/', { ...(type ? { type } : {}), stamp, ...pg.params })
+  // ustun sarlavhasi: ▲▼ saralash va filtr (serverda)
+  const [f, setF] = useState({})
+  const q = useMemo(() => Object.fromEntries(Object.entries({ type, ...f }).filter(([, v]) => v !== '' && v !== undefined)), [type, f])
+  const pg = useServerPager(JSON.stringify(q))
+  const { data, error, loading } = useFetch('/warehouse/moves/', { ...q, stamp, ...pg.params })
+  const warehouses = useFetch('/warehouse/warehouses/')
+  const setK = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
+  const txt = (k) => ({ type: 'text', value: f[k], onChange: setK(k) })
+  const range = (k) => ({ type: 'number', value: { min: f[`${k}_min`], max: f[`${k}_max`] }, onChange: (r) => setF((x) => ({ ...x, [`${k}_min`]: r.min || '', [`${k}_max`]: r.max || '' })) })
+  const head = (label, sortKey, filter, className) => <ColHead label={label} sortKey={sortKey} ordering={f.ordering || ''} onOrder={setK('ordering')} filter={filter} className={className} />
   if (!data) return <Loading error={error} />
   return (
     <div className={'table-wrap' + (loading ? ' is-loading' : '')} aria-busy={loading}>
       <table className="t">
-        <thead><tr><th>{t("Sana")}</th><th>{t("Turi")}</th><th>{t("Material")}</th><th>{t("Ombor")}</th><th className="num">{t("Miqdor")}</th><th className="num">{t("Narx")}</th><th className="num">{t("Summa")}</th><th>{t("Kontragent / buyurtma")}</th><th>{t("Izoh")}</th><th>{t('Kim')}</th></tr></thead>
+        <thead><tr>
+          {head(t('Sana'), 'date', { type: 'date', value: { from: f.date_from, to: f.date_to }, onChange: (r) => setF((x) => ({ ...x, date_from: r.from || '', date_to: r.to || '' })) })}
+          {head(t('Turi'), 'type', null)}
+          {head(t('Material'), 'material__name', txt('material_name'))}
+          {head(t('Ombor'), 'warehouse__name', { type: 'select', value: String(f.warehouse || ''), onChange: setK('warehouse'), options: (warehouses.data || []).map((w) => ({ value: String(w.id), label: w.name })) })}
+          {head(t('Miqdor'), 'qty', range('qty'), 'num')}{head(t('Narx'), 'price', range('price'), 'num')}<th className="num">{t('Summa')}</th>
+          {head(t('Kontragent / buyurtma'), 'supplier__name', txt('party'))}{head(t('Izoh'), null, txt('note'))}<th>{t('Kim')}</th>
+        </tr></thead>
         <tbody>
           {data.results.map((m) => (
             <tr key={m.id}>

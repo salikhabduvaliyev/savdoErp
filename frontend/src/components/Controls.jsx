@@ -396,7 +396,7 @@ export function PeriodField({ from = '', to = '', onChange, label = t('Davr'), c
  * ordering — '-date' / 'date' / ''; onOrder(next).
  * filter — { type: 'text' | 'number' | 'select' | 'date', value, onChange, options? }:
  *   text/select: value — satr; number: { min, max }; date: { from, to }. */
-export function ColHead({ label, sortKey, ordering = '', onOrder, filter, className = '', style }) {
+export function ColHead({ label, sortKey, ordering = '', onOrder, filter, className = '', style, rowSpan }) {
   const [open, setOpen] = useState(null) // ochiq bo'lsa — joylashuvi {left, top, right}
   const ref = useRef(null)
   const pop = useRef(null)
@@ -425,7 +425,7 @@ export function ColHead({ label, sortKey, ordering = '', onOrder, filter, classN
   const on = filter && (filter.type === 'number' ? !!(v?.min || v?.max) : filter.type === 'date' ? !!(v?.from || v?.to) : !!v)
   const sortLabel = dir === 1 ? t("o'sish bo'yicha") : dir === -1 ? t("kamayish bo'yicha") : t('saralanmagan')
   return (
-    <th className={className} style={style} aria-sort={dir === 1 ? 'ascending' : dir === -1 ? 'descending' : undefined}>
+    <th className={className} style={style} rowSpan={rowSpan} aria-sort={dir === 1 ? 'ascending' : dir === -1 ? 'descending' : undefined}>
       <span className="colhead" ref={ref}>
         {sortKey ? (
           <button type="button" className="colhead-sort" onClick={cycle} title={`${label}: ${sortLabel}`}>
@@ -481,8 +481,8 @@ export function ColHead({ label, sortKey, ordering = '', onOrder, filter, classN
 /** Brauzerda saralanadigan/filtrlanadigan jadval (hamma qator bir yo'la keladigan ro'yxatlar uchun).
  * cols: { key: { get: (row) => qiymat, type: 'text' | 'number' | 'select' | 'date', options? } }
  * const tb = useLocalTable(rows, cols); tb.rows — natija; tb.head('qty', t('Qoldiq'), 'num') — <th> sarlavha */
-export function useLocalTable(rows, cols) {
-  const [ordering, setOrdering] = useState('')
+export function useLocalTable(rows, cols, initialOrdering = '') {
+  const [ordering, setOrdering] = useState(initialOrdering)
   const [flt, setFlt] = useState({})
   const out = useMemo(() => {
     let r = rows || []
@@ -517,10 +517,10 @@ export function useLocalTable(rows, cols) {
     return r
   }, [rows, cols, flt, ordering])
   const active = Object.values(flt).some((v) => (v && typeof v === 'object' ? Object.values(v).some(Boolean) : !!v))
-  const head = (key, label, className) => {
+  const head = (key, label, className, rowSpan) => {
     const c = cols[key]
     return (
-      <ColHead key={key} label={label} className={className} sortKey={c ? key : null} ordering={ordering} onOrder={setOrdering}
+      <ColHead key={key} label={label} className={className} rowSpan={rowSpan} sortKey={c ? key : null} ordering={ordering} onOrder={setOrdering}
         filter={c && { type: c.type || 'text', options: c.options, value: flt[key], onChange: (v) => setFlt((s) => ({ ...s, [key]: v })) }} />
     )
   }

@@ -1,7 +1,8 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
+from django_filters import rest_framework as filters
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -451,11 +452,32 @@ class StockViewSet(viewsets.ReadOnlyModelViewSet):
         return xlsx_response([(f"Qoldiqlar {day}", headers, data + tot_rows, None)], name)
 
 
+class StockMoveFilter(filters.FilterSet):
+    """Harakatlar: ustun sarlavhasidagi filtrlar (sana davri, matn qismi, miqdor/narx oralig'i)."""
+    date_from = filters.DateFilter(field_name="date", lookup_expr="gte")
+    date_to = filters.DateFilter(field_name="date", lookup_expr="lte")
+    material_name = filters.CharFilter(field_name="material__name", lookup_expr="icontains")
+    party = filters.CharFilter(method="filter_party")
+    note = filters.CharFilter(field_name="note", lookup_expr="icontains")
+    qty_min = filters.NumberFilter(field_name="qty", lookup_expr="gte")
+    qty_max = filters.NumberFilter(field_name="qty", lookup_expr="lte")
+    price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
+    price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
+
+    def filter_party(self, qs, name, value):
+        return qs.filter(Q(supplier__name__icontains=value) | Q(order__number__icontains=value))
+
+    class Meta:
+        model = StockMove
+        fields = ["type", "material", "warehouse", "order", "supplier", "sale", "created_by"]
+
+
 class StockMoveViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """Harakatlar o'zgartirilmaydi — xato bo'lsa, teskari harakat (tuzatma) kiritiladi."""
 
     serializer_class = StockMoveSerializer
-    filterset_fields = ["type", "material", "warehouse", "order", "supplier", "sale"]
+    filterset_class = StockMoveFilter
+    ordering_fields = ["date", "type", "material__name", "warehouse__name", "qty", "price", "supplier__name"]
     module = "warehouse.moves"
     read_also = ("products.history",)
     # qo'lda harakat — o'sha turdagi hujjatni yaratish huquqi bilan

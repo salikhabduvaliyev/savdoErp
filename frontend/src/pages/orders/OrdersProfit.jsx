@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { can, canDo, useAuth } from '../../auth'
 import { Badge, Loading, Stat, useFetch } from '../../components/ui'
-import { PeriodField, usePager } from '../../components/Controls'
+import { PeriodField, useLocalTable, usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
@@ -11,6 +11,12 @@ import { date, dateTime, money, todayISO } from '../../format'
 import { t } from '../../i18n'
 
 const STATES = [['all', t('Hammasi')], ['sold', t('Sotilgan')], ['open', t('Sotilmagan')]]
+const PROFIT_COLS = {
+  date: { get: (r) => r.date + (r.time || ''), type: 'date' }, client: { get: (r) => r.client },
+  state: { get: (r) => (r.sold ? t('Sotilgan') : t(r.state || '')) },
+  amount: { get: (r) => r.amount, type: 'number' }, base_cost: { get: (r) => r.base_cost, type: 'number' }, expenses: { get: (r) => r.expenses, type: 'number' },
+  profit: { get: (r) => r.profit, type: 'number' }, margin_pct: { get: (r) => r.margin_pct, type: 'number' },
+}
 const COLS = [['amount', t('Summa')], ['base_cost', t('Tannarx')], ['expenses', t('Xarajat')], ['profit', t('Foyda')]]
 const tone = (v) => (Number(v) < 0 ? 'red' : 'green')
 
@@ -20,28 +26,22 @@ export default function OrdersProfit() {
   const nav = useNavigate()
   const [f, setF] = useState({ date_from: todayISO().slice(0, 8) + '01', date_to: todayISO(), currency: baseCurrency(), state: 'all', losses: false })
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState(['date', -1])
   const { data, error } = useFetch('/orders/profit/', { ...f, losses: f.losses ? 1 : '' })
   const cur = data?.currency || f.currency
-  const rows = useMemo(() => {
+  const list = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/^№/, '')
-    const list = (data?.rows || []).filter((r) => !q || String(r.number).includes(q) || r.client.toLowerCase().includes(q))
-    const [k, d] = sort
-    const val = (r) => (k === 'date' ? r.date + r.time + String(r.number).padStart(9, '0') : k === 'client' ? r.client.toLowerCase() : Number(r[k] ?? -1e18))
-    return [...list].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * d)
-  }, [data, search, sort])
+    return (data?.rows || []).filter((r) => !q || String(r.number).includes(q) || r.client.toLowerCase().includes(q))
+  }, [data, search])
+  // ustun sarlavhasida saralash va filtr; jamilar — filtrga tushganlardan
+  const tb = useLocalTable(list, PROFIT_COLS, '-date')
+  const rows = tb.rows
   const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f) + search)
   const sum = (k) => rows.reduce((a, r) => a + Number(r[k]), 0)
   const total = Object.fromEntries(COLS.map(([k]) => [k, sum(k)]))
   const sold = rows.filter((r) => r.sold)
   const part = (list) => list.reduce((a, r) => a + Number(r.profit), 0)
   const incomplete = rows.filter((r) => r.incomplete.length).length
-  const sortBy = (k) => setSort(([sk, sd]) => [k, sk === k ? -sd : -1])
-  const th = (k, label, cls = 'num') => (
-    <th key={k} className={cls} aria-sort={sort[0] === k ? (sort[1] < 0 ? 'descending' : 'ascending') : undefined}>
-      <button type="button" className="th-sort" onClick={() => sortBy(k)}>{label}{sort[0] === k ? (sort[1] < 0 ? ' ↓' : ' ↑') : ''}</button>
-    </th>
-  )
+  const th = (k, label, cls = 'num') => tb.head(k, label, cls)
 
   const report = () => ({
     title: t('Buyurtmalar foydasi'), name: `buyurtmalar-foydasi-${f.date_from}-${f.date_to}`,
@@ -91,7 +91,7 @@ export default function OrdersProfit() {
             <thead><tr>
               {th('date', t('Buyurtma'), '')}
               {th('client', t('Mijoz'), '')}
-              <th>{t('Holat')}</th>
+              {th('state', t('Holat'), '')}
               {COLS.map(([k, l]) => th(k, l))}
               {th('margin_pct', t('Rentabellik'))}
             </tr></thead>

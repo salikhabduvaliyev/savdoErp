@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { can, canCreate, canDelete, canEdit, useAuth } from '../../auth'
-import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, ColHead, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { cleanNum, DocField, DocPage, DocTitle } from '../../components/DocEditor'
 import Icon from '../../components/Icon'
 import { Badge, Loading, Modal, Stat, toast, useFetch, ReportMoney } from '../../components/ui'
@@ -328,7 +328,8 @@ export default function Payments({ onChanged, title }) {
   const { user } = useAuth()
   const [stamp, setStamp] = useState(0)
   const [showFilter, setShowFilter] = useState(false)
-  const empty = { date_from: '', date_to: '', account: '', direction: '', counterparty: '', search: '', category: '' }
+  const empty = { date_from: '', date_to: '', account: '', direction: '', counterparty: '', search: '', category: '',
+    number: '', cp_name: '', account_name: '', basis: '', purpose: '', in_min: '', in_max: '', out_min: '', out_max: '', kind: '', ordering: '' }
   const [f, setF] = useState(empty)
   const search = useDebounced(f.search)
   const q = useMemo(() => Object.fromEntries(Object.entries({ ...f, search }).filter(([, x]) => x !== '')), [f, search])
@@ -341,6 +342,11 @@ export default function Payments({ onChanged, title }) {
   const [transfer, setTransfer] = useState(false)
   const [selected, setSelected] = useState([])
   const reload = () => { setStamp((s) => s + 1); onChanged?.() }
+  // ustun sarlavhasi: ▲▼ saralash va filtr (serverda)
+  const setK = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
+  const txt = (k) => ({ type: 'text', value: f[k], onChange: setK(k) })
+  const range = (k) => ({ type: 'number', value: { min: f[`${k}_min`], max: f[`${k}_max`] }, onChange: (r) => setF((x) => ({ ...x, [`${k}_min`]: r.min || '', [`${k}_max`]: r.max || '' })) })
+  const head = (label, sortKey, filter, className) => <ColHead label={label} sortKey={sortKey} ordering={f.ordering} onOrder={setK('ordering')} filter={filter} className={className} />
   const removeSel = async () => {
     if (!await confirmDialog(t("Tanlangan to'lovlar o'chirilsinmi?"))) return
     let n = 0
@@ -395,8 +401,13 @@ export default function Payments({ onChanged, title }) {
             <thead>
               <tr>
                 <th style={{ width: 30 }}><SelectPage rows={data.results} selected={selected} setSelected={setSelected} /></th>
-                <th>{t('Hujjat turi')}</th><th>№</th><th>{t('Sana')}</th><th>{t('Kontragent')}</th><th>{t('Hisob')}</th>
-                <th className="num">{t('Kirim')}</th><th className="num">{t('Chiqim')}</th><th>{t('Asos')}</th><th>{t("To'lov maqsadi")}</th>
+                {head(t('Hujjat turi'), 'kind', { type: 'select', value: f.direction, onChange: setK('direction'), options: [{ value: 'in', label: t('Kirim') }, { value: 'out', label: t('Chiqim') }] })}
+                {head('№', 'number', txt('number'))}
+                {head(t('Sana'), 'date', { type: 'date', value: { from: f.date_from, to: f.date_to }, onChange: (r) => setF((x) => ({ ...x, date_from: r.from || '', date_to: r.to || '' })) })}
+                {head(t('Kontragent'), 'client__name', txt('cp_name'))}
+                {head(t('Hisob'), 'account__name', { type: 'select', value: String(f.account || ''), onChange: setK('account'), options: (accounts.data || []).map((a) => ({ value: String(a.id), label: a.name })) })}
+                {head(t('Kirim'), 'amount', range('in'), 'num')}{head(t('Chiqim'), 'amount', range('out'), 'num')}
+                {head(t('Asos'), null, txt('basis'))}{head(t("To'lov maqsadi"), null, txt('purpose'))}
               </tr>
             </thead>
             <tbody>

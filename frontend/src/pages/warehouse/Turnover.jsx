@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loading, useFetch, ReportMoney } from '../../components/ui'
-import { PeriodField, usePager } from '../../components/Controls'
+import { PeriodField, useLocalTable, usePager } from '../../components/Controls'
 import Icon from '../../components/Icon'
 import { date, money, price as unitPrice, qty, todayISO, dateTime } from '../../format'
 import { t } from '../../i18n'
@@ -27,6 +27,14 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !=
 const Q = ({ v, sign }) => (Number(v) ? (sign || '') + qty(v) : <span className="muted">—</span>)
 const S = ({ v, c }) => (Number(v) ? money(v, c) : <span className="muted">—</span>)
 
+const n = (k) => ({ get: (r) => r[k], type: 'number' })
+const TURN_COLS = {
+  name: { get: (r) => `${r.code || ''} ${r.name} ${r.group_name || ''}` }, unit: { get: (r) => t(r.unit || '') },
+  opening: n('opening'), opening_sum: n('opening_sum'), income: n('income'), income_sum: n('income_sum'),
+  outcome: n('outcome'), outcome_sum: n('outcome_sum'), closing: n('closing'), closing_sum: n('closing_sum'),
+}
+const TURN_SUB = [['opening', 'opening_sum'], ['income', 'income_sum'], ['outcome', 'outcome_sum'], ['closing', 'closing_sum']]
+
 export function Turnover() {
   const [f, setF] = useState({ date_from: todayISO().slice(0, 8) + '01', date_to: todayISO(), warehouse: '', group: '', search: '', moved: false })
   const [sel, setSel] = useState(null)
@@ -35,7 +43,8 @@ export function Turnover() {
   const groups = useFetch('/warehouse/groups/')
   const params = clean({ ...f, moved: f.moved ? 1 : '' })
   const { data, error } = useFetch('/warehouse/turnover/', params)
-  const { rows: pageRows, pager } = usePager(data?.rows, 50, JSON.stringify(f))
+  const tb = useLocalTable(data?.rows, TURN_COLS)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, JSON.stringify(f) + tb.rows.length)
 
   return (
     <>
@@ -69,17 +78,14 @@ export function Turnover() {
           <table className="t turn-t">
             <thead>
               <tr>
-                <th rowSpan={2}>{t('Tovar')}</th><th rowSpan={2}>{t('Birlik')}</th>
+                {tb.head('name', t('Tovar'), '', 2)}{tb.head('unit', t('Birlik'), '', 2)}
                 <th colSpan={2} className="grp">{t('Davr boshida')}</th>
                 <th colSpan={2} className="grp">{t('Kirim')}</th>
                 <th colSpan={2} className="grp">{t('Chiqim')}</th>
                 <th colSpan={2} className="grp">{t('Davr oxirida')}</th>
               </tr>
               <tr>
-                {[0, 1, 2, 3].map((i) => [
-                  <th key={'q' + i} className="num sub grp-l">{t('Soni')}</th>,
-                  <th key={'s' + i} className="num sub">{t('Summa')}</th>,
-                ])}
+                {TURN_SUB.map(([q, sm]) => [tb.head(q, t('Soni'), 'num sub grp-l'), tb.head(sm, t('Summa'), 'num sub')])}
               </tr>
             </thead>
             <tbody>

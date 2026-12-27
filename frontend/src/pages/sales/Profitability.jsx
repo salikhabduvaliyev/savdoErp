@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { canDo, useAuth } from '../../auth'
 import { Loading, Stat, useFetch } from '../../components/ui'
-import { PeriodField, usePager } from '../../components/Controls'
+import { PeriodField, useLocalTable, usePager } from '../../components/Controls'
 import { ExportButton } from '../../components/Export'
 import Icon from '../../components/Icon'
 import { CurrencyOptions, baseCurrency, curLabel } from '../../currency'
@@ -12,26 +12,28 @@ import { t as tr } from '../../i18n'
 const BY = [['product', tr('Tovarlar')], ['client', tr('Mijozlar')], ['seller', tr('Sotuvchilar')]]
 const monthStart = () => todayISO().slice(0, 8) + '01'
 
+const num = (k) => ({ get: (r) => r[k], type: 'number' })
+const PROF_COLS = {
+  name: { get: (r) => `${r.name} ${r.code || ''}` }, docs: num('docs'), qty: num('qty'), price: num('price'), revenue: num('revenue'), cost: num('cost'),
+  ret_docs: num('ret_docs'), ret_amount: num('ret_amount'), ret_cost: num('ret_cost'), profit: num('profit'), margin_pct: num('margin_pct'),
+}
+
 export default function Profitability() {
   const { user } = useAuth()
   const [f, setF] = useState({ date_from: monthStart(), date_to: todayISO(), by: 'product', currency: baseCurrency() })
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState(['profit', -1])
   const { data, error } = useFetch('/sales/profitability/', f)
   const cur = data?.currency || f.currency
-  const rows = useMemo(() => {
+  const list = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const list = (data?.rows || []).filter((r) => !q || r.name.toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q))
-    const [k, d] = sort
-    return [...list].sort((a, b) => (k === 'name' ? a.name.localeCompare(b.name) : Number(a[k] ?? -1e18) - Number(b[k] ?? -1e18)) * d)
-  }, [data, search, sort])
+    return (data?.rows || []).filter((r) => !q || r.name.toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q))
+  }, [data, search])
+  // ustun sarlavhasida saralash va filtr
+  const tb = useLocalTable(list, PROF_COLS, '-profit')
+  const rows = tb.rows
   const { rows: pageRows, pager } = usePager(rows, 50, JSON.stringify(f) + search)
   const isProduct = f.by === 'product'
-  const th = (k, l, cls = 'num') => (
-    <th className={cls + ' sortable'} onClick={() => setSort(([sk, sd]) => [k, sk === k ? -sd : -1])} style={{ cursor: 'pointer' }}>
-      {l}{sort[0] === k ? (sort[1] < 0 ? ' ↓' : ' ↑') : ''}
-    </th>
-  )
+  const th = (k, l, cls = 'num') => tb.head(k, l, cls)
   const T = data?.totals
   const report = () => {
     const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0)

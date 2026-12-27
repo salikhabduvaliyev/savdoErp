@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { errorText } from '../../api'
 import { canCreate, canDelete, canEdit, useAuth, can, rightsOf } from '../../auth'
-import { SearchSelect, usePager } from '../../components/Controls'
+import { SearchSelect, useLocalTable, usePager } from '../../components/Controls'
 import { cleanNum, DocField, DocFooter, DocPage, DocTitle, newKey } from '../../components/DocEditor'
 import Icon, { IconBtn } from '../../components/Icon'
 import { Badge, Loading, Modal, Progress, toast, useFetch } from '../../components/ui'
@@ -540,7 +540,15 @@ export function ProdOrdersTab() {
     return (data || []).filter((po) => !kind || (kind === 'manual') === !!po.manual_number)
       .filter((po) => !n || po.code.toLowerCase().includes(n) || String(po.client_order_number || '').includes(n) || (po.client_name || '').toLowerCase().includes(n) || po.items.some((i) => i.product_name.toLowerCase().includes(n)) || (po.process_name || '').toLowerCase().includes(n))
   }, [data, search, kind])
-  const { rows: pageRows, pager } = usePager(rows, 50, status + search + kind)
+  // ustun sarlavhasida saralash va filtr
+  const cols = useMemo(() => ({
+    code: { get: (po) => po.code }, date: { get: (po) => po.date, type: 'date' },
+    items: { get: (po) => (po.items.length ? po.items.map((i) => i.product_name).join(' ') : po.process_name || '') },
+    client: { get: (po) => `${po.client_order_number || ''} ${po.client_name || ''}` }, plan: { get: (po) => po.plan_date, type: 'date' },
+    jobs: { get: (po) => po.jobs_count, type: 'number' }, status: { get: (po) => po.status, type: 'select', options: STATUSES.map(([value, label]) => ({ value, label })) },
+  }), [])
+  const tb = useLocalTable(rows, cols)
+  const { rows: pageRows, pager } = usePager(tb.rows, 50, status + search + kind + tb.rows.length)
   const open = params.get('po')
   const setOpen = (v, start) => { const p = new URLSearchParams(params); if (v) p.set('po', v); else p.delete('po'); if (start) p.set('start', '1'); else p.delete('start'); setParams(p) }
   return (
@@ -566,7 +574,7 @@ export function ProdOrdersTab() {
       {!data ? <Loading error={error} /> : (
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>№</th><th>{tr('Sana')}</th><th>{tr('Mahsulotlar')}</th><th>{tr('Mijoz buyurtmasi')}</th><th>{tr('Tayyor bo\'lishi')}</th><th className="num">{tr('Topshiriqlar')}</th><th>{tr('Holat')}</th></tr></thead>
+            <thead><tr>{tb.head('code', '№')}{tb.head('date', tr('Sana'))}{tb.head('items', tr('Mahsulotlar'))}{tb.head('client', tr('Mijoz buyurtmasi'))}{tb.head('plan', tr('Tayyor bo\'lishi'))}{tb.head('jobs', tr('Topshiriqlar'), 'num')}{tb.head('status', tr('Holat'))}</tr></thead>
             <tbody>
               {pageRows.map((po) => (
                 <tr key={po.id} className="clickable" onClick={() => setOpen(String(po.id))}>
@@ -577,7 +585,7 @@ export function ProdOrdersTab() {
                   <td><Badge kind={BADGE[po.status]}>{tr(po.status_display)}</Badge></td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={7} className="empty">{tr("Buyurtmalar yo'q")}</td></tr>}
+              {!tb.rows.length && <tr><td colSpan={7} className="empty">{tr("Buyurtmalar yo'q")}</td></tr>}
             </tbody>
           </table>
           {pager}

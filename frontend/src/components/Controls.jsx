@@ -1,5 +1,5 @@
 // Umumiy boshqaruv elementlari: qidiruvli tanlash, sahifalash, ommaviy amallar menyusi
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Children, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import Icon from './Icon'
@@ -389,5 +389,29 @@ export function PeriodField({ from = '', to = '', onChange, label = t('Davr'), c
       <DateInput value={to} onChange={(e) => onChange({ date_from: from, date_to: e.target.value })} title={t('gacha')} />
       <DropMenu label={kind ? t(PERIODS.find(([k]) => k === kind)[1]) : t('Tez tanlash')} icon="calendar" items={items} align="right" />
     </div>
+  )
+}
+
+/** Filtr panelida qo'shimcha filtrlar: asosiylari doim ko'rinadi, qolganlari «Yana filtrlar (n)» ortida.
+ * Ulardan biri tanlangan bo'lsa (active) — yashirilmaydi. Ochiq/yopiq holati eslab qolinadi (id bo'yicha). */
+export function MoreFilters({ id, active, children }) {
+  const key = `more-filters:${id}`
+  const [open, setOpen] = useState(() => localStorage.getItem(key) === '1')
+  const items = Children.toArray(children)
+  if (!items.length) return null
+  const toggle = () => { localStorage.setItem(key, open ? '0' : '1'); setOpen(!open) }
+  const shown = open || active
+  return (
+    <>
+      {shown && items}
+      {!active && (
+        <div className="filter-more">
+          <button type="button" className="btn small" aria-expanded={shown} onClick={toggle}>
+            <Icon name={shown ? 'chevron-up' : 'chevron-down'} size={14} />
+            {shown ? t('Kamroq filtr') : t('Yana filtrlar ({n})', { n: items.length })}
+          </button>
+        </div>
+      )}
+    </>
   )
 }

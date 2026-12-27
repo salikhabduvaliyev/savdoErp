@@ -29,7 +29,7 @@ describe('bagTo', () => {
 describe('convertPrice', () => {
   it("so'm 2 xona, boshqa valyuta 4 xona", () => {
     expect(convertPrice(1, 'USD', 'UZS')).toBe(12000)
-    expect(convertPrice(10000, 'UZS', 'USD')).toBe(0.8333)
+    expect(convertPrice(10000, 'UZS', 'USD')).toBe(0.83)
   })
 })
 

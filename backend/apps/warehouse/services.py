@@ -1,5 +1,6 @@
 """Ombor biznes-logikasi: harakatlarni o'tkazish, o'rtacha narx, rezerv, yetishmovchilik."""
 from decimal import Decimal
+from apps.core.money import price_q
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -93,8 +94,8 @@ def post_move(move: StockMove, allow_negative=False, keep_price=False) -> StockM
         _receive(stock, qty, move.price)
         # qaytgan tovar (o'rtacha tannarxda kiradi) va eski sanali kirim oxirgi xarid narxini almashtirmaydi
         if not keep_price and (buys or move.job_id) and not move.is_return and not move.sale_id and Decimal(move.price) > 0 \
-                and material.purchase_price != Decimal(move.price) and not _newer_receipt(move):
-            material.purchase_price = move.price
+                and material.purchase_price != price_q(move.price) and not _newer_receipt(move):
+            material.purchase_price = price_q(move.price)  # kartada 2 xona; tannarx (avg_cost) ichida aniq qoladi
             material.save(update_fields=["purchase_price"])
 
     elif move.type == StockMove.Type.OUT:

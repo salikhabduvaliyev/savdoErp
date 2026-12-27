@@ -295,9 +295,9 @@ class StockDocTests(TestCase):
         price = lambda: ProductPrice.all_objects.get(product=prod, price_type=pt).price  # noqa: E731
         r = self.api.patch(f"/api/warehouse/price-types/{pt.id}/", {"currency": "USD"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(price(), D("8.3333"))  # 100 000 / 12 000
+        self.assertEqual(price(), D("8.33"))  # 100 000 / 12 000
         self.api.patch(f"/api/warehouse/price-types/{pt.id}/", {"currency": "EUR"}, format="json")
-        self.assertEqual(price(), D("7.6923"))  # 100 000 / 13 000 — har doim asl narxdan
+        self.assertEqual(price(), D("7.69"))  # 100 000 / 13 000 — har doim asl narxdan
         self.api.patch(f"/api/warehouse/price-types/{pt.id}/", {"currency": "UZS"}, format="json")
         self.assertEqual(price(), D("100000"))
         # USD da qo'lda 10 qo'yildi → asl narx $10; so'mga o'tsa 120 000, qaytsa yana $10

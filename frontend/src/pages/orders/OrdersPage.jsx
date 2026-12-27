@@ -10,7 +10,7 @@ import OrderCalendar from './OrderCalendar'
 import OrderForm from './OrderForm'
 import OrderKanban from './OrderKanban'
 import OrdersProfit from './OrdersProfit'
-import OrderList, { MONEY_COLUMNS, ORDER_COLUMNS } from './OrderList'
+import OrderList, { MONEY_COLUMNS, ORDER_COLUMNS, ORDER_FILTERS } from './OrderList'
 import { OrderStatesManager } from './OrderStates'
 import Icon from '../../components/Icon'
 
@@ -62,6 +62,8 @@ function OrdersMain() {
   const view = usePageSettings('orders', {
     columns: [...ORDER_COLUMNS.filter((c) => can(user, 'orders.amount') || !MONEY_COLUMNS.includes(c.key)), ...fields.filter((x) => x.show_in_list).map((x) => ({ key: `x_${x.key}`, label: x.name }))],
     sections: SECTIONS,
+    filters: [...ORDER_FILTERS.filter((x) => (x.key !== 'has_debt' || can(user, 'orders.amount')) && (x.key !== 'negative_profit' || can(user, 'orders.profit'))),
+      ...fields.filter((x) => x.filterable).map((x) => ({ key: `x_${x.key}`, label: x.name, hidden: true }))],
   })
   // qarzlar — MoySklad kabi bitta saldo, hisobot valyutasida (bugungi kurs)
   const display = useReportCurrency()

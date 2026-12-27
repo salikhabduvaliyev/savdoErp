@@ -248,11 +248,11 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
       if (pk) {
         const f = Number(pk.factor) || 1
         const base = auto && typeof auto === 'object' ? auto : { price: cleanNum(auto) }
-        const sc = (x) => (x === '' || x === null || x === undefined ? x : String(roundTo(Number(x) * f, 4)))
+        const sc = (x, d = 2) => (x === '' || x === null || x === undefined ? x : String(roundTo(Number(x) * f, d)))
         return [...ls, {
           key, product: p.id, name: p.name, code: p.code || p.sku || '', unit: pk.name, baseUnit: p.unit_display || '', qty: String(n),
           discount_pct: '0', stock: stockOf ? stockOf(p) : p.stock_qty, prices: p.prices, packs: p.packs || [], pack: pk.id,
-          ...base, price: sc(base.price), src: base.src ? { ...base.src, price: sc(base.src.price) } : base.src,
+          ...base, price: sc(base.price), src: base.src ? { ...base.src, price: sc(base.src.price, 4) } : base.src,
         }]
       }
       return [...ls, {
@@ -269,15 +269,15 @@ export function Positions({ lines, setLines, currency, priceOf, readOnly, showSt
     const next = { ...l, pack: packId }
     const newF = packFactor(next)
     // narx asosiy birlik uchun yaxlitlanmagan qiymatdan hisoblanadi (_pb) — dona → quti → dona qaytganda narx aynan tiklanadi
-    const rescale = (x, pb) => {
+    const rescale = (x, pb, d = 2) => {
       if (x === '' || x === null || x === undefined) return [x, pb]
       const base = pb && pb.for === String(x) ? pb.base : Number(x) / oldF
-      const out = String(roundTo(base * newF, 4))
+      const out = String(roundTo(base * newF, d))
       return [out, { for: out, base }]
     }
     const [price, _pb] = rescale(l.price, l._pb)
     let src = l.src
-    if (src) { const [sp, spb] = rescale(src.price, src._pb); src = { ...src, price: sp, _pb: spb } }
+    if (src) { const [sp, spb] = rescale(src.price, src._pb, 4); src = { ...src, price: sp, _pb: spb } }
     const pk = (l.packs || []).find((x) => String(x.id) === String(packId))
     set(l.key, { pack: packId, unit: pk ? pk.name : (l.baseUnit || l.unit), price, _pb, src })
   }

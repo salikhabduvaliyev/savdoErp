@@ -1,7 +1,7 @@
 {
   "api": "https://testapp12345.pythonanywhere.com",
   "min_version": "1.0.0",
-  "latest_version": "2.2.3",
+  "latest_version": "2.2.4",
   "apk_url": "https://testapp12345.pythonanywhere.com/download/akfa-erp.apk",
-  "notes": "Birlikni almashtirish: smetada va material berish/qaytarishda miqdor upakovkada (quti, pachka) kiritiladi; tovar turi faqat «Tovar» va «Xizmat». Oldingi: hujjat qatorida upakovka, upakovka shtrix-kodi, O'lchov birliklari"
+  "notes": "Narx valyutasi: sotuv, buyurtma va ombor hujjatida valyuta almashsa narx kurs bo'yicha o'giriladi, qaytilsa asl narx aynan tiklanadi; tovar kartasida xarid narxi ham o'giriladi; narxlar 2 xona; tungi rejimda tugma o'qilishi yaxshilandi. Oldingi: smetada va material berishda birlik tanlash"
 }

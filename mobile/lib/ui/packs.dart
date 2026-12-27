@@ -3,14 +3,102 @@
 // qoldiq va tannarx asosiy birlikda qoladi (server hisoblaydi).
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/fmt.dart';
 import '../core/i18n.dart';
 import 'theme.dart';
 import 'forms.dart';
 
+/// Narx 2 xona (HALF_UP, ikkilik kasr xatosisiz) — veb `convertPrice` bilan bir xil
+double round2(double v) => (v.sign * (double.parse((v.abs() * 100).toStringAsPrecision(15))).round()) / 100;
+
+/// Narx matni: 2 xonagacha, keraksiz nollarsiz (8,5 · 120000)
+String priceText(double v) => round2(v).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '').replaceAll('.', ',');
+
+/// Kurslar {kod: so'm} — /core/currencies/rates/ (veb va server bilan bir xil kurs)
+class Rates {
+  Rates([Map? m]) : _m = {for (final e in (m ?? const {}).entries) '${e.key}': toNum(e.value)};
+  final Map<String, double> _m;
+
+  static Future<Rates> load([String? date]) async {
+    try {
+      final r = await Api.get('/core/currencies/rates/', query: {if (date != null) 'date': date});
+      return Rates(r is Map ? r : null);
+    } on ApiError {
+      return Rates();
+    }
+  }
+
+  double? _of(String c) => c == 'UZS' ? 1.0 : (_m[c] != null && _m[c]! > 0 ? _m[c] : null);
+
+  /// so'm orqali o'girish (yaxlitlanmagan); kurs kiritilmagan bo'lsa — null
+  double? conv(double v, String from, String to) {
+    if (from == to) return v;
+    final a = _of(from), b = _of(to);
+    return a == null || b == null ? null : v * a / b;
+  }
+}
+
 mixin PackLine {
   List<Map<String, dynamic>> packs = [];
   int? pack;
+
+  // Asl narx (veb `src` kabi): asosiy birlik uchun, o'z valyutasida. Valyuta qayta-qayta almashsa ham
+  // narx shundan hisoblanadi — so'm → $ → so'm 100 000 aynan 100 000 ga qaytadi. Qo'lda yozilsa — tozalanadi.
+  double? srcBase;
+  String? srcCur;
+  // Ko'rinib turgan narxning yaxlitlanmagan asosi (dona → quti → dona narx siljimaydi)
+  double? _shownBase;
+  String? _shownText;
+
+  void manualPrice() {
+    srcBase = null;
+    srcCur = null;
+  }
+
+  double? _curBase(TextEditingController c) {
+    if (c.text.trim().isEmpty) return null;
+    return _shownText == c.text && _shownBase != null ? _shownBase : parseAmount(c.text) / factor;
+  }
+
+  void _show(TextEditingController c, double base) {
+    _shownBase = base;
+    c.text = priceText(base * factor);
+    _shownText = c.text;
+  }
+
+  /// Narx turidan: [base] — asosiy birlik narxi [from] valyutasida; qatorda [cur] da ko'rinadi. Kurs yo'q — false.
+  bool applySrc(TextEditingController c, double base, String from, String cur, Rates r) {
+    final p = r.conv(base, from, cur);
+    if (p == null) return false;
+    srcBase = base;
+    srcCur = from;
+    _show(c, p);
+    return true;
+  }
+
+  /// Qatorni [to] valyutasiga o'tkazib bo'ladimi (kurs bormi)
+  bool canMove(TextEditingController c, String from, String to, Rates r) =>
+      (srcBase == null && c.text.trim().isEmpty) || r.conv(1, srcCur ?? from, to) != null;
+
+  /// Hujjat valyutasi almashdi: narx asl narxdan qayta hisoblanadi
+  void moveCurrency(TextEditingController c, String from, String to, Rates r) {
+    if (srcBase == null) {
+      final b = _curBase(c);
+      if (b == null) return;
+      srcBase = b;
+      srcCur = from;
+    }
+    final p = r.conv(srcBase!, srcCur!, to);
+    if (p != null) _show(c, p);
+  }
+
+  /// Upakovka almashdi: narx koeffitsiyent nisbatida, yaxlitlanmagan asosdan
+  void changePack(int? v, TextEditingController? c) {
+    final b = c == null ? null : _curBase(c);
+    pack = v;
+    if (b != null) _show(c!, b);
+  }
 
   Map<String, dynamic>? get packObj => pack == null ? null : packs.where((p) => p['id'] == pack).firstOrNull;
   double get factor {
@@ -38,8 +126,6 @@ mixin PackLine {
       pack == null ? {'pack': null} : {'pack': pack, 'pack_qty': qty, if (price != null) 'pack_price': price};
 }
 
-String _fmt(double v) => v.toStringAsFixed(4).replaceAll(RegExp(r'\.?0+$'), '').replaceAll('.', ',');
-
 /// Birlik tugmasi: upakovkasi bor tovarda bosilsa tanlanadi; narx koeffitsiyent nisbatida qayta hisoblanadi
 class PackButton extends StatelessWidget {
   const PackButton({super.key, required this.line, required this.baseUnit, this.priceC, required this.onChanged, this.enabled = true});
@@ -65,10 +151,7 @@ class PackButton extends StatelessWidget {
                   for (final p in line.packs) PickItem(p['id'] as int, '${p['name']} (${qty(toNum(p['factor']))} ${t(baseUnit)})'),
                 ]);
                 if (v == null) return;
-                final oldF = line.factor;
-                line.pack = v == 0 ? null : v;
-                final c = priceC;
-                if (c != null && c.text.trim().isNotEmpty) c.text = _fmt(parseAmount(c.text) * line.factor / oldF);
+                line.changePack(v == 0 ? null : v, priceC);
                 onChanged();
               },
         child: Padding(

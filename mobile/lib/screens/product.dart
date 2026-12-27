@@ -10,11 +10,11 @@ import '../ui/widgets.dart';
 import 'product_form.dart';
 import '../core/api.dart';
 
-/// Birlik narxi: so'm — butun, boshqa valyuta — kerak bo'lsa 4 xonagacha (masalan $6,8500 emas, $6,85)
+/// Birlik narxi: so'm — butun, boshqa valyuta — 2 xona ($6,85)
 String unitPrice(dynamic v, String? cur) {
   final n = toNum(v);
   if ((cur ?? 'UZS') == 'UZS') return money(n, cur);
-  final s = n.toStringAsFixed(4).replaceAll(RegExp(r'0{1,2}$'), '');
+  final s = n.toStringAsFixed(2);
   return cur == 'USD' ? '\$ ${s.replaceAll('.', ',')}' : '${s.replaceAll('.', ',')} $cur';
 }
 

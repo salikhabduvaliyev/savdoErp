@@ -26,7 +26,7 @@ import 'counterparty.dart';
 class _Line with PackLine {
   _Line({this.product, required this.name, this.unit = '', double qty = 1, double? price, double disc = 0, this.prices = const {}})
       : qtyC = TextEditingController(text: _n(qty)),
-        priceC = TextEditingController(text: price == null ? '' : _n(price)),
+        priceC = TextEditingController(text: price == null ? '' : priceText(price)),
         discC = TextEditingController(text: disc == 0 ? '' : _n(disc));
 
   final int? product;
@@ -102,6 +102,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   List<Map<String, dynamic>> fields = [], users = [], emps = [], priceTypes = [];
   List<(String, String)> curs = [];
   double rate = 0;
+  Rates rates = Rates(); // bugungi kurslar — narxni o'girish (veb bilan bir xil)
   bool ready = false, busy = false, dirty = false, showErrors = false, more = false;
   ApiError? loadError;
 
@@ -135,6 +136,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         Refs.priceTypes(),
         Refs.currencies(),
         Refs.meta(),
+        Rates.load(),
         if (widget.id != null) Api.get('/orders/${widget.id}/'),
       ]);
       fields = (res[0] as List<Map<String, dynamic>>)..sort((a, b) => toNum(a['position']).compareTo(toNum(b['position'])));
@@ -143,10 +145,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       priceTypes = res[3] as List<Map<String, dynamic>>;
       curs = res[4] as List<(String, String)>;
       rate = toNum((res[5] as Map)['usd_rate']);
+      rates = res[6] as Rates;
       currency = curs.first.$1;
       if (!seeMoney) fields.removeWhere((f) => f['is_contract'] == true);
       if (widget.id != null) {
-        final o = (res[6] as Map).cast<String, dynamic>();
+        final o = (res[7] as Map).cast<String, dynamic>();
         order = o;
         client = {'id': o['client'], 'name': o['client_name']};
         date = '${o['date']}';
@@ -189,18 +192,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         priceTypes.firstOrNull;
   }
 
-  double? _priceFor(Map prices) {
+  /// Narx turidagi narx (asosiy birlik uchun) qatorga asl narx sifatida — buyurtma valyutasiga kurs bilan
+  void _applyPt(_Line l) {
     final pt = priceType;
-    if (pt == null) return null;
-    final v = prices['${pt['id']}'];
-    if (v == null) return null;
-    final p = toNum(v);
-    final from = '${pt['currency'] ?? 'UZS'}';
-    if (from == currency) return p;
-    if (rate <= 0) return null;
-    if (from == 'USD' && currency == 'UZS') return (p * rate).roundToDouble();
-    if (from == 'UZS' && currency == 'USD') return double.parse((p / rate).toStringAsFixed(2));
-    return null;
+    final v = pt == null ? null : l.prices['${pt['id']}'];
+    if (v == null) return;
+    l.applySrc(l.priceC, toNum(v), '${pt!['currency'] ?? 'UZS'}', currency, rates);
   }
 
   void _addProduct(Map<String, dynamic>? p) {
@@ -214,8 +211,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       } else {
         final prices = (p['prices'] as Map?) ?? {};
         final l = _Line(product: id, name: '${p['name']}', unit: t('${p['unit_display'] ?? ''}'), prices: prices)..packsFrom(p);
-        final base = _priceFor(prices);
-        if (base != null) l.priceC.text = _n(base * l.factor); // narx turidagi narx — asosiy birlik uchun
+        _applyPt(l);
         lines.add(l);
       }
     });
@@ -363,8 +359,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             // narx turi o'zgargan bo'lishi mumkin — qo'lda yozilmagan narxlar qayta olinadi
             setState(() {
               for (final l in lines.where((l) => l.prices.isNotEmpty)) {
-                final p = _priceFor(l.prices);
-                if (p != null) l.priceC.text = _n(p * l.factor);
+                _applyPt(l);
               }
             });
           }
@@ -419,13 +414,22 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             segments: [for (final (c, l) in curs) ButtonSegment(value: c, label: SegText(l))],
             selected: {currency},
             showSelectedIcon: false,
-            onSelectionChanged: order != null ? null : (x) => _touch(() {
-                  currency = x.first;
-                  for (final l in lines.where((l) => l.prices.isNotEmpty)) {
-                    final p = _priceFor(l.prices);
-                    l.priceC.text = p == null ? '' : _n(p * l.factor);
-                  }
-                }),
+            onSelectionChanged: order != null
+                ? null
+                : (x) {
+                    // narxlar asl narxdan yangi valyutaga o'giriladi (qaytilsa asl narx aynan tiklanadi)
+                    final to = x.first;
+                    if (lines.any((l) => !l.canMove(l.priceC, currency, to, rates))) {
+                      toast(context, t("{c} kursi kiritilmagan — narx o'girilmadi", {'c': curLabel(to)}), error: true);
+                      return;
+                    }
+                    _touch(() {
+                      for (final l in lines) {
+                        l.moveCurrency(l.priceC, currency, to, rates);
+                      }
+                      currency = to;
+                    });
+                  },
           ),
         ]),
       ],
@@ -658,7 +662,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: const TextStyle(fontFeatures: tabular),
                     decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), isDense: true),
-                    onChanged: (_) => setState(() => dirty = true),
+                    onChanged: (_) => setState(() { dirty = true; l.manualPrice(); }),
                   ),
                 ),
                 const SizedBox(width: 8),

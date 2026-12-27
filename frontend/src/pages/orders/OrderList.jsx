@@ -46,6 +46,13 @@ export const ORDER_COLUMNS = [
 
 /** Rolda "Summa, to'langan va qarz" yopiq bo'lsa bu ustunlar bo'lmaydi (serverdan ham kelmaydi) */
 // eslint-disable-next-line react-refresh/only-export-components
+// Filtrlar paneli (⚙ → Filtrlar): kam ishlatiladiganlari standart holatda yashirin
+export const ORDER_FILTERS = [
+  { key: 'search', label: 'Qidirish' }, { key: 'date', label: 'Sana (davr)' }, { key: 'client', label: 'Mijoz' },
+  { key: 'state', label: 'Status' }, { key: 'manager', label: 'Menejer' }, { key: 'plan', label: 'Reja sana', hidden: true },
+  { key: 'currency', label: 'Valyuta', hidden: true }, { key: 'operator', label: 'Operator', hidden: true },
+  { key: 'overdue', label: 'Kechikkan' }, { key: 'has_debt', label: 'Qarzi bor' }, { key: 'negative_profit', label: 'Foyda: manfiy' },
+]
 export const MONEY_COLUMNS = ['amount', 'currency', 'paid', 'debt', 'debt_uzs', 'debt_usd']
 
 export default function OrderList({ refs, stamp, view, fields = [], onChanged }) {
@@ -91,6 +98,8 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
   const clientOptions = useMemo(() => refs.clients.map((c) => ({ value: c.id, label: c.name, sub: c.phone })), [refs.clients])
   const userOptions = useMemo(() => users.map((u) => ({ value: u.id, label: u.full_name })), [users])
   const active = Object.values(f).some(Boolean) || Object.values(xf).some(Boolean)
+  // filtr ⚙ sozlamada yoqilgan bo'lsa yoki qiymati tanlangan bo'lsa ko'rinadi (yashirin filtr jim ishlab qolmasin)
+  const fOn = (k, ...vals) => view.showFilter(k) || vals.some(Boolean)
 
   // ustunlar soni (tfoot uchun)
   const lead = 1 + ['number', 'date', 'client'].filter(show).length
@@ -100,41 +109,41 @@ export default function OrderList({ refs, stamp, view, fields = [], onChanged })
       {show('filters') && (
         <div className="filter-panel card">
           <div className="filter-grid">
-            <label>{t('Qidirish')}
+            {fOn('search', f.search) && <label>{t('Qidirish')}
               <input placeholder={t('Raqam, mijoz yoki izoh')} value={f.search || ''} onChange={set('search')} />
-            </label>
-            <label>{t('Sana (davr)')}
+            </label>}
+            {fOn('date', f.date_from, f.date_to) && <label>{t('Sana (davr)')}
               <PeriodField from={f.date_from || ''} to={f.date_to || ''} onChange={(p) => setF((s0) => ({ ...s0, ...p }))} clearable />
-            </label>
-            <label>{t('Reja sana')}
-              <div className="inline-pick"><DateInput value={f.plan_from || ''} onChange={set('plan_from')} />—<DateInput value={f.plan_to || ''} onChange={set('plan_to')} /></div>
-            </label>
-            <label>{t('Mijoz')}
+            </label>}
+            {fOn('client', f.client) && <label>{t('Mijoz')}
               <SearchSelect value={f.client || ''} onChange={(v) => setF((s0) => ({ ...s0, client: v }))} options={clientOptions} empty={t('hammasi')} />
-            </label>
-            <label>{t('Status')}
+            </label>}
+            {fOn('state', f.state) && <label>{t('Status')}
               <select value={f.state || ''} onChange={set('state')}>
                 <option value="">{t('hammasi')}</option>
                 {states.map((s0) => <option key={s0.id} value={s0.id}>{t(s0.name)}</option>)}
               </select>
-            </label>
-            <label>{t('Valyuta')}
+            </label>}
+            {fOn('plan', f.plan_from, f.plan_to) && <label>{t('Reja sana')}
+              <div className="inline-pick"><DateInput value={f.plan_from || ''} onChange={set('plan_from')} />—<DateInput value={f.plan_to || ''} onChange={set('plan_to')} /></div>
+            </label>}
+            {fOn('currency', f.currency) && <label>{t('Valyuta')}
               <select value={f.currency || ''} onChange={set('currency')}><option value="">{t('hammasi')}</option><CurrencyOptions /></select>
-            </label>
-            <label>{t('Menejer')}
+            </label>}
+            {fOn('manager', f.manager) && <label>{t('Menejer')}
               <SearchSelect value={f.manager || ''} onChange={(v) => setF((s0) => ({ ...s0, manager: v }))} options={userOptions} empty={t('hammasi')} />
-            </label>
-            <label>{t('Operator')}
+            </label>}
+            {fOn('operator', f.operator) && <label>{t('Operator')}
               <SearchSelect value={f.operator || ''} onChange={(v) => setF((s0) => ({ ...s0, operator: v }))} options={userOptions} empty={t('hammasi')} />
-            </label>
-            {fields.filter((x) => x.filterable).map((x) => (
+            </label>}
+            {fields.filter((x) => x.filterable && fOn(`x_${x.key}`, xf[x.key])).map((x) => (
               <label key={x.id}>{x.name}<CustomFieldFilter f={x} value={xf[x.key]} users={users} onChange={(v) => setXf({ ...xf, [x.key]: v })} /></label>
             ))}
           </div>
           <div className="filter-actions">
-            <button className={'chip' + (f.overdue ? ' on' : '')} onClick={() => toggle('overdue')}>{t('Kechikkan')}</button>
-            {seeMoney && <button className={'chip' + (f.has_debt ? ' on' : '')} onClick={() => toggle('has_debt')}>{t('Qarzi bor')}</button>}
-            {can(user, 'orders.profit') && <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>}
+            {fOn('overdue', f.overdue) && <button className={'chip' + (f.overdue ? ' on' : '')} onClick={() => toggle('overdue')}>{t('Kechikkan')}</button>}
+            {seeMoney && fOn('has_debt', f.has_debt) && <button className={'chip' + (f.has_debt ? ' on' : '')} onClick={() => toggle('has_debt')}>{t('Qarzi bor')}</button>}
+            {can(user, 'orders.profit') && fOn('negative_profit', f.negative_profit) && <button className={'chip' + (f.negative_profit ? ' on' : '')} onClick={() => toggle('negative_profit')}>{t('Foyda: manfiy')}</button>}
             <span className="grow" />
             {active && <button className="btn small" onClick={() => { setF({}); setXf({}) }}>{t('Tozalash')}</button>}
           </div>

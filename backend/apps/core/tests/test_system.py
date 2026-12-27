@@ -1110,17 +1110,17 @@ class PricePrecisionTests(Base):
         self.assertEqual(get("xato")["UZS"], "1")
 
     def test_card_price_does_not_drift(self):
-        d = self._supply("4.1565")  # 50 000 so'm ning o'zi
-        self.assertEqual(D(d["items"][0]["amount"]), D("415.65"))
+        d = self._supply("4.16")  # 50 000 so'm ning o'zi (narx 2 xona)
+        self.assertEqual(D(d["items"][0]["amount"]), D("416.00"))
         self.assertEqual(self._card(), D("50000"))
         r = self.api.patch(f"/api/warehouse/docs/{d['id']}/?type=supply", {
-            "type": "supply", "items": [{"material": self.p.id, "qty": "100", "price": "4.1565"}]}, format="json")
+            "type": "supply", "items": [{"material": self.p.id, "qty": "100", "price": "4.16"}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self._card(), D("50000"))  # qayta saqlansa ham
         with tenant_context(self.company):
-            self.assertEqual(StockMove.objects.get(material=self.p).price, D("49999.4529"))  # qarz bilan teng tannarx
+            self.assertEqual(StockMove.objects.get(material=self.p).price, D("50041.5552"))  # qarz bilan teng tannarx
         self._supply("4.20")  # narx chindan o'zgardi
-        self.assertEqual(self._card(), D("50522.7240"))
+        self.assertEqual(self._card(), D("50522.72"))  # kartada 2 xona
 
     def test_old_document_keeps_last_price(self):
         old = self._supply("48000", "UZS", T - timedelta(days=5))
@@ -1151,5 +1151,5 @@ class PricePrecisionTests(Base):
     def test_price_helpers(self):
         from apps.core.money import price_q, price_str
 
-        self.assertEqual([price_str(x) for x in (D("18"), D("4.1565"), D("0.004"), None)], ["18.00", "4.1565", "0.0040", "0.00"])
-        self.assertEqual((price_q("49999.455", "UZS"), price_q("4.15645", "USD")), (D("49999.46"), D("4.1565")))
+        self.assertEqual([price_str(x) for x in (D("18"), D("4.1565"), D("0.005"), None)], ["18.00", "4.16", "0.01", "0.00"])
+        self.assertEqual((price_q("49999.455", "UZS"), price_q("4.15645", "USD")), (D("49999.46"), D("4.16")))

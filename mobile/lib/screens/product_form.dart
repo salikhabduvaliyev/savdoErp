@@ -10,6 +10,7 @@ import '../core/refs.dart';
 import '../core/session.dart';
 import '../ui/crud.dart';
 import '../ui/forms.dart';
+import '../ui/packs.dart' show Rates, priceText;
 import '../ui/period.dart';
 import '../ui/scanner.dart';
 import '../ui/theme.dart';
@@ -36,6 +37,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   List<(String, String)> unitList = units; // Sozlamalar → Ma'lumotnomalar → O'lchov birliklari
   final packs = <_PackRow>[]; // upakovkalar: quti = 12 dona ...
   Map<String, dynamic>? supplier;
+  // xarid narxining asl qiymati: valyuta almashsa shundan o'giriladi, asl valyutaga qaytilsa aynan tiklanadi
+  (double, String)? _purchaseSrc;
+  Rates? _rates;
   bool ready = false, busy = false, dirty = false, showErrors = false;
 
   bool get isNew => widget.id == null;
@@ -120,6 +124,24 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   }
 
   void _set(String k, dynamic x) => setState(() { v[k] = x; dirty = true; });
+
+  /// Valyuta almashdi: xarid narxi bugungi kurs bo'yicha o'giriladi (kurs yo'q bo'lsa — faqat valyuta)
+  Future<void> _setCurrency(String to) async {
+    final from = '${v['currency'] ?? 'UZS'}';
+    if (to == from) return;
+    if (purchase.text.trim().isNotEmpty) {
+      _rates ??= await Rates.load();
+      final src = _purchaseSrc ?? (parseAmount(purchase.text), from);
+      final p = src.$2 == to ? src.$1 : _rates!.conv(src.$1, src.$2, to);
+      if (p == null) {
+        if (mounted) toast(context, t("{c} kursi kiritilmagan — narx o'girilmadi", {'c': curLabel(to)}), error: true);
+      } else {
+        _purchaseSrc = src;
+        purchase.text = priceText(p);
+      }
+    }
+    _set('currency', to);
+  }
 
   String get _unitName => unitList.where((u) => u.$1 == v['unit']).firstOrNull?.$2 ?? '${v['unit_display'] ?? v['unit']}';
 
@@ -237,7 +259,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 Row(children: [
                   Expanded(
                     flex: 3,
-                    child: AmountField(controller: purchase, currency: v['currency'] as String?, big: false, label: t('Xarid narxi'), onChanged: (_) => dirty = true),
+                    child: AmountField(controller: purchase, currency: v['currency'] as String?, big: false, label: t('Xarid narxi'), onChanged: (_) { dirty = true; _purchaseSrc = null; }),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -250,7 +272,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                         onTap: snap.hasData
                             ? () async {
                                 final x = await pickOne<String>(context, title: t('Valyuta'), selected: v['currency'] as String?, items: [for (final (c, l) in snap.data!) PickItem(c, '$l ($c)')]);
-                                if (x != null) _set('currency', x);
+                                if (x != null) await _setCurrency(x);
                               }
                             : null,
                       ),

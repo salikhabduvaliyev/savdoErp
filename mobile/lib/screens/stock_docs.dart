@@ -181,7 +181,7 @@ IconData _icon(String tp) => switch (tp) {
 class _Line with PackLine {
   _Line(this.material, this.name, this.unit, {double qty = 1, double? price, this.code})
       : qtyC = TextEditingController(text: _fmtQty(qty)),
-        priceC = TextEditingController(text: price == null ? '' : _fmtQty(price));
+        priceC = TextEditingController(text: price == null ? '' : priceText(price));
 
   final int material;
   final String name;
@@ -220,6 +220,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
   late Future<void> ready = _init();
   List<Map<String, dynamic>> warehouses = [];
   List<String> currencies = ['UZS'];
+  Rates rates = Rates(); // hujjat sanasidagi kurslar — valyuta almashsa narx o'giriladi
 
   String get type => widget.type;
   bool get priced => pricedTypes.contains(type);
@@ -235,6 +236,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
     if (widget.id != null) {
       final d = (res[2] as Map).cast<String, dynamic>();
       doc = d;
+      rates = await Rates.load('${d['date'] ?? ''}'.length >= 10 ? '${d['date']}'.substring(0, 10) : null);
       warehouse = d['warehouse'] as int?;
       toWarehouse = d['to_warehouse'] as int?;
       if (d['counterparty'] != null) supplier = {'id': d['counterparty'], 'name': d['counterparty_name']};
@@ -247,7 +249,10 @@ class _StockDocScreenState extends State<StockDocScreen> {
             qty: toNum(pk ? it['pack_qty'] : it['qty']), price: priced ? toNum(pk ? it['pack_price'] : it['price']) : null, code: it['material_code'] as String?)
           ..packFromItem(it as Map));
       }
-    } else if (warehouses.length == 1) {
+    } else {
+      rates = await Rates.load();
+    }
+    if (doc == null && warehouses.length == 1) {
       warehouse = warehouses.first['id'] as int;
     }
     await _refreshHave();
@@ -435,7 +440,22 @@ class _StockDocScreenState extends State<StockDocScreen> {
                 segments: [for (final c in currencies) ButtonSegment(value: c, label: SegText(curLabel(c)))],
                 selected: {currency},
                 showSelectedIcon: false,
-                onSelectionChanged: locked ? null : (x) => setState(() => currency = x.first),
+                onSelectionChanged: locked
+                    ? null
+                    : (x) {
+                        // narxlar asl narxdan yangi valyutaga o'giriladi (qaytilsa asl narx aynan tiklanadi)
+                        final to = x.first;
+                        if (lines.any((l) => !l.canMove(l.priceC, currency, to, rates))) {
+                          toast(context, t("{c} kursi kiritilmagan — narx o'girilmadi", {'c': curLabel(to)}), error: true);
+                          return;
+                        }
+                        setState(() {
+                          for (final l in lines) {
+                            l.moveCurrency(l.priceC, currency, to, rates);
+                          }
+                          currency = to;
+                        });
+                      },
               ),
             ],
             SectionTitle(t('Tovarlar · {n}', {'n': lines.length})),
@@ -563,7 +583,7 @@ class _StockDocScreenState extends State<StockDocScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: const TextStyle(fontFeatures: tabular),
                     decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), hintText: t('avtomatik'), isDense: true),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(l.manualPrice),
                   ),
                 ),
               ] else

@@ -662,5 +662,6 @@
  "{n} ta tovarda": "в {n} товарах",
  "ishlatilmagan": "не используется",
  "Nomi o'zgarsa — shu birlikdagi barcha tovarlarda yangi nom": "При переименовании новое название будет во всех товарах с этой единицей",
- "Masalan: quti = 12 dona, hivich = 6 m. Hujjatda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi.": "Например: коробка = 12 шт, хлыст = 6 м. Если в строке документа выбрана упаковка, количество и цена вводятся в упаковке."
+ "Masalan: quti = 12 dona, hivich = 6 m. Hujjatda qatorga upakovka tanlansa miqdor va narx shu upakovkada kiritiladi.": "Например: коробка = 12 шт, хлыст = 6 м. Если в строке документа выбрана упаковка, количество и цена вводятся в упаковке.",
+ "{c} kursi kiritilmagan — narx o'girilmadi": "Курс {c} не введён — цена не пересчитана"
 }

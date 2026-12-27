@@ -485,7 +485,9 @@ input.cell:focus, select.cell:focus { outline: none; border-color: var(--primary
 .totals-box { display: grid; grid-template-columns: 1fr auto; gap: 6px 24px; font-size: 14px; max-width: 380px; margin-left: auto; }
 .totals-box .big { font-size: 18px; font-weight: 700; }
 [data-theme="dark"] .btn.success, [data-theme="dark"] .btn.danger { color: #0d121b; }
-[data-theme="dark"] .btn.primary { color: #fff; }
+/* tungi rejim: oq yozuv #5b93ff ustida 2.97:1 edi — tugma foni to'qroq (4.6:1, WCAG AA) */
+[data-theme="dark"] .btn.primary { color: #fff; background: #2f6fe6; border-color: #2f6fe6; }
+[data-theme="dark"] .btn.primary:hover { background: #2a63d4; border-color: #2a63d4; }
 
 /* ---------------- sahifa sozlamalari (gear) ---------------- */
 .gear-wrap { position: relative; }
@@ -598,6 +600,8 @@ td .icon-act + .icon-act { margin-left: 2px; }
 .period-links { display: inline-flex; gap: 4px; font-size: 12px; color: var(--muted); }
 .period-links .link-btn { font-size: 12px; padding: 0; }
 .filter-actions { display: flex; gap: 8px; margin-top: 12px; }
+.filter-more { display: flex; align-items: flex-end; }
+.filter-more .btn { height: 38px; color: var(--primary); }
 .link-like { color: var(--primary); font-weight: 500; }
 td.ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .posted-check { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); font-weight: 500; }

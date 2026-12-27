@@ -67,7 +67,7 @@ export function roundTo(n, digits) {
   return (Math.sign(n) * Math.round(Number((Math.abs(n) * k).toPrecision(15)))) / k
 }
 
-/** Narxni boshqa valyutaga o'girish (so'm orqali): so'm — 2 xona, boshqasi — 4 xona. Kurs kiritilmagan bo'lsa — null. */
+/** Narxni boshqa valyutaga o'girish (so'm orqali): 2 xona (asl narx alohida saqlanadi — siljish yo'q). Kurs kiritilmagan bo'lsa — null. */
 export function convertPrice(amount, from, to, rates) {
   if (amount === '' || amount === null || amount === undefined) return amount
   const n = Number(amount)
@@ -75,7 +75,7 @@ export function convertPrice(amount, from, to, rates) {
   const a = rateOf(from, rates)
   const b = rateOf(to, rates)
   if (!a || !b) return null
-  return roundTo((n * a) / b, to === 'UZS' ? 2 : 4)
+  return roundTo((n * a) / b, 2)
 }
 
 /* ---- Hujjat qatoridagi narx.
@@ -86,7 +86,7 @@ export function convertPrice(amount, from, to, rates) {
 export function priced(amount, from, to, rates, pt) {
   if (amount === '' || amount === null || amount === undefined) return { price: '', src: null }
   const p = convertPrice(amount, from, to, rates)
-  return { price: p === null ? '' : String(p), src: { price: String(Number(amount)), cur: from, pt } }
+  return { price: p === null ? '' : String(roundTo(Number(p), 2)), src: { price: String(Number(amount)), cur: from, pt } }
 }
 
 /** Qatorni hujjat valyutasiga o'tkazish (from — hozirgi valyuta) */

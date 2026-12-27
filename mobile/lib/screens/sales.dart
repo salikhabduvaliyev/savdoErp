@@ -123,7 +123,7 @@ class _SalesScreenState extends State<SalesScreen> {
 class _Item with PackLine {
   _Item(this.product, this.name, this.unit, {double qty = 1, double? price, this.prices = const {}})
       : qtyC = TextEditingController(text: _n(qty)),
-        priceC = TextEditingController(text: price == null ? '' : _n(price));
+        priceC = TextEditingController(text: price == null ? '' : priceText(price));
 
   final int product;
   final String name;
@@ -159,6 +159,7 @@ class _SaleScreenState extends State<SaleScreen> {
   List<Map<String, dynamic>> warehouses = [];
   List<Map<String, dynamic>> priceTypes = [];
   double rate = 0; // 1 USD = ? so'm (bugungi)
+  Rates rates = Rates(); // barcha valyuta kurslari (bugungi) — narx o'girish
   bool busy = false;
   late Future<void> ready = _init();
 
@@ -170,13 +171,15 @@ class _SaleScreenState extends State<SaleScreen> {
       loadWarehouses(),
       Api.get('/warehouse/price-types/'),
       Api.get('/core/meta/'),
+      Rates.load(),
       if (widget.id != null) Api.get('/sales/${widget.id}/'),
     ]);
     warehouses = res[0] as List<Map<String, dynamic>>;
     priceTypes = ((res[1] is Map ? (res[1] as Map)['results'] : res[1]) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
     rate = toNum((res[2] as Map)['usd_rate']);
+    rates = res[3] as Rates;
     if (widget.id != null) {
-      final s = (res[3] as Map).cast<String, dynamic>();
+      final s = (res[4] as Map).cast<String, dynamic>();
       sale = s;
       client = {'id': s['client'], 'name': s['client_name']};
       warehouse = s['warehouse'] as int?;
@@ -201,19 +204,12 @@ class _SaleScreenState extends State<SaleScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Narx turidagi narx sotuv valyutasida; valyuta boshqa bo'lsa — bugungi kurs (faqat so'm ↔ $)
-  double? _priceFor(Map prices) {
+  /// Narx turidagi narx (asosiy birlik uchun, narx turi valyutasida) qatorga asl narx sifatida; sotuv valyutasiga bugungi kurs bilan
+  void _applyPt(_Item it) {
     final pt = priceTypes.where((p) => p['id'] == priceType).firstOrNull;
-    if (pt == null) return null;
-    final v = prices['${pt['id']}'];
-    if (v == null) return null;
-    final p = toNum(v);
-    final from = pt['currency'] as String? ?? 'UZS';
-    if (from == currency) return p;
-    if (rate <= 0) return null;
-    if (from == 'USD' && currency == 'UZS') return (p * rate).roundToDouble();
-    if (from == 'UZS' && currency == 'USD') return double.parse((p / rate).toStringAsFixed(2));
-    return null;
+    final v = pt == null ? null : it.prices['${pt['id']}'];
+    if (v == null) return;
+    it.applySrc(it.priceC, toNum(v), pt!['currency'] as String? ?? 'UZS', currency, rates);
   }
 
   Future<void> _refreshHave() async {
@@ -240,8 +236,7 @@ class _SaleScreenState extends State<SaleScreen> {
       } else {
         final prices = (p['prices'] as Map?) ?? {};
         final it = _Item(id, '${p['name']}', t('${p['unit_display'] ?? ''}'), prices: prices)..packsFrom(p);
-        final base = _priceFor(prices);
-        if (base != null) it.priceC.text = _n(base * it.factor); // narx turidagi narx — asosiy birlik uchun
+        _applyPt(it);
         items.add(it);
       }
     });
@@ -261,8 +256,7 @@ class _SaleScreenState extends State<SaleScreen> {
   /// Narx turi almashsa — narxlari ma'lum qatorlar yangi narx turiga o'tadi
   void _repriceAll() {
     for (final i in items) {
-      final p = _priceFor(i.prices);
-      if (p != null) i.priceC.text = _n(p * i.factor);
+      _applyPt(i);
     }
   }
 
@@ -396,10 +390,10 @@ class _SaleScreenState extends State<SaleScreen> {
                   ? null
                   : (x) => setState(() {
                         // valyuta almashsa — narxlar bugungi kurs bilan qayta hisoblanadi
+                        // (har doim asl narxdan — necha marta almashtirilsa ham siljimaydi)
                         final to = x.first;
                         for (final i in items) {
-                          final p = i.price;
-                          if (p > 0) i.priceC.text = _n(to == 'UZS' ? (p * rate).roundToDouble() : double.parse((p / rate).toStringAsFixed(2)));
+                          i.moveCurrency(i.priceC, currency, to, rates);
                         }
                         currency = to;
                       }),
@@ -595,7 +589,7 @@ class _SaleScreenState extends State<SaleScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   style: const TextStyle(fontFeatures: tabular),
                   decoration: InputDecoration(labelText: t('Narx, {c}', {'c': curLabel(currency)}), isDense: true),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(it.manualPrice),
                 ),
               ),
               const SizedBox(width: 8),

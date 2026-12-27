@@ -10,7 +10,7 @@ import SaleForm from './SaleForm'
 import Profitability from './Profitability'
 import { PaymentDoc } from '../finance/Payments'
 import { printReceipt, printWaybill } from '../../components/Print'
-import { BulkMenu, DropMenu, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
+import { BulkMenu, DropMenu, MoreFilters, PeriodField, SearchSelect, SelectPage, useDebounced, useServerPager } from '../../components/Controls'
 import { DocList } from '../warehouse/StockDocs'
 import Icon, { IconBtn } from '../../components/Icon'
 import { curLabel, CurrencyOptions, ReportCurrencySwitch } from '../../currency'
@@ -282,19 +282,21 @@ function SalesList() {
                 {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </label>
-            <label>{tr('Valyuta')}
-              <select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option value="">{tr('hammasi')}</option><CurrencyOptions /></select>
-            </label>
-            <label>{tr('Sotuvchi')}
-              <SearchSelect value={f.seller} onChange={(v) => setF({ ...f, seller: v })} empty={tr('hammasi')}
-                options={(users.data || []).map((u) => ({ value: u.id, label: u.full_name }))} />
-            </label>
-            <label>{tr('Ombor')}
-              <select value={f.warehouse} onChange={(e) => setF({ ...f, warehouse: e.target.value })}>
-                <option value="">{tr('hammasi')}</option>
-                {(warehouses.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
-            </label>
+            <MoreFilters id="sales" active={!!(f.currency || f.seller || f.warehouse)}>
+              <label>{tr('Valyuta')}
+                <select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option value="">{tr('hammasi')}</option><CurrencyOptions /></select>
+              </label>
+              <label>{tr('Sotuvchi')}
+                <SearchSelect value={f.seller} onChange={(v) => setF({ ...f, seller: v })} empty={tr('hammasi')}
+                  options={(users.data || []).map((u) => ({ value: u.id, label: u.full_name }))} />
+              </label>
+              <label>{tr('Ombor')}
+                <select value={f.warehouse} onChange={(e) => setF({ ...f, warehouse: e.target.value })}>
+                  <option value="">{tr('hammasi')}</option>
+                  {(warehouses.data || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </label>
+            </MoreFilters>
           </div>
           <div className="filter-actions"><span className="grow" /><button className="btn small" onClick={() => setF(empty)}>{tr('Tozalash')}</button></div>
         </div>

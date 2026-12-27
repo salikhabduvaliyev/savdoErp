@@ -123,11 +123,11 @@ class StockDocSerializer(StockDocListSerializer):
             m = it["material"]
             if "price" not in it or it["price"] is None:
                 # tovar narxi o'z valyutasida — hujjat valyutasiga hujjat sanasidagi kurs bo'yicha
-                from apps.core.money import RateNotFound, convert
+                from apps.core.money import RateNotFound, convert, price_q
 
                 base = m.purchase_price if doc.type in (T.SUPPLY, T.PURCHASE_ORDER, T.ENTER, T.PURCHASE_RETURN) else Decimal("0")
                 try:
-                    it["price"] = convert(base, m.currency, doc.currency, doc.date).quantize(Decimal("0.0001"))
+                    it["price"] = price_q(convert(base, m.currency, doc.currency, doc.date))
                 except RateNotFound as e:
                     raise serializers.ValidationError({"items": str(e)})
             rows.append(it)

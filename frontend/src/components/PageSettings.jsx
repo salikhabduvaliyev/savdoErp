@@ -9,7 +9,7 @@ import Icon from './Icon'
  * view.show('amount') — ustun/bo'lim ko'rinadimi
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export function usePageSettings(id, { columns = [], sections = [] } = {}) {
+export function usePageSettings(id, { columns = [], sections = [], filters = [] } = {}) {
   const { prefs, setPref } = useAuth()
   const key = `page.${id}`
   const cfg = prefs[key] || {}
@@ -20,10 +20,18 @@ export function usePageSettings(id, { columns = [], sections = [] } = {}) {
     next.has(k) ? next.delete(k) : next.add(k)
     setPref(key, { ...cfg, hidden: [...next] })
   }
+  // filtrlar paneli: qaysi filtrlar ko'rinadi (ustunlardan alohida saqlanadi — eski sozlamalarga ta'sir qilmaydi)
+  const fshown = new Set(cfg.filters || filters.filter((x) => !x.hidden).map((x) => x.key))
+  const showFilter = (k) => fshown.has(k)
+  const toggleFilter = (k) => {
+    const next = new Set(fshown)
+    next.has(k) ? next.delete(k) : next.add(k)
+    setPref(key, { ...cfg, filters: [...next] })
+  }
   const reset = () => setPref(key, null)
   const density = cfg.density || 'comfort'
   const setDensity = (d) => setPref(key, { ...cfg, hidden: [...hidden], density: d })
-  return { show, toggle, reset, density, setDensity, columns, sections, tableClass: density === 'compact' ? 't compact' : 't' }
+  return { show, toggle, showFilter, toggleFilter, filters, reset, density, setDensity, columns, sections, tableClass: density === 'compact' ? 't compact' : 't' }
 }
 
 function defaultsHidden(columns, sections) {
@@ -56,6 +64,15 @@ export default function PageSettings({ view, extra }) {
               <h4>{t("Bo'limlar")}</h4>
               {view.sections.map((c) => (
                 <label key={c.key} className="check"><input type="checkbox" checked={view.show(c.key)} onChange={() => view.toggle(c.key)} /> {t(c.label)}</label>
+              ))}
+            </>
+          )}
+          {view.filters.length > 0 && (
+            <>
+              <hr />
+              <h4>{t('Filtrlar')}</h4>
+              {view.filters.map((c) => (
+                <label key={c.key} className="check"><input type="checkbox" checked={view.showFilter(c.key)} onChange={() => view.toggleFilter(c.key)} /> {t(c.label)}</label>
               ))}
             </>
           )}

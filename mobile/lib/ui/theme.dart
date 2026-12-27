@@ -8,6 +8,8 @@ class C {
   static Color _p(int light, int night) => Color(dark ? night : light);
 
   static Color get primary => _p(0xFF2563EB, 0xFF5B93FF);
+  // to'ldirilgan tugma foni: tunda #5B93FF ustida oq yozuv 2.97:1 — to'qroq ko'k (4.6:1, saytdagi kabi)
+  static Color get primaryBtn => _p(0xFF2563EB, 0xFF2F6FE6);
   static Color get navy => _p(0xFF0F2557, 0xFF1A2A52); // bosh plitka (oq yozuv bilan) — tunda ham ko'k
   static Color get bg => _p(0xFFF1F4F9, 0xFF0D121B);
   static Color get surface => _p(0xFFFFFFFF, 0xFF151B26); // karta, maydon
@@ -21,7 +23,7 @@ class C {
   static Color get red => _p(0xFFC0291D, 0xFFFF7A72);
   static Color get redBg => _p(0xFFFDECEA, 0xFF33191C);
   static Color get border => _p(0xFFDDE3EC, 0xFF283244);
-  static Color get muted => _p(0xFF64748B, 0xFF8B97AD);
+  static Color get muted => _p(0xFF5F6B82, 0xFF8B97AD); // sayt --muted: fon ustida 4.9:1, kanban ustunida 4.5:1
   static Color get text => _p(0xFF0F172A, 0xFFE6EBF3);
   static Color get onNavyMuted => const Color(0xB3FFFFFF);
 }
@@ -47,7 +49,7 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: C.border)),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: C.primary, foregroundColor: Colors.white,
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: C.primaryBtn, foregroundColor: Colors.white,
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius))),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(

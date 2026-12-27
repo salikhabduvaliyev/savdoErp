@@ -31,10 +31,11 @@ export function PacksEditor({ packs, onChange, unitName, disabled }) {
   const addUnit = async (i) => {
     const name = (await promptDialog(t("Yangi o'lchov birligi nomi"), ''))?.trim()
     if (!name) return
-    try {
-      if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) { await api.post('/warehouse/units/', { name }); reload() }
-      set(i, { name })
-    } catch (e) { toast(errorText(e), true) }
+    // ma'lumotnomaga yozish — Ma'lumotnomalar huquqi kerak; huquq bo'lmasa ham upakovka nomi qo'yiladi
+    if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) {
+      try { await api.post('/warehouse/units/', { name }); reload() } catch (e) { if (e?.response?.status !== 403) toast(errorText(e), true) }
+    }
+    set(i, { name })
   }
   return (
     <div className="packs-editor card">

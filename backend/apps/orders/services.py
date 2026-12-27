@@ -412,7 +412,7 @@ def new_estimate_version(order: Order, note="") -> Estimate:
         for m in current.materials.all():
             EstimateMaterial.objects.create(
                 estimate=est, material=m.material, qty=m.qty, waste_pct=m.waste_pct, price=m.price,
-                price_basis=m.price_basis,
+                price_basis=m.price_basis, pack_id=m.pack_id, pack_qty=m.pack_qty,  # tanlangan birlik ham ko'chadi
             )
         for s in current.services.all():
             EstimateService.objects.create(
